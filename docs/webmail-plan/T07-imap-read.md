@@ -394,7 +394,7 @@ fn validate_section(section: &str) -> Result<(), ImapError> {
 
 - [ ] **Step 4: Run the tests and the gate**
 
-Run: `cargo test --locked -p litterkeep-webmail --lib` - Expected: PASS, 40 tests (8 new).
+Run: `cargo test --locked -p litterkeep-webmail --lib` - Expected: PASS, 42 tests (8 new).
 Run: `cargo fmt --all`, `cargo fmt --all -- --check`, `cargo clippy --locked -p litterkeep-webmail --all-targets -- -D warnings`.
 
 - [ ] **Step 5: Commit**

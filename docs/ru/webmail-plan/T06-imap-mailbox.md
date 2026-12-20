@@ -364,7 +364,7 @@ fn response_lines(response: &Response) -> Result<Vec<(String, VecDeque<Vec<u8>>)
 
 - [ ] **Шаг 4: Запустить тесты и проверки**
 
-Запуск: `cargo test --locked -p litterkeep-webmail --lib` - Ожидается: PASS, 32 теста (6 новых).
+Запуск: `cargo test --locked -p litterkeep-webmail --lib` - Ожидается: PASS, 34 теста (6 новых).
 Запуск: `cargo fmt --all`, `cargo fmt --all -- --check`, `cargo clippy --locked -p litterkeep-webmail --all-targets -- -D warnings`.
 
 - [ ] **Шаг 5: Коммит**

@@ -295,7 +295,7 @@ fn appenduid(text: &str) -> Option<u32> {
 
 - [ ] **Step 4: Run the tests and the gate**
 
-Run: `cargo test --locked -p litterkeep-webmail --lib` - Expected: PASS, 48 tests (8 new).
+Run: `cargo test --locked -p litterkeep-webmail --lib` - Expected: PASS, 50 tests (8 new).
 Run: `cargo fmt --all`, `cargo fmt --all -- --check`, `cargo clippy --locked -p litterkeep-webmail --all-targets -- -D warnings`.
 
 - [ ] **Step 5: Commit**

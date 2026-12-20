@@ -295,7 +295,7 @@ fn appenduid(text: &str) -> Option<u32> {
 
 - [ ] **Шаг 4: Запустить тесты и проверки**
 
-Запуск: `cargo test --locked -p litterkeep-webmail --lib` - Ожидается: PASS, 48 тестов (8 новых).
+Запуск: `cargo test --locked -p litterkeep-webmail --lib` - Ожидается: PASS, 50 тестов (8 новых).
 Запуск: `cargo fmt --all`, `cargo fmt --all -- --check`, `cargo clippy --locked -p litterkeep-webmail --all-targets -- -D warnings`.
 
 - [ ] **Шаг 5: Коммит**
