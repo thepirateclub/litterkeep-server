@@ -101,6 +101,23 @@ impl FolderCatalog {
         Ok(storage_key(account, folder))
     }
 
+    /// Находит папку аккаунта по серверному RFC 8474 MAILBOXID.
+    pub(super) fn find_by_mailbox_id(
+        &mut self,
+        account: &str,
+        mailbox_id: &str,
+    ) -> io::Result<Option<FolderInfo>> {
+        self.ensure_defaults(account)?;
+        Ok(self
+            .accounts
+            .get(account)
+            .into_iter()
+            .flatten()
+            .find(|folder| crate::mailbox_id::for_folder(account, folder.id) == mailbox_id)
+            .cloned()
+            .map(names::listed_name))
+    }
+
     /// Возвращает запись по key без клонирования всего каталога аккаунта.
     pub(super) fn info_by_storage_key(
         &mut self,

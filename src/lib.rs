@@ -26,6 +26,7 @@ pub mod local_route;
 pub mod log;
 pub mod mail_date;
 pub mod mail_flags;
+pub mod mailbox_id;
 pub mod maintenance;
 pub mod managesieve;
 pub(crate) mod metadata_entry;

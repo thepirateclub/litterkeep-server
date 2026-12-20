@@ -60,6 +60,7 @@ fn capability(value: String) -> Capability {
         CapabilityWord::Body => Capability::Body,
         CapabilityWord::Reject => Capability::Reject,
         CapabilityWord::Ereject => Capability::Ereject,
+        CapabilityWord::MailboxId => Capability::MailboxId,
         _ => Capability::Unsupported(value),
     }
 }
@@ -150,6 +151,7 @@ fn condition(input: &mut VecDeque<Token>) -> Result<Condition, &'static str> {
         TestWord::Body => body_parser::parse(input),
         TestWord::HasFlag => has_flag(input),
         TestWord::MailboxExists => Ok(Condition::MailboxExists(one_octet_string(input)?)),
+        TestWord::MailboxIdExists => Ok(Condition::MailboxIdExists(octet_string_list(input)?)),
         TestWord::Metadata => metadata(input),
         TestWord::MetadataExists => metadata_exists(input),
         TestWord::SpecialUseExists => special_use_exists(input),

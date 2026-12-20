@@ -30,6 +30,8 @@ pub enum Capability {
     Reject,
     /// RFC 5429 extended reject action.
     Ereject,
+    /// RFC 9042 mailboxid: fileinto :mailboxid и mailboxidexists.
+    MailboxId,
     Unsupported(String),
 }
 
@@ -87,6 +89,8 @@ pub struct FileIntoAction {
     pub mailbox: Vec<u8>,
     /// RFC 8579 `:specialuse` attribute, раскрываемый при Variables.
     pub special_use: Option<Vec<u8>>,
+    /// RFC 9042 `:mailboxid` OBJECTID, раскрываемый при Variables.
+    pub mailbox_id: Option<Vec<u8>>,
     pub copy: bool,
     pub create: bool,
     pub flags: Option<Vec<Vec<u8>>>,
@@ -167,6 +171,8 @@ pub enum Condition {
     },
     /// RFC 5490 `mailboxexists`.
     MailboxExists(Vec<u8>),
+    /// RFC 9042 `mailboxidexists`: все строки являются MAILBOXID личных ящиков.
+    MailboxIdExists(Vec<Vec<u8>>),
     /// RFC 5490 `metadata`: значение annotation против key-list.
     Metadata {
         mailbox: Vec<u8>,

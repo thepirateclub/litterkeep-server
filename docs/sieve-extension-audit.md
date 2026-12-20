@@ -13,6 +13,7 @@
 - [RFC 5228 encoded-character: byte-exact profile](#rfc-5228-encoded-character-byte-exact-profile)
 - [RFC 5173 body: bounded profile](#rfc-5173-body-bounded-profile)
 - [RFC 5429 reject and ereject: protocol refusal profile](#rfc-5429-reject-and-ereject-protocol-refusal-profile)
+- [RFC 9042 mailboxid: stable server OBJECTID profile](#rfc-9042-mailboxid-stable-server-objectid-profile)
 - [Historical record T421-T429](#historical-record-t421-t429)
 - [Evolution of VariableStore and matcher backtracking](#evolution-of-variablestore-and-matcher-backtracking)
 - [Base RFC 5228: address lists](#base-rfc-5228-address-lists)
@@ -24,7 +25,7 @@ the compatibility with the modern Sieve clients. It is not a complete list of th
 IANA registry and does not replace the separate acceptance for each extension.
 
 The real `SIEVE` capability from `src/managesieve/session.rs`:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject mailboxid`.
 A unit test of the capability confirms exactly this list. An extension is
 considered supported only when it is advertised and has a parser,
 the validation, the typed execution semantics and the profile tests.
@@ -48,6 +49,12 @@ reasons and failure DSN fallback. The remaining boundary is a live ManageSieve
 wire run with reject or ereject scripts, a third-party client and delivery to
 real recipients; the advertisement does not claim those.
 
+Decision of 2026-12-20 (T474): `mailboxid` is advertised after the bounded RFC
+9042 profile was added with a server-generated RFC 8474 MAILBOXID, `fileinto
+:mailboxid` with positional fallback and the `mailboxidexists` test. The
+remaining boundary is IMAP OBJECTID and its client retrieval, a live ManageSieve
+wire run and a third-party client; the advertisement does not claim those.
+
 ### Status of the extensions and the next necessary boundaries
 
 | Capability | RFC | Status in litterkeep | Next necessary boundary |
@@ -62,7 +69,7 @@ real recipients; the advertisement does not claim those.
 | `reject`, `ereject` | [RFC 5429](https://www.rfc-editor.org/rfc/rfc5429.html) | Implemented, advertised: separate `reject` and `ereject` actions; an all-recipient protocol refusal returns SMTP 550 with enhanced status 5.7.1 on every line and multiline continuation; `ereject` replaces a non-ASCII SMTP reason with an ASCII fallback; a partial multi-recipient refusal or a non-ASCII `reject` reason accepts the message and publishes a failure DSN with the reason; `reject` is limited to one occurrence per script and is incompatible with `vacation` | A live ManageSieve wire run and SMTP refusal acceptance with a third-party client remain outside this profile; the RFC 5429 MDN fallback and UTF-8 SMTP response negotiation are not implemented; the rejection DSN is a failure DSN, not an MDN. |
 | `imap4flags` | [RFC 5232](https://www.rfc-editor.org/rfc/rfc5232.html) | Implemented, advertised: `setflag`, `addflag`, `removeflag`, `hasflag`, `keep :flags` and `fileinto :flags` write the durable mailbox link flags and keywords | The independent client interoperability and the flag semantics of an already delivered message remain outside this profile. |
 | IMAP events | [RFC 6785](https://www.rfc-editor.org/rfc/rfc6785.html) | Not implemented, not advertised | A defined event context for the Sieve execution is required; the IMAP flags themselves are provided by the already advertised `imap4flags` extension. |
-| `mailboxid` | [RFC 9042](https://www.rfc-editor.org/rfc/rfc9042.html) | Not implemented, not advertised | A stable mailbox OBJECTID, the `:mailboxid` of `fileinto` and the `mailboxidexists` are required. |
+| `mailboxid` | [RFC 9042](https://www.rfc-editor.org/rfc/rfc9042.html) | Implemented, advertised: server-generated RFC 8474 MAILBOXID derived from the account and the stable folder ID; `fileinto :mailboxid` resolves the matching mailbox and falls back to the positional mailbox, including `:create` with a new server-generated ID; `mailboxidexists` requires every listed ID; `:mailboxid` with `:specialuse` is rejected | IMAP OBJECTID (RFC 8474) and retrieval of MAILBOXID by a client are not implemented; a live ManageSieve wire run and a third-party client remain outside this profile. |
 | Mailbox metadata | [RFC 5490](https://www.rfc-editor.org/rfc/rfc5490.html) | Implemented, advertised: the `mailbox` capability provides `fileinto :create` and `mailboxexists`; `mboxmetadata` provides `metadata` and `metadataexists` over the durable Store annotations of the delivering account | The `servermetadata` capability of the same RFC, a live ManageSieve wire run of a metadata script and client interoperability remain outside this profile. |
 | Special-use delivery | [RFC 8579](https://www.rfc-editor.org/rfc/rfc8579.html) | Implemented, advertised: `specialuse_exists` checks the special-use attributes of a named mailbox or of the account's mailboxes, and `fileinto :specialuse` resolves the mailbox through the typed Store folder catalog, prefers the positional default mailbox when it carries the attribute, and assigns the attribute to a mailbox created by `:create` after a fallback | Constant attribute literals are checked on upload, so an invalid literal is rejected earlier than the runtime check of RFC 8579 §4; a substituted template is checked at runtime. A live ManageSieve wire run and client interoperability remain outside this profile. |
 
@@ -227,6 +234,41 @@ expectations. **Boundary:** a live ManageSieve wire run with reject or ereject
 scripts, a third-party client and an independent SMTP refusal acceptance remain
 outside this profile; the blackbox Python capability expectations were updated
 but not executed.
+### RFC 9042 mailboxid: stable server OBJECTID profile
+
+**State after T474.** `mailboxid` is advertised. The server generates the RFC 8474
+MAILBOXID of a folder from the account and the stable numeric folder ID:
+`M` + hex(account bytes) + `_` + decimal folder ID. The value uses only
+`[A-Za-z0-9_-]`, starts with a letter and is at most 150 characters for the
+accepted account limit, so it is a valid OBJECTID. It survives a rename, is not
+reused after a delete and differs between accounts; no extra field is stored in
+the folder journal.
+
+`fileinto :mailboxid <objectid> <mailbox>` first looks up a folder of the
+account by the ID. If a valid ID matches, that folder is the target and the
+positional mailbox is not used; the target is not created and `:create` has no
+effect. If the ID is malformed or no folder matches, the action proceeds as a
+plain `fileinto` on the positional mailbox: with `:create` a missing positional
+mailbox is created and receives a new server-generated MAILBOXID. Combining
+`:mailboxid` and `:specialuse` on one `fileinto` is rejected at load. The
+`mailboxidexists <string-list>` test is true only when every element is the
+MAILBOXID of an existing folder of the account. Constant objectid literals are
+validated on upload (1 to 255 characters of the OBJECTID alphabet), while a
+literal containing a `${...}` template is accepted when `variables` is required
+and the expanded value is validated at execution time; an invalid or missing
+expanded value makes `fileinto :mailboxid` fall back to the positional mailbox
+and makes `mailboxidexists` false.
+
+The offline command `mailbox-ids <data-dir> <account>` prints the folder names
+and their server MAILBOXIDs as TSV. Covered by `src/mailbox_id_tests.rs`
+(2 tests), `src/sieve/mailbox_id_tests.rs` (3 tests),
+`src/store/sieve_mailbox_id_tests.rs` (2 tests), the CLI test in
+`src/main_mailbox.rs` (1 test), the updated ManageSieve capability test and the
+blackbox Python capability expectations. **Boundary:** IMAP OBJECTID (RFC 8474)
+is not implemented or advertised, so a client cannot retrieve MAILBOXID over
+IMAP and the offline command is the only server interface for it; a live
+ManageSieve wire run with a mailboxid script and a third-party client remain
+outside this profile.
 ### Historical record T421-T429
 
 The historical record T421-T429 below describes the state at the dates of those stages;

@@ -16,6 +16,7 @@ pub(super) fn fileinto(input: &mut VecDeque<Token>) -> Result<Action, &'static s
     let mut action = FileIntoAction {
         mailbox: Vec::new(),
         special_use: None,
+        mailbox_id: None,
         copy: false,
         create: false,
         flags: None,
@@ -49,6 +50,13 @@ pub(super) fn fileinto(input: &mut VecDeque<Token>) -> Result<Action, &'static s
                 }
                 let _ = input.pop_front();
                 action.special_use = Some(one_octet_string(input)?);
+            }
+            FileIntoTag::MailboxId => {
+                if action.mailbox_id.is_some() {
+                    return Err("duplicate sieve fileinto tag");
+                }
+                let _ = input.pop_front();
+                action.mailbox_id = Some(one_octet_string(input)?);
             }
             FileIntoTag::Unknown if tag.starts_with(':') => {
                 return Err("unsupported sieve fileinto tag");

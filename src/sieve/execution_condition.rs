@@ -7,6 +7,8 @@ use crate::sieve::matching::{self, MatchOutcome};
 use crate::sieve::variables::VariableStore;
 #[path = "execution_condition_body.rs"]
 mod body_test;
+#[path = "execution_condition_mailbox_id.rs"]
+mod mailbox_id;
 #[path = "execution_condition_metadata.rs"]
 mod metadata;
 #[path = "execution_condition_special_use.rs"]
@@ -173,6 +175,13 @@ pub(super) fn matches(
                 std::str::from_utf8(&expanded).map_err(|_| ExecutionError::VariableRuntime)?;
             Ok(queries.mailbox_exists(name))
         }
+        Condition::MailboxIdExists(identifiers) => mailbox_id::exists(
+            identifiers,
+            context.variables_enabled,
+            store,
+            variables,
+            queries,
+        ),
         Condition::Metadata {
             mailbox,
             annotation,

@@ -9,6 +9,8 @@ use crate::mail_flags::FlagMutation;
 mod condition;
 #[path = "execution_dynamic.rs"]
 mod dynamic;
+#[path = "execution_fileinto.rs"]
+mod fileinto;
 #[path = "execution_reject.rs"]
 mod reject;
 use std::fmt;
@@ -327,53 +329,7 @@ fn apply(action: &Action, state: &mut ExecutionState<'_>) -> Result<(), Executio
             if state.plan.reject.is_some() {
                 return Ok(());
             }
-            let default_name = dynamic::expand_octets(&target.mailbox, state)?;
-            let (name, special_use) = match target.special_use.as_ref() {
-                Some(attribute) => {
-                    let attribute = dynamic::expand_octets(attribute, state)?;
-                    if !crate::special_use::SpecialUse::valid_attribute_syntax(&attribute) {
-                        return Err(ExecutionError::VariableRuntime);
-                    }
-                    let holders = state.queries.special_use_mailboxes(&attribute);
-                    if holders.is_empty() {
-                        if !super::validate::safe_name(&default_name) {
-                            return Err(ExecutionError::VariableRuntime);
-                        }
-                        (default_name, Some(attribute))
-                    } else {
-                        let chosen = match holders
-                            .iter()
-                            .find(|name| same_mailbox(name, &default_name))
-                        {
-                            Some(name) => name.clone(),
-                            None => holders
-                                .first()
-                                .cloned()
-                                .ok_or(ExecutionError::VariableRuntime)?,
-                        };
-                        (chosen, None)
-                    }
-                }
-                None => {
-                    if !super::validate::safe_name(&default_name) {
-                        return Err(ExecutionError::VariableRuntime);
-                    }
-                    (default_name, None)
-                }
-            };
-            let flags = match target.flags.as_ref() {
-                Some(list) => flag_set(list, state)?,
-                None => state.flags.clone(),
-            };
-            if !target.copy {
-                cancel_implicit_keep(state);
-            }
-            state.plan.folders.push(PlannedFolder {
-                name,
-                create: target.create,
-                special_use,
-                flags,
-            });
+            fileinto::apply(target, state)?;
         }
         Action::SetFlag(list) => {
             let operand = flag_set(list, state)?;

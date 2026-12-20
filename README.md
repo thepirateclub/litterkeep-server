@@ -42,14 +42,14 @@ async runtime is used.
 ### Sieve
 
 The advertised extensions are strictly limited to:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject mailboxid`.
 
 RFC 5229 `variables` and RFC 5228 `encoded-character` are advertised: `set` with
 six modifiers, `string`, per-script scope, match captures, runtime expansion in
 conditions, actions, selectors, metadata and special-use attributes; octets
 survive the lexer, variables, matching and actions, strict UTF-8 only at
 textual runtime boundaries; `${hex:...}` and `${unicode:...}` decode first.
-RFC 5173 `body` is advertised with `:raw`, `:content` and `:text`. RFC 5429 `reject` and `ereject` are advertised with protocol-level 550 5.7.1 refusals, multiline reasons and failure DSN reports for a partial multi-recipient refusal and a non-ASCII `reject` reason.
+RFC 5173 `body` is advertised with `:raw`, `:content` and `:text`. RFC 5429 `reject` and `ereject` are advertised with protocol-level 550 5.7.1 refusals, multiline reasons and failure DSN reports for a partial multi-recipient refusal and a non-ASCII `reject` reason. RFC 9042 `mailboxid` is advertised with `fileinto :mailboxid` and `mailboxidexists`.
 
 ### Storage and delivery
 
@@ -327,7 +327,7 @@ litterkeep-server sieve-errors ./data/g08-sieve-diagnostics bob
 `check` takes the exclusive Store lock, performs recovery and reads every message
 blob referenced by a mailbox or a pending delivery; orphan blobs are only counted.
 `backup` requires a stopped writer, refuses an existing destination and runs the
-checker on the copy. `sieve-errors` and `restore` are offline too. The Sieve
+checker on the copy. `sieve-errors`, `mailbox-ids` and `restore` are offline too. The Sieve
 diagnostics journal is limited to 1 MiB; exhausting the quota rejects the
 transaction before SMTP success.
 

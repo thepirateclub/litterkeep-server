@@ -48,6 +48,7 @@ pub(crate) fn print() {
     println!("  litterkeep-server queue-drain <data-dir> <peer-address> [limit]");
     println!("  litterkeep-server queue-drain <data-dir> --mx [limit]");
     println!("  litterkeep-server sieve-errors <data-dir> <account>");
+    println!("  litterkeep-server mailbox-ids <data-dir> <account>");
     println!("  litterkeep-server runtime <stats|tasks|resources> --data-dir <data-dir>");
     println!(
         "  litterkeep-server runtime <health|metrics|tls-reload|shutdown> --data-dir <data-dir>"

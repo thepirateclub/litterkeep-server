@@ -37,6 +37,9 @@ mod flags;
 mod keywords;
 #[path = "sieve/lexer.rs"]
 mod lexer;
+#[cfg(test)]
+#[path = "sieve/mailbox_id_tests.rs"]
+mod mailbox_id_tests;
 #[path = "sieve/mailbox_queries.rs"]
 mod mailbox_queries;
 #[cfg(test)]

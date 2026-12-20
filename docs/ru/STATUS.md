@@ -39,7 +39,7 @@
 | IMAP UTF8=ONLY (RFC 9755) | **PARTIAL** | Строгий процессный профиль через `imap_utf8_only = true`: CAPABILITY несёт только `IMAP4rev1` и `UTF8=ONLY`; после аутентификации гейт отвечает `NO [CANNOT] ENABLE UTF8=ACCEPT required` до `ENABLE UTF8=ACCEPT`; modified UTF-7 не декодируется. Unit-тесты и тот же живой wire-прогон (профиль `utf8-only`, матрица T468); гейт включается после аутентификации, сторонние клиенты не проверялись | [imap-profile](imap-profile.md) |
 | POP3 | **PASS** | STARTTLS/STLS и implicit TLS, `USER`/`PASS`, `RETR`/`DELE`, maildrop leases, UIDL через restart | [protocol-coverage](protocol-coverage.md#pop3) |
 | ManageSieve | **PASS** | STARTTLS, SASL PLAIN, SCRAM-SHA-1, SCRAM-SHA-256, SCRAM-SHA-256-PLUS, `CHECKSCRIPT`/`PUTSCRIPT`/`LISTSCRIPTS`/`GETSCRIPT`/`SETACTIVE`/`DELETESCRIPT`/`RENAMESCRIPT`, literals | [sieve-coverage](sieve-coverage.md) |
-| Sieve | **PARTIAL** | Базовый RFC 5228 профиль, `fileinto`, `redirect`, `keep`/`discard`, header/address/size tests, diagnostics; рекламируются RFC 5490 `mailbox` и `mboxmetadata` (`fileinto :create`, `mailboxexists`, `metadata`, `metadataexists`), RFC 8579 `special-use` (`specialuse_exists`, `fileinto :specialuse`), RFC 5229 `variables` (`set` с шестью modifier-ами, `string`, раскрытие переменных), RFC 5228 `encoded-character` (`${hex:...}`, `${unicode:...}`), RFC 5173 `body` (`:raw`, `:content`, `:text`) и RFC 5429 `reject`/`ereject` (протокольный SMTP-отказ 550 5.7.1, многострочная причина, failure DSN с причиной) | [sieve-coverage](sieve-coverage.md), [audit](sieve-extension-audit.md) |
+| Sieve | **PARTIAL** | Базовый RFC 5228 профиль, `fileinto`, `redirect`, `keep`/`discard`, header/address/size tests, diagnostics; рекламируются RFC 5490 `mailbox` и `mboxmetadata` (`fileinto :create`, `mailboxexists`, `metadata`, `metadataexists`), RFC 8579 `special-use` (`specialuse_exists`, `fileinto :specialuse`), RFC 5229 `variables` (`set` с шестью modifier-ами, `string`, раскрытие переменных), RFC 5228 `encoded-character` (`${hex:...}`, `${unicode:...}`), RFC 5173 `body` (`:raw`, `:content`, `:text`) и RFC 5429 `reject`/`ereject` (протокольный SMTP-отказ 550 5.7.1, многострочная причина, failure DSN с причиной) и RFC 9042 `mailboxid` (`fileinto :mailboxid`, `mailboxidexists`, серверный RFC 8474 MAILBOXID) | [sieve-coverage](sieve-coverage.md), [audit](sieve-extension-audit.md) |
 | Файловое хранилище | **PASS** | Формат `litterkeep-store-v2`, durable journals, atomic blob publish, recovery, `check`, `backup`, `restore` | [storage-format](storage-format.md) |
 | Исходящая доставка | **PASS** | Durable очередь, single-flight scheduler на Linux, retry policy, локальный DSN после permanent failure, TLS route с закреплённым SAN и CA. Проверен явный relay peer; доставка в публичный интернет не проверялась | [protocol-coverage](protocol-coverage.md#outbound-smtp) |
 | Исходящая MX-маршрутизация | **PARTIAL** | MX-resolver и выбор маршрута: nameserver и options из `/etc/resolv.conf`, сортировка MX по preference, цепочка CNAME, откат на A/AAAA, null MX, перебор только при ошибке соединения, не больше 8 пулов маршрутов. Покрыто unit-тестами и живым прогоном на локальный подставной resolver и локальный подставной MX (`tests/blackbox/mx_outbound_acceptance.py`, 5 проверок, порядок приоритетов и переход после отказа соединения); доставка на реальный удалённый MX не проверялась | [operations](operations.md#входящий-mx-и-mx-маршрутизация) |
@@ -50,19 +50,19 @@
 | Hooks фильтра | **PARTIAL** | Протокол hooks v1 через Unix-domain socket, нормализация вердикта, карантин только в `data_end`, размыкание цепи после 5 отказов; `src/hooks/tests.rs`, тесты реактора и живой прогон с внешним процессом фильтра (15 проверок, `tests/blackbox/hook_live_acceptance.py`). Неисполнение Sieve при карантине и точка `outbound` не проверялись | [operations](operations.md#hooks) |
 | IMAP QUOTA (RFC 9208) | **PARTIAL** | `GETQUOTAROOT`, `GETQUOTA` и ресурс `STORAGE` в единицах по 1024 октета; `SETQUOTA` всегда отвергается; wire-тесты и живой сетевой прогон (`tests/blackbox/imap_quota_metadata_acceptance.py`, APPEND в пределах и сверх квоты, использование не меняется после отказа) | [imap-profile](imap-profile.md) |
 | IMAP METADATA (RFC 5464) | **PARTIAL** | `GETMETADATA`/`SETMETADATA` через durable журнал `LKMD` v1 с ограничениями имени, значения и числа entry; wire-тесты и живой сетевой прогон с лимитами и перезапуском; значение, отправленное литералом, отвергается с `BAD invalid command syntax` | [imap-profile](imap-profile.md) |
-| Эксплуатационный контур | **PARTIAL** | `init`, `seed`, `check` и `backup` имеют независимые прогоны; `user`/`domain`/`alias`, `import-mailcow`, `backup`, `restore` и команды `runtime` имеют живые прогоны (`tests/blackbox/registry_cli_acceptance.py`, `mailcow_import_acceptance.py`, `operations_backup_acceptance.py`, `operations_lifecycle_acceptance.py`, матрица T449, T451, T453, T454, T466); `import-maildir` и `sieve-errors` покрыты только тестами (матрица T448) | [operations](operations.md) |
+| Эксплуатационный контур | **PARTIAL** | `init`, `seed`, `check` и `backup` имеют независимые прогоны; `user`/`domain`/`alias`, `import-mailcow`, `backup`, `restore` и команды `runtime` имеют живые прогоны (`tests/blackbox/registry_cli_acceptance.py`, `mailcow_import_acceptance.py`, `operations_backup_acceptance.py`, `operations_lifecycle_acceptance.py`, матрица T449, T451, T453, T454, T466); `import-maildir` и `sieve-errors` покрыты только тестами (матрица T448); `mailbox-ids` покрыта только CLI unit-тестом | [operations](operations.md) |
 | POPPASSD | **PARTIAL** | Отдельный сервис на implicit TLS, POP3-подобный диалог, ротация через слой Admin; покрыто тестами и живым прогоном по сети с независимым Python TLS-клиентом (19 проверок, `tests/blackbox/poppassd_password_change.py`); сторонний клиент не проверялся; systemd-юнит подтверждён прогоном жизненного цикла (T464) | [operations](operations.md#poppassd) |
 | Развёртывание на systemd-хосте | **PARTIAL** | Настоящий TLS-фронтенд, антиабуз-политика, экспозиция метрик с документированными порогами алертов, онлайн-бэкап и восстановление на объёме и жизненный цикл systemd-юнитов проверены на чистой podman-машине Fedora Linux 44 с локальным CA (`tests/blackbox/operations_*_acceptance.py`, 185 проверок в четырёх скриптах, матрица T453, T454, T463-T466). Не проверялись: фактическая перезагрузка (общая podman-машина с чужим контейнером), сертификат публичного CA, bare-metal хост и развёртывание Alertmanager | [operations](operations.md#чек-лист-развёртывания) |
 | Импорт Maildir и миграция с mailcow | **PARTIAL** | Офлайн-импорт Maildir++ через единственного владельца Store с возобновляемым журналом, раскладка vmail mailcow, алиасы из выгрузки, Sieve-скрипты; `import-mailcow` распознаёт файлы mail_crypt и Dovecot-LZ4 и восстанавливает переводы строк CRLF. Живой прогон 2026-12-20 против dovecot 2.3.21.1-6 из mailcow в podman (`tests/blackbox/mailcow_import_acceptance.py`): dry-run насчитал шифрованное хранилище, расшифрованная выгрузка dovecot перенесла 1 учётную запись, 2 алиаса, 2 письма в INBOX и Junk и активный Sieve-скрипт, прочитанные через IMAP и ManageSieve. Сырое шифрованное хранилище импортёр не расшифровывает; состояние SQL mailcow, хэши паролей и персональные квоты не переносились | [operations](operations.md#импорт-maildir-и-миграция-с-mailcow) |
 
 ## Приёмка в цифрах
 
-Матрица [`docs/acceptance.tsv`](../acceptance.tsv) содержит 465 проверок:
+Матрица [`docs/acceptance.tsv`](../acceptance.tsv) содержит 466 проверок:
 
 | Статус | Сколько | Значение |
 |---|---:|---|
 | `PASS` | 354 | Проверка выполнена и подтверждена независимым наблюдением |
-| `PARTIAL` | 100 | Подтверждена только часть границы, остальное названо явно |
+| `PARTIAL` | 101 | Подтверждена только часть границы, остальное названо явно |
 | `SUPERSEDED` | 7 | Ранняя контрольная точка, заменена более поздней проверкой |
 | `BLOCKED` | 1 | Проверка не могла быть выполнена по внешней причине |
 | `FAIL` | 1 | Проверка выполнена и не прошла |
@@ -210,6 +210,16 @@ status 5.7.1 на каждой строке многострочной прич�
 публикации failure DSN с причиной (`Action: failed`, `Status: 5.7.1`); пустой
 reverse-path или NOTIFY без FAILURE подавляют этот DSN.
 
+RFC 9042 `mailboxid` рекламируется: сервер генерирует MAILBOXID RFC 8474 из
+учётной записи и стабильного числового ID папки, поэтому значение переживает
+переименование и не переиспользуется после удаления. `fileinto :mailboxid`
+выбирает ящик с совпавшим ID и откатывается на позиционный ящик, если
+совпадения нет; с `:create` откат создаёт позиционный ящик с новым серверным
+ID. `mailboxidexists` требует существования каждого ID из списка, `:mailboxid`
+вместе с `:specialuse` отвергается при загрузке, а оба аргумента раскрывают
+переменные во время выполнения. Офлайн-команда `mailbox-ids` печатает имена
+папок и их MAILBOXID.
+
 Диагностика ошибок доступна владельцу через `sieve-errors`: каждая строка
 содержит delivery transaction, account, фактически исполненную версию скрипта
 и типизированный код ошибки. Журнал ограничен 1 MiB, и исчерпание квоты
@@ -315,6 +325,7 @@ Unix-domain socket в точках `connect`, `mail_from`, `rcpt_to`, `data_end`
 | Sieve `encoded-character` | PARTIAL | Рекламируется; декодирование hex и Unicode доходит до byte-valued AST и actions, живой ManageSieve-прогон с сырыми октетами и сторонний клиент не проверялись |
 | Sieve `body` (RFC 5173) | PARTIAL | Рекламируется; `:raw`, `:content` и `:text` покрыты unit-тестами и Store-тестом, живой ManageSieve wire-прогон и сторонний клиент не проверялись; часть, которую не удалось декодировать, локально остаётся сырыми байтами, а не преобразованной строкой |
 | Sieve `reject`, `ereject` (RFC 5429) | PARTIAL | Рекламируется; протокольный SMTP-отказ 550 5.7.1, многострочная причина и failure DSN с причиной при частичном отказе и не-ASCII `reject`; покрыто unit-, Store- и StorageWorker-тестами, живой ManageSieve wire-прогон и сторонний клиент не проверялись; RFC 5429 MDN fallback и negotiation UTF-8 SMTP response не реализованы |
+| Sieve `mailboxid` (RFC 9042) | PARTIAL | Рекламируется; серверный RFC 8474 MAILBOXID из учётной записи и стабильного ID папки, `fileinto :mailboxid` с откатом на позиционный ящик и `:create`, `mailboxidexists` и отказ при загрузке от `:mailboxid` вместе с `:specialuse`; покрыто unit-, Store- и CLI-тестами; IMAP OBJECTID и живой ManageSieve wire-прогон не проверялись; реклама IMAP OBJECTID не реализована |
 | POP3 аутентификация | PASS с ограничением | Подтверждён успешный пароль; прочие механизмы не подтверждены |
 | Linux-only reactor | Ограничение платформы | На Windows собирается и тестируется, но `serve` и иные reactor-команды там не запускаются |
 
@@ -323,7 +334,6 @@ Unix-domain socket в точках `connect`, `mail_from`, `rcpt_to`, `data_end`
 | Расширение / цель | RFC | Что потребуется |
 |---|---|---|
 | Sieve IMAP events | RFC 6785 | Определённый event context для исполнения Sieve |
-| Sieve `mailboxid` | RFC 9042 | Устойчивые mailbox OBJECTID, `:mailboxid` у `fileinto` и `mailboxidexists` |
 
 Полный инвентарь расширений с указанием следующей необходимой границы - в
 [`docs/ru/sieve-extension-audit.md`](sieve-extension-audit.md).

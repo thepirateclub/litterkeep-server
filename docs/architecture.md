@@ -200,6 +200,7 @@ before SMTP success.
 | `backup`, `restore` | Consistent copy with the owner stopped; restore into an empty destination |
 | `seed` | Fill the test mailboxes from the manifest |
 | `sieve-errors` | Typed diagnostics for Sieve delivery failures |
+| `mailbox-ids` | Offline folder names and their RFC 8474 MAILBOXIDs as TSV |
 | `runtime` | `stats`, `tasks`, `resources`, `health`, `metrics`, `tls-reload`, `shutdown`, `inspect`, `cancel`, `backup` |
 | `deliver`, `deliver-tls` | Send one prepared RFC822 file through the own transport |
 

@@ -10,6 +10,8 @@ mod bootstrap_cli;
 mod dkim_cli;
 #[path = "main_import.rs"]
 mod import_cli;
+#[path = "main_mailbox.rs"]
+mod mailbox_cli;
 #[path = "main_maintenance.rs"]
 mod maintenance_cli;
 #[path = "main_managesieve.rs"]
@@ -76,6 +78,7 @@ fn main() -> ExitCode {
         Some("deliver-tls") => outbound_tls_cli::deliver(),
         Some("queue-drain") => queue_cli::drain(),
         Some("sieve-errors") => sieve_cli::errors(),
+        Some("mailbox-ids") => mailbox_cli::ids(),
         Some("runtime") => runtime_cli::run(),
         Some("serve") => serve(),
         Some("serve-tls") => serve_tls(),

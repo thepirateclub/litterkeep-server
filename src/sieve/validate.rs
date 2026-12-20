@@ -3,6 +3,8 @@
 use super::ast::{Action, AddressPart, BodyTransform, Capability, Command, Condition, Script};
 #[path = "validate_dynamic.rs"]
 mod dynamic;
+#[path = "mailbox_id_validation.rs"]
+mod mailbox_id_validation;
 #[path = "validate_namespace.rs"]
 mod namespace;
 #[path = "reject_validation.rs"]
@@ -75,6 +77,10 @@ pub(super) fn script(script: &Script) -> Result<(), &'static str> {
         .requires
         .iter()
         .any(|value| matches!(value, Capability::Ereject));
+    let mailboxid = script
+        .requires
+        .iter()
+        .any(|value| matches!(value, Capability::MailboxId));
     let policy = ValidationPolicy {
         fileinto,
         copy,
@@ -88,6 +94,7 @@ pub(super) fn script(script: &Script) -> Result<(), &'static str> {
         body,
         reject,
         ereject,
+        mailboxid,
     };
     commands(&script.commands, 0, &mut count, policy)?;
     reject_validation::rules(&script.commands)?;
@@ -114,6 +121,7 @@ struct ValidationPolicy {
     body: bool,
     reject: bool,
     ereject: bool,
+    mailboxid: bool,
 }
 
 fn commands(
@@ -165,6 +173,15 @@ fn action_valid(action: &Action, policy: ValidationPolicy) -> Result<(), &'stati
                     return Err("special-use extension must be required");
                 }
                 special_use_attribute(attribute, policy.variables)?;
+            }
+            if let Some(object_id) = target.mailbox_id.as_ref() {
+                if !policy.mailboxid {
+                    return Err("mailboxid extension must be required");
+                }
+                if target.special_use.is_some() {
+                    return Err("mailboxid is incompatible with special-use");
+                }
+                mailbox_id_validation::value(object_id, policy.variables)?;
             }
             if let Some(flags) = target.flags.as_ref() {
                 if !policy.imap4flags {
@@ -381,6 +398,12 @@ fn condition_valid(
             Err("mailbox extension must be required")
         }
         Condition::MailboxExists(name) => fileinto_target(name),
+        Condition::MailboxIdExists(identifiers) => {
+            if !policy.mailboxid {
+                return Err("mailboxid extension must be required");
+            }
+            mailbox_id_validation::values(identifiers, policy.variables)
+        }
         Condition::Metadata {
             mailbox,
             annotation,

@@ -7,7 +7,7 @@
 ## Формат матрицы
 
 Полная приёмка лежит в [`acceptance.tsv`](../acceptance.tsv) - это TSV без
-экранирования, 465 строк данных плюс заголовок колонок:
+экранирования, 466 строк данных плюс заголовок колонок:
 
 | Колонка | Значение |
 |---|---|
@@ -21,7 +21,7 @@
 | Статус | Сколько | Значение |
 |---|---:|---|
 | `PASS` | 354 | Проверка выполнена и подтверждена независимым наблюдением |
-| `PARTIAL` | 100 | Подтверждена только часть границы, остальное названо явно в `evidence` |
+| `PARTIAL` | 101 | Подтверждена только часть границы, остальное названо явно в `evidence` |
 | `SUPERSEDED` | 7 | Ранняя контрольная точка, заменена более поздней проверкой |
 | `BLOCKED` | 1 | Проверка не могла быть выполнена по внешней причине |
 | `FAIL` | 1 | Проверка выполнена и не прошла |
@@ -343,6 +343,7 @@ blackbox-ожиданиями capability на Python. Проверочный п�
 набор на Windows Rust 1.97.0: 1361 passed, 4 ignored. T472 остаётся PARTIAL:
 независимый ManageSieve wire-прогон со скриптом body, сторонний клиент и
 формальный conformance corpus RFC 5173 не выполнялись; blackbox-ожидания
+
 ## reject и ereject в Sieve, T473
 
 Шаг 4 плана работ добавил действия RFC 5429 `reject` и `ereject` во
@@ -382,6 +383,37 @@ SMTP-приёмка отказа со сторонним клиентом и ф�
 5429 не выполнялись; blackbox-ожидания capability на Python обновлены, но не
 исполнялись; семантический MDN fallback RFC 5429 и negotiation UTF-8 SMTP
 response не реализованы, DSN отказа является failure DSN.
+
+## mailboxid в Sieve, T474
+
+Шаг 4 плана работ добавил расширение RFC 9042 `mailboxid` во внутренний профиль
+Sieve и его рекламу в ManageSieve. Сервер генерирует MAILBOXID RFC 8474 папки из
+учётной записи и стабильного числового ID папки (`M` + hex(байты account) + `_` +
+decimal ID папки), поэтому значение переживает переименование, не
+переиспользуется после удаления и различается у разных учётных записей без
+нового поля в журнале каталога папок. `fileinto :mailboxid` доставляет в ящик с
+совпавшим ID и откатывается на позиционный ящик, если совпадения нет; с
+`:create` откат создаёт позиционный ящик с новым серверным ID, а при совпавшем
+ID `:create` игнорируется. `mailboxidexists` требует, чтобы каждый ID списка
+принадлежал существующей папке учётной записи. Совместное `:mailboxid` и
+`:specialuse` отвергается при загрузке, постоянные литералы objectid проверяются
+при загрузке, а шаблоны переменных проверяются во время выполнения.
+Офлайн-команда `mailbox-ids <data-dir> <account>` печатает имена папок и их
+MAILBOXID в TSV. Рекламируемая capability `SIEVE` теперь равна
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject mailboxid`.
+
+Покрыто `src/mailbox_id_tests.rs` (2 теста), `src/sieve/mailbox_id_tests.rs`
+(3 теста), `src/store/sieve_mailbox_id_tests.rs` (2 теста), CLI-тестом в
+`src/main_mailbox.rs` (1 тест), обновлённым тестом capability ManageSieve и
+blackbox-ожиданиями capability на Python. Проверочный прогон 2026-12-20 выполнил
+`cargo fmt --check`, строгий `cargo clippy --locked --all-targets -- -D warnings`
+и полный библиотечный набор на Windows Rust 1.97.0: 1389 passed, 4 ignored;
+тесты бинарника прошли: 2 passed. T474 остаётся PARTIAL: IMAP OBJECTID (RFC 8474)
+не реализован и не рекламируется, поэтому клиент не может получить MAILBOXID по
+IMAP; независимый ManageSieve wire-прогон со скриптом mailboxid, живой
+офлайн-прогон `mailbox-ids` и сторонний клиент не выполнялись; blackbox-ожидания
+capability на Python обновлены, но не исполнялись.
+
 ---
 
 [Навигация по документации](README.md) · [Статус проекта](./STATUS.md) · [README](../../README.md)

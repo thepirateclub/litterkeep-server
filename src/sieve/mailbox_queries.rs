@@ -5,6 +5,9 @@ pub trait MailboxQueries {
     /// RFC 5490 `mailboxexists`: папка существует в каталоге владельца.
     fn mailbox_exists(&mut self, name: &str) -> bool;
 
+    /// RFC 9042: каноническое имя личного ящика с указанным MAILBOXID.
+    fn mailbox_by_id(&mut self, object_id: &str) -> Option<String>;
+
     /// RFC 5490 `metadata`: значения существующих аннотаций указанного ящика.
     fn mailbox_metadata(&mut self, mailbox: &str, entries: &[String]) -> Vec<(String, Vec<u8>)>;
 
@@ -22,6 +25,10 @@ pub struct NoMailboxQueries;
 impl MailboxQueries for NoMailboxQueries {
     fn mailbox_exists(&mut self, _name: &str) -> bool {
         false
+    }
+
+    fn mailbox_by_id(&mut self, _object_id: &str) -> Option<String> {
+        None
     }
 
     fn mailbox_metadata(&mut self, _mailbox: &str, _entries: &[String]) -> Vec<(String, Vec<u8>)> {

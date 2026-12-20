@@ -197,6 +197,7 @@ success.
 | `backup`, `restore` | Согласованная копия при остановленном владельце; восстановление в пустое назначение |
 | `seed` | Наполнить тестовые ящики по манифесту |
 | `sieve-errors` | Typed-диагностика ошибок Sieve-доставки |
+| `mailbox-ids` | Офлайн-список имён папок и их RFC 8474 MAILBOXID в TSV |
 | `runtime` | `stats`, `tasks`, `resources`, `health`, `metrics`, `tls-reload`, `shutdown`, `inspect`, `cancel`, `backup` |
 | `deliver`, `deliver-tls` | Отправить один подготовленный RFC822-файл собственным transport-ом |
 

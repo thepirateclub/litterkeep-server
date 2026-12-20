@@ -13,6 +13,7 @@
 - [RFC 5228 encoded-character: byte-exact профиль](#rfc-5228-encoded-character-byte-exact-профиль)
 - [RFC 5173 body: ограниченный профиль](#rfc-5173-body-ограниченный-профиль)
 - [RFC 5429 reject и ereject: профиль протокольного отказа](#rfc-5429-reject-и-ereject-профиль-протокольного-отказа)
+- [RFC 9042 mailboxid: профиль устойчивого серверного OBJECTID](#rfc-9042-mailboxid-профиль-устойчивого-серверного-objectid)
 - [Историческая запись T421-T429](#историческая-запись-t421-t429)
 - [Развитие VariableStore и matcher backtracking](#развитие-variablestore-и-matcher-backtracking)
 - [Базовый RFC 5228: адресные списки](#базовый-rfc-5228-адресные-списки)
@@ -24,7 +25,7 @@
 IANA registry и не заменяет отдельные acceptance для каждого расширения.
 
 Реальный `SIEVE` capability из `src/managesieve/session.rs`:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject mailboxid`.
 Проверка capability unit-тестом подтверждает именно этот список. Расширение
 считается поддержанным только когда оно рекламируется и имеет parser,
 валидацию, typed execution semantics и профильные тесты.
@@ -47,6 +48,12 @@ glob на исполнение. Остающаяся граница - живой
 wire-прогон со скриптами reject или ereject, сторонний клиент и доставка
 реальным получателям; реклама этого не заявляет.
 
+Решение от 2026-12-20 (T474): после добавления ограниченного профиля RFC 9042
+с серверным MAILBOXID RFC 8474, `fileinto :mailboxid` с откатом на позиционный
+ящик и тестом `mailboxidexists` рекламируется `mailboxid`. Остающаяся граница -
+IMAP OBJECTID и его получение клиентом, живой ManageSieve wire-прогон и
+сторонний клиент; реклама этого не заявляет.
+
 ### Статус расширений и следующие необходимые границы
 
 | Capability | RFC | Статус в litterkeep | Следующая необходимая граница |
@@ -61,7 +68,7 @@ wire-прогон со скриптами reject или ereject, сторонн�
 | `reject`, `ereject` | [RFC 5429](https://www.rfc-editor.org/rfc/rfc5429.html) | Реализовано, рекламируется: отдельные действия `reject` и `ereject`; отказ на уровне протокола для всех получателей возвращает SMTP 550 с enhanced status 5.7.1 на каждой строке и многострочным продолжением; `ereject` заменяет не-ASCII причину SMTP-отказа на ASCII fallback; частичный отказ при нескольких получателях или не-ASCII причина `reject` приводят к принятию письма и публикации failure DSN с причиной; `reject` допускается не более одного раза на скрипт и несовместим с `vacation` | Живой ManageSieve wire-прогон и независимая SMTP-приёмка отказа со сторонним клиентом остаются за пределами профиля; RFC 5429 MDN fallback и negotiation UTF-8 SMTP response не реализованы; DSN отказа является failure DSN, а не MDN. |
 | `imap4flags` | [RFC 5232](https://www.rfc-editor.org/rfc/rfc5232.html) | Реализовано, рекламируется: `setflag`, `addflag`, `removeflag`, `hasflag`, `keep :flags` и `fileinto :flags` пишут durable флаги и keywords mailbox link | Независимая клиентская совместимость и семантика флагов уже доставленного сообщения остаются за пределами профиля. |
 | IMAP events | [RFC 6785](https://www.rfc-editor.org/rfc/rfc6785.html) | Не реализовано, не рекламируется | Требуется определённый event context для Sieve execution; сами IMAP-флаги уже даёт рекламируемое расширение `imap4flags`. |
-| `mailboxid` | [RFC 9042](https://www.rfc-editor.org/rfc/rfc9042.html) | Не реализовано, не рекламируется | Требуются устойчивые mailbox OBJECTID, `:mailboxid` у `fileinto` и `mailboxidexists`. |
+| `mailboxid` | [RFC 9042](https://www.rfc-editor.org/rfc/rfc9042.html) | Реализовано, рекламируется: серверный MAILBOXID RFC 8474, выводимый из учётной записи и стабильного ID папки; `fileinto :mailboxid` выбирает совпавший ящик и откатывается на позиционный ящик, включая `:create` с новым серверным ID; `mailboxidexists` требует существования каждого ID из списка; `:mailboxid` вместе с `:specialuse` отвергается | IMAP OBJECTID (RFC 8474) и получение MAILBOXID клиентом не реализованы; живой ManageSieve wire-прогон и сторонний клиент остаются за пределами профиля. |
 | Mailbox metadata | [RFC 5490](https://www.rfc-editor.org/rfc/rfc5490.html) | Реализовано, рекламируется: capability `mailbox` даёт `fileinto :create` и `mailboxexists`; `mboxmetadata` даёт `metadata` и `metadataexists` поверх долговечных аннотаций Store доставляемой учётной записи | Capability `servermetadata` из того же RFC, живой ManageSieve wire-прогон metadata-скрипта и клиентская совместимость остаются за пределами профиля. |
 | Special-use delivery | [RFC 8579](https://www.rfc-editor.org/rfc/rfc8579.html) | Реализовано, рекламируется: `specialuse_exists` проверяет special-use атрибуты указанного ящика или ящиков учётной записи, а `fileinto :specialuse` выбирает ящик через типизированный каталог папок Store, предпочитает позиционный ящик по умолчанию, если атрибут назначен ему, и назначает атрибут ящику, созданному через `:create` после отката | Постоянные литералы атрибута проверяются при загрузке, поэтому недопустимый литерал отвергается раньше runtime-проверки RFC 8579 §4; подставленный шаблон проверяется во время выполнения. Живой ManageSieve wire-прогон и клиентская совместимость остаются за пределами профиля. |
 
@@ -228,6 +235,40 @@ capability на Python. **Граница:** живой ManageSieve wire-прог
 reject или ereject, сторонний клиент и независимая SMTP-приёмка отказа остаются
 за пределами профиля; blackbox-ожидания capability на Python обновлены, но не
 исполнялись.
+### RFC 9042 mailboxid: профиль устойчивого серверного OBJECTID
+
+**Состояние после T474.** `mailboxid` рекламируется. Сервер генерирует MAILBOXID
+RFC 8474 папки из учётной записи и стабильного числового ID папки:
+`M` + hex(байты account) + `_` + decimal ID папки. Значение использует только
+`[A-Za-z0-9_-]`, начинается с буквы и занимает не больше 150 символов при
+принятом лимите account, поэтому является валидным OBJECTID. Оно переживает
+переименование, не переиспользуется после удаления и различается у разных
+учётных записей; отдельное поле в журнал каталога папок не добавляется.
+
+`fileinto :mailboxid <objectid> <mailbox>` сначала ищет папку учётной записи по
+ID. Если валидный ID совпал, целью становится эта папка, позиционный ящик не
+используется, цель не создаётся и `:create` ни на что не влияет. Если ID
+некорректен или папка не найдена, действие выполняется как обычный `fileinto`
+над позиционным ящиком: с `:create` отсутствующий позиционный ящик создаётся и
+получает новый серверный MAILBOXID. Совместное `:mailboxid` и `:specialuse` в
+одном `fileinto` отвергается при загрузке. Тест `mailboxidexists <string-list>`
+истинен только когда каждый элемент является MAILBOXID существующей папки
+учётной записи. Постоянные литералы objectid проверяются при загрузке (от 1 до
+255 символов алфавита OBJECTID), а литерал с шаблоном `${...}` допускается при
+заявленном `variables`, и раскрытое значение проверяется во время выполнения;
+невалидное или отсутствующее раскрытое значение откатывает `fileinto :mailboxid`
+на позиционный ящик и делает `mailboxidexists` ложным.
+
+Офлайн-команда `mailbox-ids <data-dir> <account>` печатает имена папок и их
+серверные MAILBOXID в TSV. Покрыто `src/mailbox_id_tests.rs` (2 теста),
+`src/sieve/mailbox_id_tests.rs` (3 теста), `src/store/sieve_mailbox_id_tests.rs`
+(2 теста), CLI-тестом в `src/main_mailbox.rs` (1 тест), обновлённым тестом
+capability ManageSieve и blackbox-ожиданиями capability на Python. **Граница:**
+IMAP OBJECTID (RFC 8474) не реализован и не рекламируется, поэтому клиент не
+может получить MAILBOXID по IMAP и офлайн-команда остаётся единственным
+серверным интерфейсом для него; живой ManageSieve wire-прогон со скриптом
+mailboxid и сторонний клиент остаются за пределами профиля.
+
 ### Историческая запись T421-T429
 
 Историческая запись T421-T429 ниже описывает состояние на даты тех этапов;

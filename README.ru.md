@@ -42,14 +42,14 @@
 ### Sieve
 
 Рекламируемые расширения строго ограничены:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject mailboxid`.
 
 RFC 5229 `variables` и RFC 5228 `encoded-character` рекламируются: `set` с
 шестью modifier-ами, `string`, область скрипта, captures и раскрытие
 переменных в условиях, действиях, селекторах, metadata и special-use; октеты
 сохраняются через лексер и сопоставление, строгий UTF-8 только на текстовых
 границах; `${hex:...}` и `${unicode:...}` декодируются до раскрытия.
-RFC 5173 `body` рекламируется с `:raw`, `:content` и `:text`. RFC 5429 `reject` и `ereject` рекламируются с протокольным отказом 550 5.7.1, многострочными причинами и failure DSN при частичном отказе получателей и не-ASCII причине `reject`.
+RFC 5173 `body` рекламируется с `:raw`, `:content` и `:text`. RFC 5429 `reject` и `ereject` рекламируются с протокольным отказом 550 5.7.1, многострочными причинами и failure DSN при частичном отказе получателей и не-ASCII причине `reject`. RFC 9042 `mailboxid` рекламируется с `fileinto :mailboxid` и `mailboxidexists`.
 
 ### Хранилище и доставка
 
@@ -329,7 +329,7 @@ litterkeep-server sieve-errors ./data/g08-sieve-diagnostics bob
 `check` берёт эксклюзивную блокировку Store, выполняет восстановление и читает
 каждый файл сообщения, на который ссылается mailbox или ожидающая доставка;
 потерянные файлы только подсчитываются. `backup` требует остановленного писателя,
-отвергает существующее назначение и сам запускает проверку копии. `sieve-errors` и
+отвергает существующее назначение и сам запускает проверку копии. `sieve-errors`, `mailbox-ids` и
 `restore` тоже оффлайн. Журнал диагностики Sieve ограничен 1 MiB; исчерпание квоты
 отклоняет транзакцию до успеха SMTP.
 

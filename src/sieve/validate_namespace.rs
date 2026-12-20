@@ -10,6 +10,9 @@ pub(super) fn action(action: &Action) -> Result<(), &'static str> {
             if let Some(attribute) = target.special_use.as_ref() {
                 validate_octets(attribute)?;
             }
+            if let Some(object_id) = target.mailbox_id.as_ref() {
+                validate_octets(object_id)?;
+            }
             match target.flags.as_ref() {
                 Some(flags) => octets(flags),
                 None => Ok(()),
@@ -81,6 +84,7 @@ pub(super) fn condition(value: &Condition) -> Result<(), &'static str> {
         }
         Condition::Exists { names } => strings(names),
         Condition::MailboxExists(name) => validate_octets(name),
+        Condition::MailboxIdExists(identifiers) => octets(identifiers),
         Condition::Metadata {
             mailbox,
             annotation,

@@ -39,7 +39,7 @@ Review date: **2026-12-20**. Sources: `README.md`, `docs/imap-profile.md`,
 | IMAP UTF8=ONLY (RFC 9755) | **PARTIAL** | Strict process profile via `imap_utf8_only = true`: CAPABILITY carries `IMAP4rev1` and `UTF8=ONLY` only; after authentication the gate answers `NO [CANNOT] ENABLE UTF8=ACCEPT required` until `ENABLE UTF8=ACCEPT`; modified UTF-7 is not decoded. Unit tests and the same live wire run (profile `utf8-only`, matrix T468); the gate starts after authentication and third-party clients were not tested | [imap-profile](docs/imap-profile.md) |
 | POP3 | **PASS** | STARTTLS/STLS and implicit TLS, `USER`/`PASS`, `RETR`/`DELE`, maildrop leases, UIDL across a restart | [protocol-coverage](docs/protocol-coverage.md#pop3) |
 | ManageSieve | **PASS** | STARTTLS, SASL PLAIN, SCRAM-SHA-1, SCRAM-SHA-256, SCRAM-SHA-256-PLUS, `CHECKSCRIPT`/`PUTSCRIPT`/`LISTSCRIPTS`/`GETSCRIPT`/`SETACTIVE`/`DELETESCRIPT`/`RENAMESCRIPT`, literals | [sieve-coverage](docs/sieve-coverage.md) |
-| Sieve | **PARTIAL** | Basic RFC 5228 profile, `fileinto`, `redirect`, `keep`/`discard`, header/address/size tests, diagnostics; RFC 5490 `mailbox` and `mboxmetadata` (`fileinto :create`, `mailboxexists`, `metadata`, `metadataexists`), RFC 8579 `special-use` (`specialuse_exists`, `fileinto :specialuse`), RFC 5229 `variables` (`set` with six modifiers, `string`, variable expansion), RFC 5228 `encoded-character` (`${hex:...}`, `${unicode:...}`), RFC 5173 `body` (`:raw`, `:content`, `:text`) and RFC 5429 `reject`/`ereject` (protocol-level SMTP 550 5.7.1 refusal, multiline reason, failure DSN with reason) are advertised | [sieve-coverage](docs/sieve-coverage.md), [audit](docs/sieve-extension-audit.md) |
+| Sieve | **PARTIAL** | Basic RFC 5228 profile, `fileinto`, `redirect`, `keep`/`discard`, header/address/size tests, diagnostics; RFC 5490 `mailbox` and `mboxmetadata` (`fileinto :create`, `mailboxexists`, `metadata`, `metadataexists`), RFC 8579 `special-use` (`specialuse_exists`, `fileinto :specialuse`), RFC 5229 `variables` (`set` with six modifiers, `string`, variable expansion), RFC 5228 `encoded-character` (`${hex:...}`, `${unicode:...}`), RFC 5173 `body` (`:raw`, `:content`, `:text`) and RFC 5429 `reject`/`ereject` (protocol-level SMTP 550 5.7.1 refusal, multiline reason, failure DSN with reason) and RFC 9042 `mailboxid` (`fileinto :mailboxid`, `mailboxidexists`, server-generated RFC 8474 MAILBOXID) are advertised | [sieve-coverage](docs/sieve-coverage.md), [audit](docs/sieve-extension-audit.md) |
 | Filesystem storage | **PASS** | `litterkeep-store-v2` format, durable journals, atomic blob publication, recovery, `check`, `backup`, `restore` | [storage-format](docs/storage-format.md) |
 | Outgoing delivery | **PASS** | Durable queue, single-flight scheduler on Linux, retry policy, local DSN after a permanent failure, TLS route with a pinned SAN and CA. Verified against an explicit relay peer; delivery over the public internet was not tested | [protocol-coverage](docs/protocol-coverage.md#outbound-smtp) |
 | Outgoing MX routing | **PARTIAL** | MX resolver and route selection: `/etc/resolv.conf` nameservers and options, MX sort by preference, CNAME chain, A/AAAA fallback, null MX, failover only on a connection error, at most 8 route pools. Covered by unit tests and a live run against a local stub resolver and a local stub MX (`tests/blackbox/mx_outbound_acceptance.py`, 5 checks, preference order and failover after a refused connection); delivery to a real remote MX was not tested | [operations](docs/operations.md#incoming-mx-and-mx-routing) |
@@ -50,19 +50,19 @@ Review date: **2026-12-20**. Sources: `README.md`, `docs/imap-profile.md`,
 | Filter hooks | **PARTIAL** | Hook protocol v1 over a Unix-domain socket, verdict normalisation, quarantine only at `data_end`, 5-failure breaker; `src/hooks/tests.rs`, reactor tests and a live run with an external filter process (15 checks, `tests/blackbox/hook_live_acceptance.py`). Sieve non-execution during quarantine and the `outbound` point were not exercised | [operations](docs/operations.md#hooks) |
 | IMAP QUOTA (RFC 9208) | **PARTIAL** | `GETQUOTAROOT`, `GETQUOTA` and the `STORAGE` resource in 1024-octet units; `SETQUOTA` is always refused; wire tests and a live network run (`tests/blackbox/imap_quota_metadata_acceptance.py`, APPEND within and beyond the quota, usage unchanged after a refusal) | [imap-profile](docs/imap-profile.md) |
 | IMAP METADATA (RFC 5464) | **PARTIAL** | `GETMETADATA`/`SETMETADATA` over a durable `LKMD` v1 journal with entry, value and count limits; wire tests and a live network run with the limits and a restart; a value sent as a literal is refused with `BAD invalid command syntax` | [imap-profile](docs/imap-profile.md) |
-| Operational tooling | **PARTIAL** | `init`, `seed`, `check` and `backup` have independent runs; `user`/`domain`/`alias`, `import-mailcow`, `backup`, `restore` and the `runtime` control commands have live runs (`tests/blackbox/registry_cli_acceptance.py`, `mailcow_import_acceptance.py`, `operations_backup_acceptance.py`, `operations_lifecycle_acceptance.py`, matrix T449, T451, T453, T454, T466); `import-maildir` and `sieve-errors` are covered by tests only (matrix T448) | [operations](docs/operations.md) |
+| Operational tooling | **PARTIAL** | `init`, `seed`, `check` and `backup` have independent runs; `user`/`domain`/`alias`, `import-mailcow`, `backup`, `restore` and the `runtime` control commands have live runs (`tests/blackbox/registry_cli_acceptance.py`, `mailcow_import_acceptance.py`, `operations_backup_acceptance.py`, `operations_lifecycle_acceptance.py`, matrix T449, T451, T453, T454, T466); `import-maildir` and `sieve-errors` are covered by tests only (matrix T448); `mailbox-ids` has a CLI unit test only | [operations](docs/operations.md) |
 | POPPASSD | **PARTIAL** | Separate implicit-TLS service, POP3-like dialogue, rotation through the Admin layer; covered by tests and by a live wire run with an independent Python TLS client (19 checks, `tests/blackbox/poppassd_password_change.py`); a third-party client was not exercised; the systemd unit was verified in the lifecycle run (T464) | [operations](docs/operations.md#poppassd) |
 | Deployment on a systemd host | **PARTIAL** | Native TLS front-end, anti-abuse policy, metrics exposition with documented alert thresholds, online backup and restore at volume, and systemd unit lifecycle verified on a clean Fedora Linux 44 podman machine with a local CA (`tests/blackbox/operations_*_acceptance.py`, 185 checks in four scripts, matrix T453, T454, T463-T466). Not verified: an actual reboot (shared podman machine with a foreign container), a public CA-issued certificate, a bare-metal host and an Alertmanager deployment | [operations](docs/operations.md#deployment-checklist) |
 | Maildir import and mailcow migration | **PARTIAL** | Offline Maildir++ import through the single Store owner with a resumable journal, mailcow vmail layout, aliases from an export, Sieve scripts; `import-mailcow` recognises mail_crypt and Dovecot-LZ4 files and restores CRLF line endings. Live run of 2026-12-20 against mailcow dovecot 2.3.21.1-6 in podman (`tests/blackbox/mailcow_import_acceptance.py`): dry-run counted the encrypted store, a dovecot plaintext export migrated 1 account, 2 aliases, 2 messages in INBOX and Junk and the active Sieve script, read back over IMAP and ManageSieve. A raw encrypted store is not decrypted by the importer; mailcow SQL state, password hashes and per-account quotas were not transferred | [operations](docs/operations.md#maildir-import-and-mailcow-migration) |
 
 ## Acceptance in numbers
 
-The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 465 checks:
+The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 466 checks:
 
 | Status | Count | Meaning |
 |---|---:|---|
 | `PASS` | 354 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 100 | Only part of the boundary is confirmed, the rest is named explicitly |
+| `PARTIAL` | 101 | Only part of the boundary is confirmed, the rest is named explicitly |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
@@ -212,6 +212,16 @@ multi-recipient refusal or a non-ASCII `reject` reason accepts the message and
 publishes a failure DSN with the reason (`Action: failed`, `Status: 5.7.1`); a
 null reverse-path or a NOTIFY policy without FAILURE suppresses that DSN.
 
+RFC 9042 `mailboxid` is advertised: the server generates the RFC 8474
+MAILBOXID from the account and the stable numeric folder ID, so it survives a
+rename and is not reused after a delete. `fileinto :mailboxid` targets the
+mailbox with the matching ID and falls back to the positional mailbox when no
+mailbox matches; with `:create` the fallback creates the positional mailbox
+with a new server-generated ID. `mailboxidexists` requires every listed ID to
+exist, `:mailboxid` together with `:specialuse` is rejected at upload, and both
+arguments expand variables at execution time. The offline command `mailbox-ids`
+prints folder names and their MAILBOXIDs.
+
 Delivery errors are available to the owner through `sieve-errors`: every line
 contains the delivery transaction, the account, the script version that was
 actually executed and a typed error code. The journal is limited to 1 MiB, and
@@ -319,6 +329,7 @@ Delivery to a public MX over the internet was not verified.
 | Sieve `encoded-character` | PARTIAL | Advertised; hex and Unicode decoding reaches the byte-valued AST and actions, a live ManageSieve run with raw octets and a third-party client were not tested |
 | Sieve `body` (RFC 5173) | PARTIAL | Advertised; `:raw`, `:content` and `:text` are covered by unit and Store tests, a live ManageSieve wire run and a third-party client were not tested; a part that cannot be decoded uses a local byte fallback rather than a converted string |
 | Sieve `reject`, `ereject` (RFC 5429) | PARTIAL | Advertised; protocol-level SMTP 550 5.7.1 refusal, multiline reason and failure DSN with reason for a partial refusal and a non-ASCII `reject`; covered by unit, Store and StorageWorker tests, a live ManageSieve wire run and a third-party client were not tested; an RFC 5429 MDN fallback and UTF-8 SMTP response negotiation are not implemented |
+| Sieve `mailboxid` (RFC 9042) | PARTIAL | Advertised; server-generated RFC 8474 MAILBOXID from the account and stable folder ID, `fileinto :mailboxid` with positional fallback and `:create`, `mailboxidexists`, and a load-time rejection of `:mailboxid` with `:specialuse`; covered by unit, Store and CLI tests; IMAP OBJECTID and a live ManageSieve wire run were not tested; IMAP OBJECTID advertisement is not implemented |
 | POP3 authentication | PASS with a limit | A successful password is confirmed; other mechanisms are not |
 | Linux-only reactor | Platform limit | On Windows the project builds and tests, but `serve` and the other reactor commands do not run |
 
@@ -327,7 +338,6 @@ Delivery to a public MX over the internet was not verified.
 | Extension or goal | RFC | What it would take |
 |---|---|---|
 | Sieve IMAP events | RFC 6785 | A defined event context for the Sieve execution |
-| Sieve `mailboxid` | RFC 9042 | Stable mailbox OBJECTIDs, `:mailboxid` on `fileinto` and `mailboxidexists` |
 
 The full inventory with the next necessary boundary for each extension is in
 [`docs/sieve-extension-audit.md`](docs/sieve-extension-audit.md).

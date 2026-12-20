@@ -32,8 +32,8 @@ fn invalid_script_does_not_become_a_delivery_plan() {
 #[test]
 fn selected_unimplemented_extension_requirements_fail_closed() {
     assert!(
-        parse("require \"mailboxid\"; keep;").is_err(),
-        "accepted unsupported extension: mailboxid"
+        parse("require \"enotify\"; keep;").is_err(),
+        "accepted unsupported extension: enotify"
     );
 }
 

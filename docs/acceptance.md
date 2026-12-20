@@ -7,7 +7,7 @@
 ## The matrix format
 
 The full acceptance is in [`acceptance.tsv`](acceptance.tsv) - it is a TSV
-without escaping, 465 data rows plus the column header:
+without escaping, 466 data rows plus the column header:
 
 | Column | Value |
 |---|---|
@@ -21,7 +21,7 @@ The `status` values and their actual count in the current matrix:
 | Status | Count | Value |
 |---|---:|---|
 | `PASS` | 354 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 100 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
+| `PARTIAL` | 101 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
@@ -351,7 +351,9 @@ the blackbox Python capability expectations. The 2026-12-20 gate ran
 on Windows Rust 1.97.0: 1361 passed, 4 ignored. T472 stays PARTIAL: an
 independent ManageSieve wire run with a body script, a third-party client and a
 formal RFC 5173 conformance corpus were not exercised; the blackbox Python
-capability ## Sieve reject and ereject, T473
+capability
+
+## Sieve reject and ereject, T473
 
 Step 4 of the operations plan added the RFC 5429 `reject` and `ereject` actions
 to the internal Sieve profile and the ManageSieve advertisement. Both actions
@@ -390,6 +392,37 @@ and a formal RFC 5429 conformance corpus were not exercised; the blackbox Python
 capability expectations were updated but not executed; the RFC 5429 semantic MDN
 fallback and UTF-8 SMTP response negotiation are not implemented, a rejection
 DSN is a failure DSN.
+
+## Sieve mailboxid, T474
+
+Step 4 of the operations plan added the RFC 9042 `mailboxid` extension to the
+internal Sieve profile and the ManageSieve advertisement. The server generates
+the RFC 8474 MAILBOXID of a folder from the account and the stable numeric folder
+ID (`M` + hex(account bytes) + `_` + decimal folder ID), so the value survives a
+rename, is not reused after a delete and differs between accounts without a new
+folder journal field. `fileinto :mailboxid` delivers to the mailbox with the
+matching ID and falls back to the positional mailbox when no mailbox matches;
+with `:create` the fallback creates the positional mailbox with a new
+server-generated ID, while a matched ID ignores `:create`. `mailboxidexists`
+requires every listed ID to belong to an existing folder of the account.
+Combining `:mailboxid` and `:specialuse` is rejected on upload, constant objectid
+literals are validated on upload and variable templates are validated at
+execution time. The offline command `mailbox-ids <data-dir> <account>` prints the
+folder names and their MAILBOXIDs as TSV. The advertised `SIEVE` capability is now
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject mailboxid`.
+
+Covered by `src/mailbox_id_tests.rs` (2 tests), `src/sieve/mailbox_id_tests.rs`
+(3 tests), `src/store/sieve_mailbox_id_tests.rs` (2 tests), the CLI test in
+`src/main_mailbox.rs` (1 test), the updated ManageSieve capability test and the
+blackbox Python capability expectations. The 2026-12-20 gate ran
+`cargo fmt --check`, strict `cargo clippy --locked --all-targets -- -D warnings`
+and the full library suite on Windows Rust 1.97.0: 1389 passed, 4 ignored; the
+binary tests passed 2 tests. T474 stays PARTIAL: IMAP OBJECTID (RFC 8474) is not
+implemented or advertised, so a client cannot retrieve MAILBOXID over IMAP; an
+independent ManageSieve wire run with a mailboxid script, a live offline
+`mailbox-ids` run and a third-party client were not exercised; the blackbox
+Python capability expectations were updated but not executed.
+
 ---
 
 [Documentation navigation](README.md) · [Project status](../STATUS.md) · [README](../README.md)

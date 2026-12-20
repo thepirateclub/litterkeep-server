@@ -392,3 +392,7 @@ mod body_tests;
 #[cfg(test)]
 #[path = "sieve_reject_tests.rs"]
 mod reject_tests;
+
+#[cfg(test)]
+#[path = "sieve_mailbox_id_tests.rs"]
+mod mailbox_id_tests;

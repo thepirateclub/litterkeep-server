@@ -76,6 +76,15 @@ impl Store {
             .special_use
     }
 
+    /// Возвращает каноническое имя папки по серверному RFC 8474 MAILBOXID.
+    pub fn folder_name_by_mailbox_id(&mut self, account: &str, mailbox_id: &str) -> Option<String> {
+        self.folders
+            .find_by_mailbox_id(account, mailbox_id)
+            .ok()
+            .flatten()
+            .map(|folder| folder.name)
+    }
+
     /// Разрешает имя и читает snapshot одним последовательным действием writer-а.
     pub fn snapshot_folder(&mut self, account: &str, name: &str) -> io::Result<ResolvedMailbox> {
         let key = self.resolve_folder(account, name)?;

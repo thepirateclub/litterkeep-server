@@ -49,6 +49,11 @@ impl sieve::MailboxQueries for StoreMailboxQueries<'_> {
         self.store.folder_exists(self.account, name)
     }
 
+    fn mailbox_by_id(&mut self, object_id: &str) -> Option<String> {
+        self.store
+            .folder_name_by_mailbox_id(self.account, object_id)
+    }
+
     fn mailbox_metadata(&mut self, mailbox: &str, entries: &[String]) -> Vec<(String, Vec<u8>)> {
         if !self.store.folder_exists(self.account, mailbox) {
             return Vec::new();

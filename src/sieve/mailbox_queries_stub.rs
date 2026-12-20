@@ -9,6 +9,7 @@ pub(super) struct StubMailboxQueries {
     folders: Vec<String>,
     metadata: BTreeMap<(String, String), Vec<u8>>,
     special_use: BTreeMap<String, String>,
+    mailbox_ids: BTreeMap<String, String>,
 }
 
 impl StubMailboxQueries {
@@ -33,11 +34,25 @@ impl StubMailboxQueries {
             .insert(mailbox.to_owned(), attribute.to_owned());
         self
     }
+
+    /// Добавляет существующий ящик с серверным RFC 8474 MAILBOXID.
+    pub(super) fn with_mailbox_id(mut self, mailbox_id: &str, mailbox: &str) -> Self {
+        if !self.folders.iter().any(|folder| folder == mailbox) {
+            self.folders.push(mailbox.to_owned());
+        }
+        self.mailbox_ids
+            .insert(mailbox_id.to_owned(), mailbox.to_owned());
+        self
+    }
 }
 
 impl MailboxQueries for StubMailboxQueries {
     fn mailbox_exists(&mut self, name: &str) -> bool {
         self.folders.iter().any(|folder| folder == name)
+    }
+
+    fn mailbox_by_id(&mut self, object_id: &str) -> Option<String> {
+        self.mailbox_ids.get(object_id).cloned()
     }
 
     fn mailbox_metadata(&mut self, mailbox: &str, entries: &[String]) -> Vec<(String, Vec<u8>)> {

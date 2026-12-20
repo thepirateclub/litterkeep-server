@@ -64,6 +64,7 @@ pub(super) enum TestWord {
     AnyOf,
     HasFlag,
     MailboxExists,
+    MailboxIdExists,
     Metadata,
     MetadataExists,
     SpecialUseExists,
@@ -88,6 +89,7 @@ impl TestWord {
             "anyof" => Self::AnyOf,
             "hasflag" => Self::HasFlag,
             "mailboxexists" => Self::MailboxExists,
+            "mailboxidexists" => Self::MailboxIdExists,
             "metadata" => Self::Metadata,
             "metadataexists" => Self::MetadataExists,
             "specialuse_exists" => Self::SpecialUseExists,
@@ -141,6 +143,7 @@ pub(super) enum CapabilityWord {
     Body,
     Reject,
     Ereject,
+    MailboxId,
     Unknown,
 }
 
@@ -164,6 +167,7 @@ impl CapabilityWord {
             "body" => Self::Body,
             "reject" => Self::Reject,
             "ereject" => Self::Ereject,
+            "mailboxid" => Self::MailboxId,
             _ => Self::Unknown,
         }
     }
@@ -215,6 +219,7 @@ pub(super) enum FileIntoTag {
     Create,
     Flags,
     SpecialUse,
+    MailboxId,
     Unknown,
 }
 
@@ -226,6 +231,7 @@ impl FileIntoTag {
             ":create" => Self::Create,
             ":flags" => Self::Flags,
             ":specialuse" => Self::SpecialUse,
+            ":mailboxid" => Self::MailboxId,
             _ => Self::Unknown,
         }
     }
