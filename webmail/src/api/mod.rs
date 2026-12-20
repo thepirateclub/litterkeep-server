@@ -4,6 +4,9 @@ use crate::config::Config;
 use crate::error::ApiError;
 use crate::session::SessionStore;
 use axum::Router;
+
+mod auth;
+pub mod upstream;
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{HeaderValue, header};
@@ -33,6 +36,7 @@ impl AppState {
 pub fn router(state: AppState) -> Router {
     let limit = state.config.max_body_bytes;
     Router::new()
+        .merge(auth::routes())
         .route("/healthz", get(health))
         .fallback(static_file)
         .layer(DefaultBodyLimit::max(limit))
