@@ -6,6 +6,7 @@ use crate::session::SessionStore;
 use axum::Router;
 
 mod auth;
+mod mailboxes;
 pub mod upstream;
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Request, State};
@@ -37,6 +38,7 @@ pub fn router(state: AppState) -> Router {
     let limit = state.config.max_body_bytes;
     Router::new()
         .merge(auth::routes())
+        .merge(mailboxes::routes())
         .route("/healthz", get(health))
         .fallback(static_file)
         .layer(DefaultBodyLimit::max(limit))
