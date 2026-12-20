@@ -82,6 +82,18 @@ fn get_script_reads_literal_by_quoted_name() {
     assert_eq!(received, ["GETSCRIPT \"a\\\"b\\\\c\""]);
 }
 #[test]
+fn get_script_rejects_oversized_literal() {
+    let (address, handle) = peer(GREETING, vec!["{18446744073709551615}\r\n".to_owned()]);
+    let mut sieve = client(&address);
+    let error = sieve.get_script("main").expect_err("oversized literal");
+    assert!(
+        matches!(&error, SieveError::Protocol(message) if message.contains("too large")),
+        "{error:?}"
+    );
+    drop(sieve);
+    assert_eq!(handle.join().expect("thread"), ["GETSCRIPT \"main\""]);
+}
+#[test]
 fn rejected_authentication_is_reported() {
     let (address, handle) = peer(
         GREETING,

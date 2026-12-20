@@ -97,6 +97,12 @@ impl SieveClient {
         let Some(length) = literal_length(&first) else {
             return Err(SieveError::Rejected(format!("GETSCRIPT: {first}")));
         };
+        const MAX_LITERAL: usize = 64 * 1024 * 1024;
+        if length > MAX_LITERAL {
+            return Err(SieveError::Protocol(
+                "script literal is too large".to_owned(),
+            ));
+        }
         let mut data = vec![0_u8; length];
         self.reader.read_exact(&mut data)?;
         expect_ok(self.read_reply()?, "GETSCRIPT")?;
