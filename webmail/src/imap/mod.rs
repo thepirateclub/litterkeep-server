@@ -6,6 +6,8 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::io::{self, BufReader, Write};
 
+pub mod fetch;
+pub mod item;
 mod reader;
 
 use reader::Event;
