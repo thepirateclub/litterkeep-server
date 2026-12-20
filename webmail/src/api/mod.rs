@@ -7,6 +7,7 @@ use axum::Router;
 
 mod auth;
 mod mailboxes;
+mod messages;
 pub mod upstream;
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Request, State};
@@ -39,6 +40,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .merge(auth::routes())
         .merge(mailboxes::routes())
+        .merge(messages::routes())
         .route("/healthz", get(health))
         .fallback(static_file)
         .layer(DefaultBodyLimit::max(limit))
