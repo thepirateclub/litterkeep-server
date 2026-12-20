@@ -2,11 +2,15 @@
 
 use super::fetch::{MessageSummary, body_bytes, parse_summary};
 use super::item::{Item, parse_items, text_of};
-use super::{Client, ImapError, protocol, response_lines};
+use super::reader::Event;
+use super::{Client, ImapError, Status, collect_untagged, protocol, quote, response_lines};
 
 #[cfg(test)]
 #[path = "read_tests.rs"]
 mod read_tests;
+#[cfg(test)]
+#[path = "write_tests.rs"]
+mod write_tests;
 
 /// Страница результатов поиска: UID окна и общее число совпадений.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -96,6 +100,103 @@ impl Client {
         body_bytes(&response.untagged)
             .ok_or_else(|| protocol(format!("part {section} has no body")))
     }
+}
+
+impl Client {
+    /// Добавляет и снимает флаги письма без ответных данных STORE.
+    pub fn store_flags(
+        &mut self,
+        uid: u32,
+        add: &[String],
+        remove: &[String],
+    ) -> Result<(), ImapError> {
+        validate_flags(add)?;
+        validate_flags(remove)?;
+        for (operation, flags) in [("+FLAGS.SILENT", add), ("-FLAGS.SILENT", remove)] {
+            if flags.is_empty() {
+                continue;
+            }
+            self.execute(&format!(
+                "UID STORE {uid} {operation} ({})",
+                flags.join(" ")
+            ))?;
+        }
+        Ok(())
+    }
+
+    /// Переносит письмо в другой ящик командой UID MOVE.
+    pub fn move_message(&mut self, uid: u32, destination: &str) -> Result<(), ImapError> {
+        self.execute(&format!("UID MOVE {uid} {}", quote(destination)?))?;
+        Ok(())
+    }
+
+    /// Добавляет письмо в ящик синхронизирующим литералом и возвращает UID.
+    pub fn append(
+        &mut self,
+        mailbox: &str,
+        flags: &[String],
+        message: &[u8],
+    ) -> Result<u32, ImapError> {
+        validate_flags(flags)?;
+        let flag_list = match flags.is_empty() {
+            true => String::new(),
+            false => format!(" ({})", flags.join(" ")),
+        };
+        let command = format!(
+            "APPEND {}{flag_list} {{{}}}",
+            quote(mailbox)?,
+            message.len()
+        );
+        let tag = self.begin(&command)?;
+        let mut untagged = Vec::new();
+        loop {
+            match self.read_event()? {
+                Event::Continuation(_) => break,
+                Event::Untagged { line, literals } => {
+                    collect_untagged(&mut untagged, line, literals);
+                }
+                Event::Tagged { status, text, .. } => {
+                    return Err(match status {
+                        Status::Ok => protocol("APPEND ended before continuation"),
+                        Status::No | Status::Bad => ImapError::Rejected { status, text },
+                    });
+                }
+            }
+        }
+        self.write_raw(message)?;
+        self.write_raw(b"\r\n")?;
+        let response = self.finish(&tag, untagged)?;
+        appenduid(&response.text).ok_or_else(|| protocol("APPENDUID response is missing"))
+    }
+
+    /// Удаляет письма с флагом \Deleted в выбранном ящике.
+    pub fn expunge(&mut self) -> Result<(), ImapError> {
+        self.execute("EXPUNGE")?;
+        Ok(())
+    }
+}
+
+fn validate_flags(flags: &[String]) -> Result<(), ImapError> {
+    for flag in flags {
+        let valid = !flag.is_empty()
+            && flag.chars().all(|character| {
+                character.is_ascii_alphanumeric() || matches!(character, '\\' | '$' | '_' | '-')
+            });
+        if !valid {
+            return Err(protocol(format!("invalid IMAP flag: {flag}")));
+        }
+    }
+    Ok(())
+}
+
+fn appenduid(text: &str) -> Option<u32> {
+    let marker = "[APPENDUID ";
+    let start = text.find(marker)? + marker.len();
+    let rest = text.get(start..)?;
+    let end = rest.find(']')?;
+    let mut parts = rest.get(..end)?.split_whitespace();
+    let _validity = parts.next()?;
+    parts.next()?.parse().ok()
 }
 
 fn esearch_page(items: &[Item], limit: u32) -> Result<SearchPage, ImapError> {
