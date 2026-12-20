@@ -58,6 +58,9 @@ mod parser_values;
 #[path = "sieve/redirect_limit_tests.rs"]
 mod redirect_limit_tests;
 #[cfg(test)]
+#[path = "sieve/reject_tests.rs"]
+mod reject_tests;
+#[cfg(test)]
 #[path = "sieve/special_use_tests.rs"]
 mod special_use_tests;
 #[cfg(test)]
@@ -90,8 +93,8 @@ pub use ast::{
     SetAction, SizeRelation, StringMatch, VacationAction, VacationInterval, VariableModifier,
 };
 pub use execution::{
-    DeliveryPlan, ExecutionError, MAX_REDIRECTS_PER_EVALUATION, PlannedFolder, execute,
-    execute_with_context, execute_with_envelope,
+    DeliveryPlan, ExecutionError, MAX_REDIRECTS_PER_EVALUATION, PlannedFolder, PlannedReject,
+    execute, execute_with_context, execute_with_envelope,
 };
 pub use flags::FlagSet;
 pub use mailbox_queries::{MailboxQueries, NoMailboxQueries};

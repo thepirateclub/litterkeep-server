@@ -2,8 +2,17 @@
 
 use super::{Response, SmtpDeliveryRequest};
 use crate::hooks::{Envelope as HookEnvelope, Outcome, Point};
-use crate::{accounts::Accounts, store::Store};
+use crate::{
+    accounts::Accounts,
+    store::{SieveDeliveryOutcome, Store},
+};
 use std::io;
+
+/// Итог локальной публикации для SMTP-ответа: принято или отклонено политикой Sieve.
+enum DeliveryReply {
+    Accepted(u64),
+    Refused { code: u16, reason: String },
+}
 
 /// Формирует completion для единичного атомарного SMTP local-delivery запроса.
 pub(super) fn append_many_response(
@@ -14,9 +23,20 @@ pub(super) fn append_many_response(
     let request_id = request.request_id;
     let envelope = hook_envelope(&request);
     match crate::hooks::consult_message(Point::DataEnd, &envelope, &request.bytes) {
-        Outcome::Accept => Response::Appended {
-            request_id,
-            result: append_many(store, accounts, &request),
+        Outcome::Accept => match append_many(store, accounts, &request) {
+            Ok(DeliveryReply::Accepted(transaction_id)) => Response::Appended {
+                request_id,
+                result: Ok(transaction_id),
+            },
+            Ok(DeliveryReply::Refused { code, reason }) => Response::DeliveryRefused {
+                request_id,
+                code,
+                reason,
+            },
+            Err(error) => Response::Appended {
+                request_id,
+                result: Err(error),
+            },
         },
         Outcome::Quarantine => Response::Appended {
             request_id,
@@ -49,19 +69,38 @@ fn hook_envelope(request: &SmtpDeliveryRequest) -> HookEnvelope {
 ///
 /// Предварительная проверка не допускает частичной доставки из-за опечатки в
 /// последнем получателе. Ошибка ввода возвращается reactor-у без SMTP success.
-pub(super) fn append_many(
+fn append_many(
     store: &mut Store,
     accounts: &Accounts,
     request: &SmtpDeliveryRequest,
-) -> io::Result<u64> {
+) -> io::Result<DeliveryReply> {
     validate(store, accounts, request)?;
-    store.deliver_sieve_many_with_dsn(
+    let outcome = store.deliver_sieve_many_outcome(
         &request.mailboxes,
         &request.envelope_sender,
         &request.envelope_recipients,
         &request.bytes,
         dsn_parameters(request),
-    )
+    )?;
+    match outcome {
+        SieveDeliveryOutcome::Refused { rejections } => Ok(DeliveryReply::Refused {
+            code: 550,
+            reason: super::reject_reply::smtp_reason(&rejections),
+        }),
+        SieveDeliveryOutcome::Accepted {
+            transaction_id,
+            rejected,
+        } => {
+            super::dsn_delivery::append_sieve_rejections(
+                store,
+                accounts,
+                request,
+                transaction_id,
+                &rejected,
+            )?;
+            Ok(DeliveryReply::Accepted(transaction_id))
+        }
+    }
 }
 
 /// Карантин не исполняет Sieve и не создаёт SUCCESS DSN получателям.

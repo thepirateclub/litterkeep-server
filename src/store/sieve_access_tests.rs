@@ -388,3 +388,7 @@ mod special_use_tests;
 #[cfg(test)]
 #[path = "sieve_body_tests.rs"]
 mod body_tests;
+
+#[cfg(test)]
+#[path = "sieve_reject_tests.rs"]
+mod reject_tests;

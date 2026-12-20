@@ -18,6 +18,11 @@ mod quota;
 #[cfg(test)]
 #[path = "storage_worker/quota_tests.rs"]
 mod quota_tests;
+#[path = "storage_worker/reject_reply.rs"]
+mod reject_reply;
+#[cfg(test)]
+#[path = "storage_worker/reject_reply_tests.rs"]
+mod reject_reply_tests;
 #[path = "storage_worker/retry_delay.rs"]
 mod retry_delay;
 #[path = "storage_worker/sasl_lookup.rs"]
@@ -25,6 +30,9 @@ mod sasl_lookup;
 #[cfg(test)]
 #[path = "storage_worker/sasl_lookup_tests.rs"]
 mod sasl_lookup_tests;
+#[cfg(test)]
+#[path = "storage_worker/sieve_reject_tests.rs"]
+mod sieve_reject_tests;
 #[cfg(test)]
 #[path = "storage_worker/smtp_dsn_tests.rs"]
 mod smtp_dsn_tests;

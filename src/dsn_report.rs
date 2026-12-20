@@ -1,7 +1,7 @@
 //! Сериализация MIME-отчёта RFC 3464 с параметрами RFC 3461.
 
 use crate::{
-    dsn::ReportOutcome,
+    dsn::{Failure, ReportOutcome},
     queue::DsnDeliveryMetadata,
     smtp::{OriginalAddressType, ReturnContent},
     smtp_reply_diagnostic::SmtpReplyDiagnostic,
@@ -9,8 +9,6 @@ use crate::{
 
 #[path = "dsn_report_fields.rs"]
 mod fields;
-#[cfg(test)]
-use crate::dsn::Failure;
 use fields::report_fields;
 
 #[path = "dsn_returned_content.rs"]
@@ -51,11 +49,66 @@ pub(super) fn render_with_diagnostic(
     metadata: Option<&DsnDeliveryMetadata>,
     diagnostic: Option<&SmtpReplyDiagnostic>,
 ) -> Vec<u8> {
+    let (subject, summary, action, status) = report_fields(outcome);
+    let first_part = format!("{summary} <{recipient}>.");
+    assemble(
+        reverse_path,
+        recipient,
+        transaction_id,
+        original,
+        outcome,
+        metadata,
+        diagnostic,
+        (subject, &first_part, action, status),
+        b"",
+    )
+}
+
+/// Формирует RFC 5429 failure report с точной причиной Sieve reject/ereject.
+pub(super) fn render_sieve_rejection(
+    reverse_path: &str,
+    recipient: &str,
+    transaction_id: u64,
+    original: &[u8],
+    metadata: Option<&DsnDeliveryMetadata>,
+    reason: &str,
+) -> Vec<u8> {
+    let reason = rejection_reason_text(reason);
+    let first_part = format!(
+        "Your message was refused by the recipient's mail filtering program.\r\n\
+         The reason given is as follows:\r\n\r\n{reason}\r\n\r\n\
+         Recipient: <{recipient}>."
+    );
+    assemble(
+        reverse_path,
+        recipient,
+        transaction_id,
+        original,
+        ReportOutcome::Failure(Failure::RoutePolicy),
+        metadata,
+        None,
+        ("Failure", &first_part, "failed", "5.7.1"),
+        reason.as_bytes(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn assemble(
+    reverse_path: &str,
+    recipient: &str,
+    transaction_id: u64,
+    original: &[u8],
+    outcome: ReportOutcome,
+    metadata: Option<&DsnDeliveryMetadata>,
+    diagnostic: Option<&SmtpReplyDiagnostic>,
+    text: (&str, &str, &str, &str),
+    extra_boundary_avoid: &[u8],
+) -> Vec<u8> {
+    let (subject, first_part, action, status) = text;
     let returned = returned_content(original, outcome, metadata);
-    let boundary = boundary(transaction_id, returned);
+    let boundary = boundary(transaction_id, returned, extra_boundary_avoid);
     let status_type = delivery_status_type(recipient, metadata);
     let message_type = returned_message_type(returned, outcome, metadata);
-    let (subject, summary, action, status) = report_fields(outcome);
     let mut output = Vec::with_capacity(returned.len().saturating_add(1024));
     append(
         &mut output,
@@ -64,7 +117,7 @@ pub(super) fn render_with_diagnostic(
          Subject: Delivery Status Notification ({subject})\r\nAuto-Submitted: auto-replied\r\n\
          MIME-Version: 1.0\r\nContent-Type: multipart/report; report-type=delivery-status; boundary=\"{boundary}\"\r\n\r\n\
          --{boundary}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n\
-         {summary} <{recipient}>.\r\n\r\n--{boundary}\r\n\
+         {first_part}\r\n\r\n--{boundary}\r\n\
          Content-Type: {status_type}\r\n\r\nReporting-MTA: dns; litterkeep.test\r\n{}\r\n",
             envelope_id(metadata),
         ),
@@ -85,6 +138,27 @@ pub(super) fn render_with_diagnostic(
     }
     append(&mut output, &format!("\r\n--{boundary}--\r\n"));
     output
+}
+
+/// Нормализует причину в CRLF-текст без управляющих символов кроме табуляции.
+fn rejection_reason_text(reason: &str) -> String {
+    let mut normalized = String::with_capacity(reason.len().saturating_add(32));
+    let mut chars = reason.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\r' => {
+                if chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                normalized.push_str("\r\n");
+            }
+            '\n' => normalized.push_str("\r\n"),
+            '\t' => normalized.push('\t'),
+            value if value.is_control() => normalized.push(' '),
+            value => normalized.push(value),
+        }
+    }
+    normalized
 }
 
 /// Создаёт заголовок третьей части multipart/report для возвращённых данных.
@@ -255,11 +329,14 @@ fn delivery_status_type(recipient: &str, metadata: Option<&DsnDeliveryMetadata>)
     }
 }
 
-/// Выбирает boundary, отсутствующий в фактически возвращаемой части письма.
-fn boundary(transaction_id: u64, original: &[u8]) -> String {
+/// Выбирает boundary, отсутствующий в возвращаемой части и тексте причины.
+fn boundary(transaction_id: u64, original: &[u8], extra: &[u8]) -> String {
     for attempt in 0_u8..32 {
         let candidate = format!("litterkeep-dsn-{transaction_id:x}-{attempt:x}");
-        if !returned_content_contains(original, format!("--{candidate}").as_bytes()) {
+        let needle = format!("--{candidate}");
+        if !returned_content_contains(original, needle.as_bytes())
+            && !returned_content_contains(extra, needle.as_bytes())
+        {
             return candidate;
         }
     }

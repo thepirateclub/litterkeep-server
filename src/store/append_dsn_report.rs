@@ -32,4 +32,25 @@ impl Store {
         )
         .map(Some)
     }
+
+    /// Публикует generated failure DSN Sieve-отказа как новую транзакцию.
+    pub(crate) fn append_generated_dsn_report(
+        &mut self,
+        target: crate::dsn_target::DsnTarget,
+        raw: &[u8],
+    ) -> io::Result<u64> {
+        let (mailboxes, outbound) = match target {
+            crate::dsn_target::DsnTarget::LocalMailbox(mailbox) => (vec![mailbox], Vec::new()),
+            crate::dsn_target::DsnTarget::OutboundAddress(recipient) => {
+                (Vec::new(), vec![(String::new(), recipient)])
+            }
+        };
+        self.append_many_with_metadata(
+            &mailboxes,
+            raw,
+            AppendMetadata::default(),
+            &outbound,
+            AppendExtensions::default(),
+        )
+    }
 }

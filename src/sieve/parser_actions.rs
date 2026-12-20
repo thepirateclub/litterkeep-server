@@ -101,6 +101,11 @@ pub(super) fn vacation(input: &mut VecDeque<Token>) -> Result<Action, &'static s
     vacation_action::parse(input)
 }
 
+/// Разбирает RFC 5429 reject/ereject reason без tagged arguments.
+pub(super) fn reject(input: &mut VecDeque<Token>) -> Result<Vec<u8>, &'static str> {
+    one_octet_string(input)
+}
+
 /// Делегирует grammar RFC 5229 с shared modifier enum.
 pub(super) fn set(input: &mut VecDeque<Token>) -> Result<Action, &'static str> {
     variables_action::parse_set(input)

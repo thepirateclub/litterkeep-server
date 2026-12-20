@@ -165,6 +165,7 @@ pub use folder_status::MailboxStatus;
 pub use folders::{FolderInfo, SpecialUse};
 pub use model::{AppendMetadata, MailboxSnapshot, Message};
 use quota::Quota;
+pub(crate) use sieve_delivery::{RecipientRejection, SieveDeliveryOutcome};
 pub use sieve_diagnostics::{SieveDiagnostic, SieveFailureOutcome};
 pub use sieve_scripts::ScriptInfo;
 use std::collections::{BTreeSet, HashMap, HashSet};

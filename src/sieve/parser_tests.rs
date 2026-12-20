@@ -31,12 +31,10 @@ fn invalid_script_does_not_become_a_delivery_plan() {
 /// Неизвестные или ещё не реализованные расширения не принимаются молча.
 #[test]
 fn selected_unimplemented_extension_requirements_fail_closed() {
-    for source in ["require \"reject\"; keep;", "require \"mailboxid\"; keep;"] {
-        assert!(
-            parse(source).is_err(),
-            "accepted unsupported extension: {source}"
-        );
-    }
+    assert!(
+        parse("require \"mailboxid\"; keep;").is_err(),
+        "accepted unsupported extension: mailboxid"
+    );
 }
 
 /// RFC 5232 `imap4flags` и RFC 5490 `mailbox` реализованы и принимаются.

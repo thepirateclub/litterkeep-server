@@ -13,6 +13,8 @@ pub(super) enum CommandWord {
     FileInto,
     Redirect,
     Vacation,
+    Reject,
+    Ereject,
     Set,
     SetFlag,
     AddFlag,
@@ -34,6 +36,8 @@ impl CommandWord {
             "fileinto" => Self::FileInto,
             "redirect" => Self::Redirect,
             "vacation" => Self::Vacation,
+            "reject" => Self::Reject,
+            "ereject" => Self::Ereject,
             "set" => Self::Set,
             "setflag" => Self::SetFlag,
             "addflag" => Self::AddFlag,
@@ -135,6 +139,8 @@ pub(super) enum CapabilityWord {
     MboxMetadata,
     SpecialUse,
     Body,
+    Reject,
+    Ereject,
     Unknown,
 }
 
@@ -156,6 +162,8 @@ impl CapabilityWord {
             "mboxmetadata" => Self::MboxMetadata,
             "special-use" => Self::SpecialUse,
             "body" => Self::Body,
+            "reject" => Self::Reject,
+            "ereject" => Self::Ereject,
             _ => Self::Unknown,
         }
     }

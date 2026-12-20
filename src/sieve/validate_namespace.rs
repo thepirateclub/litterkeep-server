@@ -20,6 +20,7 @@ pub(super) fn action(action: &Action) -> Result<(), &'static str> {
         | Action::AddFlag(flags)
         | Action::RemoveFlag(flags) => octets(flags),
         Action::Redirect(value) | Action::RedirectCopy(value) => validate_octets(value),
+        Action::Reject(reason) | Action::Ereject(reason) => validate_octets(reason),
         Action::Set(action) => validate_octets(&action.value),
         Action::Vacation(action) => {
             validate_octets(&action.reason)?;

@@ -131,6 +131,7 @@ fn implicit_keep() -> sieve::DeliveryPlan {
         folders: Vec::new(),
         redirects: Vec::new(),
         vacations: Vec::new(),
+        reject: None,
     }
 }
 

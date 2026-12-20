@@ -86,11 +86,32 @@ pub(super) fn refusal(outcome: &crate::hooks::Outcome) -> Option<String> {
     }
 }
 
-/// Причина уже очищена фильтром до печатных ASCII-символов без переводов строк.
+/// Причина уже очищена фильтром до печатных ASCII-символов без переводов строк;
+/// CRLF разделяет строки многострочного SMTP reply RFC 5321 §4.2.1.
 pub(super) fn line(code: u16, reason: &str, fallback: &str) -> String {
     let text = match reason.is_empty() {
         true => fallback,
         false => reason,
     };
-    format!("{code} {text}\r\n")
+    let lines: Vec<&str> = text
+        .split('\n')
+        .map(|line| line.strip_suffix('\r').unwrap_or(line))
+        .collect();
+    if lines.len() == 1 {
+        return format!("{code} {text}\r\n");
+    }
+    let last = lines.len().saturating_sub(1);
+    let mut output = String::new();
+    for (index, line) in lines.iter().enumerate() {
+        let separator = match index == last {
+            true => ' ',
+            false => '-',
+        };
+        output.push_str(&format!("{code}{separator}{line}\r\n"));
+    }
+    output
 }
+
+#[cfg(test)]
+#[path = "smtp_hook_tests.rs"]
+mod tests;

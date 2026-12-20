@@ -9,6 +9,8 @@ use crate::mail_flags::FlagMutation;
 mod condition;
 #[path = "execution_dynamic.rs"]
 mod dynamic;
+#[path = "execution_reject.rs"]
+mod reject;
 use std::fmt;
 
 /// Максимум redirect действий за одну оценку Sieve script.
@@ -24,6 +26,15 @@ pub struct PlannedFolder {
     pub flags: FlagSet,
 }
 
+/// Раскрытый RFC 5429 отказ доставки, готовый для boundary-решения.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlannedReject {
+    /// UTF-8 reason string после RFC 5229 expansion.
+    pub reason: String,
+    /// true для ereject: не-ASCII причина заменяется при SMTP-отказе.
+    pub extended: bool,
+}
+
 /// Единственный результат Sieve, который delivery transaction может применить.
 #[derive(Debug, Eq, PartialEq)]
 pub struct DeliveryPlan {
@@ -35,6 +46,8 @@ pub struct DeliveryPlan {
     pub redirects: Vec<String>,
     /// Generated-response intents, сохраняющие независимость executor-а от Store.
     pub vacations: Vec<VacationAction>,
+    /// RFC 5429 отказ: приоритетнее любых delivery actions этого плана.
+    pub reject: Option<PlannedReject>,
 }
 
 /// Типизированная причина отказа bounded executor-а после успешной валидации.
@@ -46,6 +59,7 @@ pub enum ExecutionError {
     RedirectRouteDenied,
     RedirectLoop,
     VariableRuntime,
+    RejectLimit,
 }
 
 impl ExecutionError {
@@ -58,6 +72,7 @@ impl ExecutionError {
             Self::RedirectRouteDenied => "redirect-route-denied",
             Self::RedirectLoop => "redirect-loop",
             Self::VariableRuntime => "variables-runtime-error",
+            Self::RejectLimit => "reject-limit",
         }
     }
 
@@ -70,6 +85,7 @@ impl ExecutionError {
             "redirect-route-denied" => Some(Self::RedirectRouteDenied),
             "redirect-loop" => Some(Self::RedirectLoop),
             "variables-runtime-error" => Some(Self::VariableRuntime),
+            "reject-limit" => Some(Self::RejectLimit),
             _ => None,
         }
     }
@@ -84,6 +100,7 @@ impl fmt::Display for ExecutionError {
             Self::RedirectRouteDenied => "sieve redirect route denied",
             Self::RedirectLoop => "sieve redirect hop limit exceeded",
             Self::VariableRuntime => "sieve variables runtime error",
+            Self::RejectLimit => "sieve reject executed more than once",
         })
     }
 }
@@ -210,6 +227,7 @@ fn execute_state_with_context(
             folders: Vec::new(),
             redirects: Vec::new(),
             vacations: Vec::new(),
+            reject: None,
         },
         stopped: false,
         remaining: 128,
@@ -283,20 +301,32 @@ fn commands(
 fn apply(action: &Action, state: &mut ExecutionState<'_>) -> Result<(), ExecutionError> {
     match action {
         Action::Keep => {
+            if state.plan.reject.is_some() {
+                return Ok(());
+            }
             state.plan.keep = true;
             state.plan.keep_flags = state.flags.clone();
             state.keep_state = KeepState::Explicit;
         }
         Action::KeepFlags(list) => {
+            if state.plan.reject.is_some() {
+                return Ok(());
+            }
             state.plan.keep = true;
             state.plan.keep_flags = flag_set(list, state)?;
             state.keep_state = KeepState::Explicit;
         }
         Action::Discard => {
+            if state.plan.reject.is_some() {
+                return Ok(());
+            }
             cancel_implicit_keep(state);
             state.plan.discard = true;
         }
         Action::FileInto(target) => {
+            if state.plan.reject.is_some() {
+                return Ok(());
+            }
             let default_name = dynamic::expand_octets(&target.mailbox, state)?;
             let (name, special_use) = match target.special_use.as_ref() {
                 Some(attribute) => {
@@ -358,6 +388,9 @@ fn apply(action: &Action, state: &mut ExecutionState<'_>) -> Result<(), Executio
             state.flags.apply(FlagMutation::Remove, &operand);
         }
         Action::Redirect(address) => {
+            if state.plan.reject.is_some() {
+                return Ok(());
+            }
             if state.plan.redirects.len() >= MAX_REDIRECTS_PER_EVALUATION {
                 return Err(ExecutionError::RedirectLimit);
             }
@@ -369,6 +402,9 @@ fn apply(action: &Action, state: &mut ExecutionState<'_>) -> Result<(), Executio
             state.plan.redirects.push(address);
         }
         Action::RedirectCopy(address) => {
+            if state.plan.reject.is_some() {
+                return Ok(());
+            }
             if state.plan.redirects.len() >= MAX_REDIRECTS_PER_EVALUATION {
                 return Err(ExecutionError::RedirectLimit);
             }
@@ -379,12 +415,17 @@ fn apply(action: &Action, state: &mut ExecutionState<'_>) -> Result<(), Executio
             state.plan.redirects.push(address);
         }
         Action::Vacation(action) => {
+            if state.plan.reject.is_some() {
+                return Ok(());
+            }
             let expanded = dynamic::vacation(action, state)?;
             if super::validate::validate_expanded_vacation(&expanded).is_err() {
                 return Err(ExecutionError::VariableRuntime);
             }
             state.plan.vacations.push(expanded);
         }
+        Action::Reject(reason) => reject::apply(reason, false, state)?,
+        Action::Ereject(reason) => reject::apply(reason, true, state)?,
         Action::Set(action) => {
             let captures = state.match_variables.octets();
             state

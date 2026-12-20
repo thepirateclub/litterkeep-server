@@ -5,6 +5,8 @@ use super::ast::{Action, AddressPart, BodyTransform, Capability, Command, Condit
 mod dynamic;
 #[path = "validate_namespace.rs"]
 mod namespace;
+#[path = "reject_validation.rs"]
+mod reject_validation;
 #[path = "vacation_validation.rs"]
 mod vacation_validation;
 
@@ -65,6 +67,14 @@ pub(super) fn script(script: &Script) -> Result<(), &'static str> {
         .requires
         .iter()
         .any(|value| matches!(value, Capability::Body));
+    let reject = script
+        .requires
+        .iter()
+        .any(|value| matches!(value, Capability::Reject));
+    let ereject = script
+        .requires
+        .iter()
+        .any(|value| matches!(value, Capability::Ereject));
     let policy = ValidationPolicy {
         fileinto,
         copy,
@@ -76,8 +86,11 @@ pub(super) fn script(script: &Script) -> Result<(), &'static str> {
         mboxmetadata,
         special_use,
         body,
+        reject,
+        ereject,
     };
     commands(&script.commands, 0, &mut count, policy)?;
+    reject_validation::rules(&script.commands)?;
     vacation_validation::actions(&script.commands, vacation, vacation_seconds, variables)
 }
 
@@ -99,6 +112,8 @@ struct ValidationPolicy {
     mboxmetadata: bool,
     special_use: bool,
     body: bool,
+    reject: bool,
+    ereject: bool,
 }
 
 fn commands(
@@ -172,6 +187,18 @@ fn action_valid(action: &Action, policy: ValidationPolicy) -> Result<(), &'stati
         Action::Redirect(address) | Action::RedirectCopy(address) => {
             redirect_target(address, policy.variables)
         }
+        Action::Reject(reason) => {
+            if !policy.reject {
+                return Err("reject extension must be required");
+            }
+            reject_reason(reason, policy.variables)
+        }
+        Action::Ereject(reason) => {
+            if !policy.ereject {
+                return Err("ereject extension must be required");
+            }
+            reject_reason(reason, policy.variables)
+        }
         Action::Set(_) if !policy.variables => Err("variables extension must be required"),
         Action::Set(action) => {
             super::variables::VariableStore::validate_name(&action.name)
@@ -181,6 +208,16 @@ fn action_valid(action: &Action, policy: ValidationPolicy) -> Result<(), &'stati
         }
         Action::Keep | Action::Discard | Action::Stop | Action::Vacation(_) => Ok(()),
     }
+}
+
+/// RFC 5429 reason это UTF-8 string; шаблон с переменной проверяется runtime.
+fn reject_reason(value: &[u8], variables: bool) -> Result<(), &'static str> {
+    if variables && value.windows(2).any(|marker| marker == b"${") {
+        return Ok(());
+    }
+    std::str::from_utf8(value)
+        .map(|_| ())
+        .map_err(|_| "invalid sieve reject reason")
 }
 
 /// Проверяет mailbox path как UTF-8; бинарные Sieve-строки откладывает runtime.

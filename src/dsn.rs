@@ -251,6 +251,28 @@ pub fn render_delivery_success(
     }
 }
 
+/// Формирует failure DSN RFC 5429 с причиной отказа Sieve reject/ereject.
+pub(crate) fn render_sieve_rejection(
+    reverse_path: &str,
+    recipient: &str,
+    transaction_id: u64,
+    original: &[u8],
+    metadata: Option<&DsnDeliveryMetadata>,
+    reason: &str,
+) -> Option<Vec<u8>> {
+    match (reverse_path.is_empty(), has_failure_recipient(metadata)) {
+        (true, _) | (false, false) => None,
+        (false, true) => Some(report::render_sieve_rejection(
+            reverse_path,
+            recipient,
+            transaction_id,
+            original,
+            metadata,
+            reason,
+        )),
+    }
+}
+
 /// Строит отчёт из агрегированного контекста без потери RCPT-корреляции.
 pub fn render_request(request: ReportRequest<'_>) -> Option<Vec<u8>> {
     render_notice_with_diagnostic(

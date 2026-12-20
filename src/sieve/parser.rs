@@ -58,6 +58,8 @@ fn capability(value: String) -> Capability {
         CapabilityWord::MboxMetadata => Capability::MboxMetadata,
         CapabilityWord::SpecialUse => Capability::SpecialUse,
         CapabilityWord::Body => Capability::Body,
+        CapabilityWord::Reject => Capability::Reject,
+        CapabilityWord::Ereject => Capability::Ereject,
         _ => Capability::Unsupported(value),
     }
 }
@@ -118,6 +120,8 @@ fn action(
         CommandWord::RemoveFlag => actions::flag_action(input, Action::RemoveFlag)?,
         CommandWord::Redirect => actions::redirect(input)?,
         CommandWord::Vacation => actions::vacation(input)?,
+        CommandWord::Reject => Action::Reject(actions::reject(input)?),
+        CommandWord::Ereject => Action::Ereject(actions::reject(input)?),
         CommandWord::Set => actions::set(input)?,
         CommandWord::If => {
             output.push(if_command(input)?);

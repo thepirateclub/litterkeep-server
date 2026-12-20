@@ -12,6 +12,7 @@
 - [RFC 5229 Variables: byte-exact профиль](#rfc-5229-variables-byte-exact-профиль)
 - [RFC 5228 encoded-character: byte-exact профиль](#rfc-5228-encoded-character-byte-exact-профиль)
 - [RFC 5173 body: ограниченный профиль](#rfc-5173-body-ограниченный-профиль)
+- [RFC 5429 reject и ereject: профиль протокольного отказа](#rfc-5429-reject-и-ereject-профиль-протокольного-отказа)
 - [Историческая запись T421-T429](#историческая-запись-t421-t429)
 - [Развитие VariableStore и matcher backtracking](#развитие-variablestore-и-matcher-backtracking)
 - [Базовый RFC 5228: адресные списки](#базовый-rfc-5228-адресные-списки)
@@ -23,7 +24,7 @@
 IANA registry и не заменяет отдельные acceptance для каждого расширения.
 
 Реальный `SIEVE` capability из `src/managesieve/session.rs`:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject`.
 Проверка capability unit-тестом подтверждает именно этот список. Расширение
 считается поддержанным только когда оно рекламируется и имеет parser,
 валидацию, typed execution semantics и профильные тесты.
@@ -40,6 +41,12 @@ glob на исполнение. Остающаяся граница - живой
 скриптом body, сторонний клиент и формальный conformance corpus; реклама
 этого не заявляет.
 
+Решение от 2026-12-20 (T473): после добавления ограниченного профиля RFC 5429
+с протокольным SMTP-отказом, многострочными причинами и fallback на failure DSN
+рекламируются `reject` и `ereject`. Остающаяся граница - живой ManageSieve
+wire-прогон со скриптами reject или ereject, сторонний клиент и доставка
+реальным получателям; реклама этого не заявляет.
+
 ### Статус расширений и следующие необходимые границы
 
 | Capability | RFC | Статус в litterkeep | Следующая необходимая граница |
@@ -51,7 +58,7 @@ glob на исполнение. Остающаяся граница - живой
 | `variables` | [RFC 5229](https://www.rfc-editor.org/rfc/rfc5229.html) | Реализовано, рекламируется: `set` со всеми шестью modifier-ами, тест `string`, область видимости скрипта, match captures и раскрытие во время выполнения в строках условий и действий, целях `fileinto`/`redirect`, строках `vacation`, metadata и special-use атрибутах, comparator и envelope-part селекторах; значения и captures хранятся как октеты, строгий UTF-8 только на текстовых границах выполнения; `:length` считает валидные UTF-8 scalar values и каждый некорректный октет за один символ; decimal-ссылка на capture, переполняющая машинный индекс, отвергается при загрузке | Живой ManageSieve wire-прогон со скриптом variables и сторонний клиент остаются за пределами профиля; у namespace `variables.*` нет записываемых членов. |
 | `encoded-character` | [RFC 5228 §2.4.2.4](https://www.rfc-editor.org/rfc/rfc5228.html#section-2.4.2.4) | Реализовано, рекламируется: регистрозависимый `require "encoded-character"` декодирует `${hex:...}` в произвольные октеты и `${unicode:...}` в UTF-8 scalar values в строковых token-ах после quoted escape и dot-unstuffing, до раскрытия переменных; malformed-последовательности остаются буквальными, нескалярное Unicode-значение и раскодированное не-UTF-8 значение в текстовом поле дают parse error | Живой ManageSieve wire-прогон с сырыми октетами и сторонний клиент остаются за пределами профиля; полный RFC conformance corpus не формализован. |
 | `body` | [RFC 5173](https://www.rfc-editor.org/rfc/rfc5173.html) | Реализовано, рекламируется: `:raw` ищет в необработанном теле после первой пустой строки; `:text` - подмножество `:content "text"`; `:content` фильтрует MIME-части по типу или паре type/subtype с раскрытием `variables` в ключах и content types; совпадения не переходят границы частей, multipart-часть ищется в prologue и epilogue, `message/rfc822` и `message/global` в заголовке вложенного письма, остальные leaf-части в декодированных по transfer encoding байтах с приведением `text/*` к UTF-8 и локальным откатом на сырые байты; wildcard-ы не обновляют match variables; лимиты MIME 16 уровней и 256 частей, бюджет сканирования 8 размеров письма с границами 16-256 MiB и 16 миллионов общих glob-шагов | Живой ManageSieve wire-прогон со скриптом body и сторонний клиент остаются за пределами профиля; полный RFC conformance corpus не формализован; часть, которую не удалось декодировать, локально остаётся сырыми байтами вместо преобразованной строки. |
-| `reject`, `ereject` | [RFC 5429](https://www.rfc-editor.org/rfc/rfc5429.html) | Не реализовано, не рекламируется | Нужна Sieve evaluation до SMTP принятия DATA для protocol-level refusal; post-accept DSN не эквивалентен `ereject`. |
+| `reject`, `ereject` | [RFC 5429](https://www.rfc-editor.org/rfc/rfc5429.html) | Реализовано, рекламируется: отдельные действия `reject` и `ereject`; отказ на уровне протокола для всех получателей возвращает SMTP 550 с enhanced status 5.7.1 на каждой строке и многострочным продолжением; `ereject` заменяет не-ASCII причину SMTP-отказа на ASCII fallback; частичный отказ при нескольких получателях или не-ASCII причина `reject` приводят к принятию письма и публикации failure DSN с причиной; `reject` допускается не более одного раза на скрипт и несовместим с `vacation` | Живой ManageSieve wire-прогон и независимая SMTP-приёмка отказа со сторонним клиентом остаются за пределами профиля; RFC 5429 MDN fallback и negotiation UTF-8 SMTP response не реализованы; DSN отказа является failure DSN, а не MDN. |
 | `imap4flags` | [RFC 5232](https://www.rfc-editor.org/rfc/rfc5232.html) | Реализовано, рекламируется: `setflag`, `addflag`, `removeflag`, `hasflag`, `keep :flags` и `fileinto :flags` пишут durable флаги и keywords mailbox link | Независимая клиентская совместимость и семантика флагов уже доставленного сообщения остаются за пределами профиля. |
 | IMAP events | [RFC 6785](https://www.rfc-editor.org/rfc/rfc6785.html) | Не реализовано, не рекламируется | Требуется определённый event context для Sieve execution; сами IMAP-флаги уже даёт рекламируемое расширение `imap4flags`. |
 | `mailboxid` | [RFC 9042](https://www.rfc-editor.org/rfc/rfc9042.html) | Не реализовано, не рекламируется | Требуются устойчивые mailbox OBJECTID, `:mailboxid` у `fileinto` и `mailboxidexists`. |
@@ -176,6 +183,51 @@ blackbox-ожиданиями capability на Python. **Граница:** жив
 wire-прогон со скриптом body, сторонний клиент и формальный conformance corpus
 RFC 5173 остаются за пределами профиля.
 
+### RFC 5429 reject и ereject: профиль протокольного отказа
+
+**Состояние после T473.** `reject` и `ereject` рекламируются как отдельные
+capability. Оба действия принимают одну строковую причину и не имеют tagged
+arguments; требуется capability с тем же именем. Литеральная причина обязана
+быть валидным UTF-8, кроме случая, когда требуется `variables` и причина
+содержит шаблон переменной; раскрытая причина обязана быть валидным UTF-8 во
+время выполнения (иначе `variables-runtime-error`). В скрипте допускается не
+более одного действия `reject` или `ereject`, это проверяется при загрузке, и
+ни одно из них не разрешено вместе с `vacation`; повторный отказ в
+сконструированном AST отвергается исполнителем с `reject-limit`. Исполнение
+отказа очищает implicit keep, флаги и все запланированные до него delivery
+actions, а последующие delivery actions игнорируются; `set` и `stop` сохраняют
+обычный порядок исполнения.
+
+Граница доставки выбирает между отказом протокола и принятым письмом. Когда
+отказались все получатели и каждая причина допустима для протокола (`reject` с
+US-ASCII причиной или `ereject` с любой причиной, где не-ASCII причина
+заменяется ASCII fallback `message refused by recipient policy`), Store ничего
+не записывает, а SMTP отвечает 550 с enhanced status `5.7.1` на каждой строке;
+причина, разделённая CRLF, становится многострочным ответом RFC 5321 со
+строками продолжения `550-` и последней строкой `550 `. Каждая строка
+SMTP-причины обрезается по краям, табуляция и управляющие символы становятся
+пробелами, а строка длиннее 400 символов делится. Частичный отказ при
+нескольких получателях или не-ASCII причина `reject` приводят к принятию письма
+и публикации failure DSN на reverse-path с исходным получателем,
+человекочитаемой причиной и `Action: failed`, `Status: 5.7.1`; DSN следует
+правилам RFC 3461: пустой reverse-path и NOTIFY без FAILURE его подавляют.
+Причина в DSN нормализуется к CRLF с заменой управляющих символов, кроме
+табуляции, на пробелы, а MIME boundary избегает байтов причины. Когда письмо не
+было принято (`source_transaction` равен нулю) и failure DSN не удалось
+поставить в очередь, доставка возвращает ошибку вместо молчаливого SMTP
+success; после принятого письма ошибка публикации DSN только логируется. RFC
+5429 semantic MDN fallback не генерируется: отказ передаётся failure DSN, а
+negotiation UTF-8 SMTP response не реализован.
+
+Покрыто `src/sieve/reject_tests.rs` (7 тестов), Store-тестами в
+`src/store/sieve_reject_tests.rs` (4 теста), `src/storage_worker/reject_reply_tests.rs`
+(5 тестов), `src/storage_worker/sieve_reject_tests.rs` (5 тестов), Linux
+reactor-тестом `src/reactor/smtp_hook_tests.rs` (2 теста, многострочный ответ
+550), обновлённым тестом capability ManageSieve и blackbox-ожиданиями
+capability на Python. **Граница:** живой ManageSieve wire-прогон со скриптами
+reject или ereject, сторонний клиент и независимая SMTP-приёмка отказа остаются
+за пределами профиля; blackbox-ожидания capability на Python обновлены, но не
+исполнялись.
 ### Историческая запись T421-T429
 
 Историческая запись T421-T429 ниже описывает состояние на даты тех этапов;

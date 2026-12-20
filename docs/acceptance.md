@@ -7,7 +7,7 @@
 ## The matrix format
 
 The full acceptance is in [`acceptance.tsv`](acceptance.tsv) - it is a TSV
-without escaping, 464 data rows plus the column header:
+without escaping, 465 data rows plus the column header:
 
 | Column | Value |
 |---|---|
@@ -21,7 +21,7 @@ The `status` values and their actual count in the current matrix:
 | Status | Count | Value |
 |---|---:|---|
 | `PASS` | 354 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 99 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
+| `PARTIAL` | 100 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
@@ -351,7 +351,45 @@ the blackbox Python capability expectations. The 2026-12-20 gate ran
 on Windows Rust 1.97.0: 1361 passed, 4 ignored. T472 stays PARTIAL: an
 independent ManageSieve wire run with a body script, a third-party client and a
 formal RFC 5173 conformance corpus were not exercised; the blackbox Python
-capability expectations were updated but not executed.
+capability ## Sieve reject and ereject, T473
+
+Step 4 of the operations plan added the RFC 5429 `reject` and `ereject` actions
+to the internal Sieve profile and the ManageSieve advertisement. Both actions
+take one string reason, have no tagged arguments and require the capability of
+the same name. A literal reason must be valid UTF-8 unless `variables` is
+required and the reason contains a template; the expanded reason is checked for
+UTF-8 at execution time. A script may contain at most one reject or ereject
+action, checked at load, and neither is allowed with `vacation`; a second
+refusal in a constructed AST returns `reject-limit`. Executing a refusal cancels
+the implicit keep and all delivery actions; `set` and `stop` keep their usual
+order.
+
+When every recipient refuses and every reason is protocol-eligible, the Store
+writes nothing and SMTP returns 550 with the enhanced status 5.7.1 on every line;
+a CRLF-separated reason becomes a multiline RFC 5321 reply. `ereject` replaces a
+non-ASCII reason with the ASCII fallback `message refused by recipient policy`
+for the SMTP refusal. A partial multi-recipient refusal or a non-ASCII `reject`
+reason accepts the message and publishes a failure DSN to the reverse-path with
+the reason and `Action: failed`, `Status: 5.7.1`; an empty reverse-path and a
+NOTIFY policy without FAILURE suppress it, and a DSN publication error without
+an accepted message returns an error instead of a silent SMTP success. The
+advertised `SIEVE` capability is now
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject`.
+
+Covered by `src/sieve/reject_tests.rs` (7 tests), `src/store/sieve_reject_tests.rs`
+(4 tests), `src/storage_worker/reject_reply_tests.rs` (5 tests),
+`src/storage_worker/sieve_reject_tests.rs` (5 tests), the Linux reactor test
+`src/reactor/smtp_hook_tests.rs` (2 tests) and the updated ManageSieve capability
+test and blackbox Python capability expectations. The 2026-12-20 gate ran
+`cargo fmt --check` and strict `cargo clippy --locked --all-targets -- -D warnings`
+on Windows and in the Linux container; the full library suite on Windows Rust
+1.97.0 passed 1382 tests with 4 ignored, and the Linux container ran the two
+smtp_hook tests. T473 stays PARTIAL: an independent ManageSieve wire run with
+reject or ereject scripts, an SMTP refusal acceptance with a third-party client
+and a formal RFC 5429 conformance corpus were not exercised; the blackbox Python
+capability expectations were updated but not executed; the RFC 5429 semantic MDN
+fallback and UTF-8 SMTP response negotiation are not implemented, a rejection
+DSN is a failure DSN.
 ---
 
 [Documentation navigation](README.md) · [Project status](../STATUS.md) · [README](../README.md)

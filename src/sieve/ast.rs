@@ -26,6 +26,10 @@ pub enum Capability {
     SpecialUse,
     /// RFC 5173 body test.
     Body,
+    /// RFC 5429 reject action.
+    Reject,
+    /// RFC 5429 extended reject action.
+    Ereject,
     Unsupported(String),
 }
 
@@ -69,6 +73,10 @@ pub enum Action {
     AddFlag(Vec<Vec<u8>>),
     RemoveFlag(Vec<Vec<u8>>),
     Vacation(VacationAction),
+    /// RFC 5429 reject: reason остаётся octets до UTF-8 границы.
+    Reject(Vec<u8>),
+    /// RFC 5429 ereject: reason остаётся octets до UTF-8 границы.
+    Ereject(Vec<u8>),
     Set(SetAction),
     Stop,
 }

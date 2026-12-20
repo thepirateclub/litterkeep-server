@@ -1,6 +1,11 @@
 //! Долговечная локальная публикация DSN владельцем Store.
 
-use crate::{accounts::Accounts, dsn, local_route, store::Store};
+use super::SmtpDeliveryRequest;
+use crate::{
+    accounts::Accounts,
+    dsn, local_route,
+    store::{RecipientRejection, Store},
+};
 use std::io;
 
 /// Формирует и публикует DSN через единственного владельца Store.
@@ -89,4 +94,83 @@ pub(super) fn append_pending_successes(
         }
     }
     Ok(published)
+}
+
+/// Публикует failure DSN каждому отказанному recipients Sieve reject.
+pub(super) fn append_sieve_rejections(
+    store: &mut Store,
+    accounts: &Accounts,
+    request: &SmtpDeliveryRequest,
+    source_transaction: u64,
+    rejected: &[RecipientRejection],
+) -> io::Result<()> {
+    for rejection in rejected {
+        match append_sieve_rejection(store, accounts, request, source_transaction, rejection) {
+            Ok(_) => {}
+            Err(error) if source_transaction == 0 => {
+                // Без принятой доставки DSN это единственный след отказа:
+                // ошибка публикации не должна превращаться в молчаливый 250.
+                return Err(error);
+            }
+            Err(error) => {
+                eprintln!("Sieve rejection DSN was not queued: {error}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Формирует и публикует один DSN только для разрешённого NOTIFY и sender.
+fn append_sieve_rejection(
+    store: &mut Store,
+    accounts: &Accounts,
+    request: &SmtpDeliveryRequest,
+    source_transaction: u64,
+    rejection: &RecipientRejection,
+) -> io::Result<bool> {
+    let recipient = request
+        .envelope_recipients
+        .get(rejection.recipient_index)
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "sieve rejection recipient index out of range",
+            )
+        })?;
+    let metadata = request
+        .dsn
+        .has_dsn_parameters()
+        .then(|| crate::queue::DsnDeliveryMetadata {
+            mail: request.dsn.mail.clone(),
+            recipient: request
+                .dsn
+                .recipients
+                .get(rejection.recipient_index)
+                .map(|item| item.dsn.clone()),
+            origin_recipients: Vec::new(),
+        });
+    let Some(report) = dsn::render_sieve_rejection(
+        &request.envelope_sender,
+        recipient,
+        source_transaction,
+        &request.bytes,
+        metadata.as_ref(),
+        &rejection.reason,
+    ) else {
+        return Ok(false);
+    };
+    let target = match (
+        local_route::local_mailbox(&request.envelope_sender),
+        request.envelope_sender.is_empty(),
+    ) {
+        (Some(mailbox), _) if accounts.exists(&mailbox) => {
+            crate::dsn_target::DsnTarget::LocalMailbox(mailbox)
+        }
+        (Some(_), _) | (None, true) => return Ok(false),
+        (None, false) => {
+            crate::dsn_target::DsnTarget::OutboundAddress(request.envelope_sender.clone())
+        }
+    };
+    store.append_generated_dsn_report(target, &report)?;
+    Ok(true)
 }

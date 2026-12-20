@@ -12,6 +12,7 @@
 - [RFC 5229 Variables: byte-exact profile](#rfc-5229-variables-byte-exact-profile)
 - [RFC 5228 encoded-character: byte-exact profile](#rfc-5228-encoded-character-byte-exact-profile)
 - [RFC 5173 body: bounded profile](#rfc-5173-body-bounded-profile)
+- [RFC 5429 reject and ereject: protocol refusal profile](#rfc-5429-reject-and-ereject-protocol-refusal-profile)
 - [Historical record T421-T429](#historical-record-t421-t429)
 - [Evolution of VariableStore and matcher backtracking](#evolution-of-variablestore-and-matcher-backtracking)
 - [Base RFC 5228: address lists](#base-rfc-5228-address-lists)
@@ -23,7 +24,7 @@ the compatibility with the modern Sieve clients. It is not a complete list of th
 IANA registry and does not replace the separate acceptance for each extension.
 
 The real `SIEVE` capability from `src/managesieve/session.rs`:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject`.
 A unit test of the capability confirms exactly this list. An extension is
 considered supported only when it is advertised and has a parser,
 the validation, the typed execution semantics and the profile tests.
@@ -41,6 +42,12 @@ remaining boundary is a live ManageSieve wire run with a body script, a
 third-party client and a formal conformance corpus; the advertisement does not
 claim those.
 
+Decision of 2026-12-20 (T473): `reject` and `ereject` are advertised after the
+bounded RFC 5429 profile was added with protocol-level SMTP refusals, multiline
+reasons and failure DSN fallback. The remaining boundary is a live ManageSieve
+wire run with reject or ereject scripts, a third-party client and delivery to
+real recipients; the advertisement does not claim those.
+
 ### Status of the extensions and the next necessary boundaries
 
 | Capability | RFC | Status in litterkeep | Next necessary boundary |
@@ -52,7 +59,7 @@ claim those.
 | `variables` | [RFC 5229](https://www.rfc-editor.org/rfc/rfc5229.html) | Implemented, advertised: `set` with all six modifiers, the `string` test, per-script scope, match captures and execution-time expansion in condition and action strings, `fileinto`/`redirect` targets, vacation strings, metadata and special-use attributes, comparator and envelope-part selectors; values and captures stay octets, strict UTF-8 only at textual runtime boundaries; `:length` counts valid UTF-8 scalar values and each invalid octet as one character; a decimal capture reference that overflows the machine index type is rejected at load | A live ManageSieve wire run with a variables script and a third-party client remain outside this profile; the `variables.*` namespace has no writable members. |
 | `encoded-character` | [RFC 5228 §2.4.2.4](https://www.rfc-editor.org/rfc/rfc5228.html#section-2.4.2.4) | Implemented, advertised: a case-sensitive `require "encoded-character"` decodes `${hex:...}` to arbitrary octets and `${unicode:...}` to UTF-8 scalar values in string tokens after the quoted escape and dot-unstuffing, before the variable expansion; malformed sequences stay literal and a non-scalar Unicode value is a parse error; a decoded non-UTF-8 value in a text-only field is a parse error | A live ManageSieve wire run with raw octets and a third-party client remain outside this profile; the full RFC conformance corpus is not formalized. |
 | `body` | [RFC 5173](https://www.rfc-editor.org/rfc/rfc5173.html) | Implemented, advertised: `:raw` searches the undecoded body after the first empty line; `:text` is the `:content "text"` subset; `:content` filters MIME parts by type or type/subtype with `variables` expansion in keys and content types; matches never cross part boundaries, multipart parts are searched by prologue and epilogue, `message/rfc822` and `message/global` by the nested header, other leaves by the transfer-decoded bytes with UTF-8 conversion for `text/*` and a local raw byte fallback; wildcards do not set match variables; MIME bounds of 16 levels and 256 parts, scan budget of 8 message sizes clamped to 16-256 MiB and 16 million shared glob steps | A live ManageSieve wire run with a body script and a third-party client remain outside this profile; the full RFC conformance corpus is not formalized; a part that cannot be decoded uses a local byte fallback rather than a converted string. |
-| `reject`, `ereject` | [RFC 5429](https://www.rfc-editor.org/rfc/rfc5429.html) | Not implemented, not advertised | A Sieve evaluation before the SMTP acceptance of DATA is needed for the protocol-level refusal; a post-accept DSN is not equivalent to the `ereject`. |
+| `reject`, `ereject` | [RFC 5429](https://www.rfc-editor.org/rfc/rfc5429.html) | Implemented, advertised: separate `reject` and `ereject` actions; an all-recipient protocol refusal returns SMTP 550 with enhanced status 5.7.1 on every line and multiline continuation; `ereject` replaces a non-ASCII SMTP reason with an ASCII fallback; a partial multi-recipient refusal or a non-ASCII `reject` reason accepts the message and publishes a failure DSN with the reason; `reject` is limited to one occurrence per script and is incompatible with `vacation` | A live ManageSieve wire run and SMTP refusal acceptance with a third-party client remain outside this profile; the RFC 5429 MDN fallback and UTF-8 SMTP response negotiation are not implemented; the rejection DSN is a failure DSN, not an MDN. |
 | `imap4flags` | [RFC 5232](https://www.rfc-editor.org/rfc/rfc5232.html) | Implemented, advertised: `setflag`, `addflag`, `removeflag`, `hasflag`, `keep :flags` and `fileinto :flags` write the durable mailbox link flags and keywords | The independent client interoperability and the flag semantics of an already delivered message remain outside this profile. |
 | IMAP events | [RFC 6785](https://www.rfc-editor.org/rfc/rfc6785.html) | Not implemented, not advertised | A defined event context for the Sieve execution is required; the IMAP flags themselves are provided by the already advertised `imap4flags` extension. |
 | `mailboxid` | [RFC 9042](https://www.rfc-editor.org/rfc/rfc9042.html) | Not implemented, not advertised | A stable mailbox OBJECTID, the `:mailboxid` of `fileinto` and the `mailboxidexists` are required. |
@@ -176,6 +183,50 @@ the blackbox Python capability expectations. **Boundary:** a live ManageSieve
 wire run with a body script, a third-party client and a formal RFC 5173
 conformance corpus remain outside this profile.
 
+### RFC 5429 reject and ereject: protocol refusal profile
+
+**State after T473.** `reject` and `ereject` are advertised as separate
+capabilities. Both actions take one string reason and no tagged arguments; the
+capability of the same name must be required. The literal reason must be valid
+UTF-8 unless `variables` is required and the reason contains a variable
+template, and the expanded reason must be valid UTF-8 at execution time
+(`variables-runtime-error` otherwise). A script may contain at most one
+`reject` or `ereject` action, checked at load, and neither is allowed together
+with `vacation`; a second refusal reached in a constructed AST is rejected by
+the executor with `reject-limit`. Executing a refusal clears the implicit keep,
+the flags and every delivery action planned before it, and later delivery
+actions are ignored; `set` and `stop` keep their ordinary execution order.
+
+The delivery boundary decides between a protocol refusal and an accepted
+message. When every recipient refuses and every reason is protocol-eligible
+(`reject` with a US-ASCII reason, or `ereject` with any reason where a non-ASCII
+reason is replaced with the ASCII fallback `message refused by recipient
+policy`), the Store writes nothing and the SMTP answer is 550 with the enhanced
+status `5.7.1` on every line; a reason split by CRLF becomes an RFC 5321
+multiline reply with `550-` continuation lines and a final `550 ` line. Each
+SMTP reason line is trimmed, tabs and control characters become spaces and a
+line longer than 400 characters is split. A partial multi-recipient refusal, or
+a non-ASCII `reject` reason, accepts the message and publishes a failure DSN to
+the reverse-path with the original recipient, the human-readable reason and
+`Action: failed`, `Status: 5.7.1`; the DSN follows the RFC 3461 rules: an empty
+reverse-path and a NOTIFY policy without FAILURE suppress it. The reason in the
+DSN is normalized to CRLF with control characters except tab replaced by
+spaces, and the MIME boundary avoids the reason bytes. When no message was
+accepted (`source_transaction` is zero) and a rejection DSN cannot be queued,
+the delivery returns an error instead of a silent SMTP success; after an
+accepted message a DSN publication error is logged. The RFC 5429 semantic MDN
+fallback is not generated: the rejection is reported by a failure DSN, and an
+SMTP UTF-8 response negotiation is not implemented.
+
+Covered by `src/sieve/reject_tests.rs` (7 tests), the Store tests in
+`src/store/sieve_reject_tests.rs` (4 tests), `src/storage_worker/reject_reply_tests.rs`
+(5 tests), `src/storage_worker/sieve_reject_tests.rs` (5 tests), the Linux
+reactor test `src/reactor/smtp_hook_tests.rs` (2 tests, multiline 550 reply),
+the updated ManageSieve capability test and the blackbox Python capability
+expectations. **Boundary:** a live ManageSieve wire run with reject or ereject
+scripts, a third-party client and an independent SMTP refusal acceptance remain
+outside this profile; the blackbox Python capability expectations were updated
+but not executed.
 ### Historical record T421-T429
 
 The historical record T421-T429 below describes the state at the dates of those stages;

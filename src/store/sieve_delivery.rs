@@ -6,6 +6,26 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// Описание Sieve-отказа одного SMTP RCPT в порядке envelope.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct RecipientRejection {
+    pub recipient_index: usize,
+    pub reason: String,
+    pub extended: bool,
+}
+
+/// Результат локальной Sieve-доставки всех SMTP recipients.
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) enum SieveDeliveryOutcome {
+    /// Все recipients отказались и допустим SMTP-отказ: ничего не записано.
+    Refused { rejections: Vec<RecipientRejection> },
+    /// Письмо принято; перечисленные recipients получили отказ и нуждаются в DSN.
+    Accepted {
+        transaction_id: u64,
+        rejected: Vec<RecipientRejection>,
+    },
+}
+
 /// Подготовленный vacation response до durable queue publication.
 struct GeneratedVacation {
     account: String,
@@ -42,6 +62,24 @@ impl Store {
         raw: &[u8],
         smtp_dsn: Option<&crate::smtp::DsnEnvelope>,
     ) -> io::Result<u64> {
+        Self::single_transaction(self.deliver_sieve_many_outcome(
+            accounts,
+            envelope_sender,
+            envelope_recipients,
+            raw,
+            smtp_dsn,
+        )?)
+    }
+
+    /// Возвращает типизированный исход, включая RFC 5429 reject по recipients.
+    pub(crate) fn deliver_sieve_many_outcome(
+        &mut self,
+        accounts: &[String],
+        envelope_sender: &str,
+        envelope_recipients: &[String],
+        raw: &[u8],
+        smtp_dsn: Option<&crate::smtp::DsnEnvelope>,
+    ) -> io::Result<SieveDeliveryOutcome> {
         if accounts.len() != envelope_recipients.len() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -77,6 +115,19 @@ impl Store {
         )
     }
 
+    /// Обёртка без SMTP-канала: отказ Sieve становится io-ошибкой.
+    fn single_transaction(outcome: SieveDeliveryOutcome) -> io::Result<u64> {
+        match outcome {
+            SieveDeliveryOutcome::Accepted {
+                transaction_id,
+                rejected,
+            } if rejected.is_empty() => Ok(transaction_id),
+            SieveDeliveryOutcome::Accepted { .. } | SieveDeliveryOutcome::Refused { .. } => {
+                Err(io::Error::other("sieve rejected recipient"))
+            }
+        }
+    }
+
     /// Продолжает delivery после проверки границ typed SMTP envelope.
     fn deliver_sieve_many_validated(
         &mut self,
@@ -85,7 +136,7 @@ impl Store {
         envelope_recipients: &[String],
         raw: &[u8],
         smtp_dsn: Option<&crate::smtp::DsnEnvelope>,
-    ) -> io::Result<u64> {
+    ) -> io::Result<SieveDeliveryOutcome> {
         let headers = planning::delivery_headers(raw);
         let mut mailboxes = Vec::new();
         let mut metadata = Vec::new();
@@ -101,6 +152,7 @@ impl Store {
                 .or_default()
                 .push(recipient_index);
         }
+        let mut rejected_by_index = vec![None; accounts.len()];
         let mut evaluated = HashSet::with_capacity(accounts.len());
         for (account, envelope_to) in accounts.iter().zip(envelope_recipients) {
             if !evaluated.insert(account.as_str()) {
@@ -116,6 +168,15 @@ impl Store {
             )?;
             if let Some(value) = diagnostic {
                 diagnostics.push(value);
+            }
+            if let Some(reject) = plan.reject.as_ref() {
+                let indices = recipient_indices_by_account
+                    .get(account.as_str())
+                    .ok_or_else(|| io::Error::other("local recipient group disappeared"))?;
+                for index in indices {
+                    rejected_by_index[*index] = Some(reject.clone());
+                }
+                continue;
             }
             if success_recipients::has_mailbox_target(plan.keep, plan.folders.len()) {
                 success_recipient_indices.extend(success_recipients::requested_for_account(
@@ -163,6 +224,27 @@ impl Store {
                 metadata.push(append_metadata(&folder.flags));
             }
         }
+        let rejected: Vec<RecipientRejection> = rejected_by_index
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, value)| {
+                value.map(|reject| RecipientRejection {
+                    recipient_index: index,
+                    reason: reject.reason,
+                    extended: reject.extended,
+                })
+            })
+            .collect();
+        let all_rejected = !accounts.is_empty()
+            && rejected.len() == accounts.len()
+            && rejected
+                .iter()
+                .all(|item| item.extended || item.reason.is_ascii());
+        if all_rejected {
+            return Ok(SieveDeliveryOutcome::Refused {
+                rejections: rejected,
+            });
+        }
         let mut transaction_id = match (mailboxes.is_empty(), outbound.is_empty()) {
             (true, true) => None,
             _ => Some(self.append_many_with_sieve_and_success(SieveAppend {
@@ -202,7 +284,10 @@ impl Store {
                 transaction_id.get_or_insert(queued);
             }
         }
-        Ok(transaction_id.unwrap_or_default())
+        Ok(SieveDeliveryOutcome::Accepted {
+            transaction_id: transaction_id.unwrap_or_default(),
+            rejected,
+        })
     }
 }
 

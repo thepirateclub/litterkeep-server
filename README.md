@@ -42,14 +42,14 @@ async runtime is used.
 ### Sieve
 
 The advertised extensions are strictly limited to:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject`.
 
 RFC 5229 `variables` and RFC 5228 `encoded-character` are advertised: `set` with
 six modifiers, `string`, per-script scope, match captures, runtime expansion in
 conditions, actions, selectors, metadata and special-use attributes; octets
 survive the lexer, variables, matching and actions, strict UTF-8 only at
 textual runtime boundaries; `${hex:...}` and `${unicode:...}` decode first.
-RFC 5173 `body` is advertised with `:raw`, `:content` and `:text`.
+RFC 5173 `body` is advertised with `:raw`, `:content` and `:text`. RFC 5429 `reject` and `ereject` are advertised with protocol-level 550 5.7.1 refusals, multiline reasons and failure DSN reports for a partial multi-recipient refusal and a non-ASCII `reject` reason.
 
 ### Storage and delivery
 

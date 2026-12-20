@@ -7,7 +7,7 @@
 ## Формат матрицы
 
 Полная приёмка лежит в [`acceptance.tsv`](../acceptance.tsv) - это TSV без
-экранирования, 464 строки данных плюс заголовок колонок:
+экранирования, 465 строк данных плюс заголовок колонок:
 
 | Колонка | Значение |
 |---|---|
@@ -21,7 +21,7 @@
 | Статус | Сколько | Значение |
 |---|---:|---|
 | `PASS` | 354 | Проверка выполнена и подтверждена независимым наблюдением |
-| `PARTIAL` | 99 | Подтверждена только часть границы, остальное названо явно в `evidence` |
+| `PARTIAL` | 100 | Подтверждена только часть границы, остальное названо явно в `evidence` |
 | `SUPERSEDED` | 7 | Ранняя контрольная точка, заменена более поздней проверкой |
 | `BLOCKED` | 1 | Проверка не могла быть выполнена по внешней причине |
 | `FAIL` | 1 | Проверка выполнена и не прошла |
@@ -343,7 +343,45 @@ blackbox-ожиданиями capability на Python. Проверочный п�
 набор на Windows Rust 1.97.0: 1361 passed, 4 ignored. T472 остаётся PARTIAL:
 независимый ManageSieve wire-прогон со скриптом body, сторонний клиент и
 формальный conformance corpus RFC 5173 не выполнялись; blackbox-ожидания
-capability на Python обновлены, но не исполнялись.
+## reject и ereject в Sieve, T473
+
+Шаг 4 плана работ добавил действия RFC 5429 `reject` и `ereject` во
+внутренний профиль Sieve и его рекламу в ManageSieve. Оба действия принимают
+одну строковую причину, не имеют tagged arguments и требуют capability с тем же
+именем. Литеральная причина обязана быть валидным UTF-8, кроме случая, когда
+требуется `variables` и причина содержит шаблон; раскрытая причина проверяется
+на UTF-8 во время выполнения. В скрипте допускается не более одного действия
+reject или ereject, это проверяется при загрузке, и ни одно из них не
+разрешено с `vacation`; повторный отказ в сконструированном AST возвращает
+`reject-limit`. Исполнение отказа отменяет implicit keep и все delivery actions;
+`set` и `stop` сохраняют обычный порядок.
+
+Когда отказались все получатели и каждая причина допустима для протокола, Store
+ничего не записывает, а SMTP возвращает 550 с enhanced status 5.7.1 на каждой
+строке; причина, разделённая CRLF, становится многострочным ответом RFC 5321.
+`ereject` заменяет не-ASCII причину на ASCII fallback `message refused by
+recipient policy` для SMTP-отказа. Частичный отказ при нескольких получателях
+или не-ASCII причина `reject` приводят к принятию письма и публикации failure
+DSN на reverse-path с причиной и `Action: failed`, `Status: 5.7.1`; пустой
+reverse-path и NOTIFY без FAILURE его подавляют, а ошибка публикации DSN без
+принятого письма возвращает ошибку вместо молчаливого SMTP success.
+Рекламируемая capability `SIEVE` теперь равна
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject`.
+
+Покрыто `src/sieve/reject_tests.rs` (7 тестов), `src/store/sieve_reject_tests.rs`
+(4 теста), `src/storage_worker/reject_reply_tests.rs` (5 тестов),
+`src/storage_worker/sieve_reject_tests.rs` (5 тестов), Linux reactor-тестом
+`src/reactor/smtp_hook_tests.rs` (2 теста), обновлённым тестом capability
+ManageSieve и blackbox-ожиданиями capability на Python. Проверочный прогон
+2026-12-20 выполнил `cargo fmt --check` и строгий
+`cargo clippy --locked --all-targets -- -D warnings` на Windows и в Linux
+контейнере; полный библиотечный набор на Windows Rust 1.97.0 прошёл: 1382
+passed, 4 ignored, а Linux контейнер прогнал два теста smtp_hook. T473 остаётся
+PARTIAL: независимый ManageSieve wire-прогон со скриптами reject или ereject,
+SMTP-приёмка отказа со сторонним клиентом и формальный conformance corpus RFC
+5429 не выполнялись; blackbox-ожидания capability на Python обновлены, но не
+исполнялись; семантический MDN fallback RFC 5429 и negotiation UTF-8 SMTP
+response не реализованы, DSN отказа является failure DSN.
 ---
 
 [Навигация по документации](README.md) · [Статус проекта](./STATUS.md) · [README](../../README.md)
