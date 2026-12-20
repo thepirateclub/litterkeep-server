@@ -113,6 +113,7 @@ fn submit_delivery(
 ) -> io::Result<()> {
     let envelope_recipients = delivery.recipients;
     let mailboxes = local_mailboxes(envelope_recipients.clone());
+    let context = session.hook_envelope();
     let id = next_request(request_id);
     let pending = Pending::Append {
         mailboxes: mailboxes.clone(),
@@ -126,6 +127,7 @@ fn submit_delivery(
             envelope_sender: delivery.reverse_path,
             dsn: delivery.dsn,
             bytes: delivery.bytes,
+            context,
         })),
         pending,
         slot,
@@ -211,7 +213,7 @@ fn append_data_line(
     }
     match data_line_accepts(mode, smtp_utf8, headers, content) {
         Err(()) => *oversized = true,
-        Ok(()) => match bytes.len().saturating_add(content.len()) > MAX_MESSAGE {
+        Ok(()) => match bytes.len().saturating_add(content.len()) > max_message() {
             true => *oversized = true,
             false => {
                 bytes.extend_from_slice(content);

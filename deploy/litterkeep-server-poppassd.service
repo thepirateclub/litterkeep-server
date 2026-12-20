@@ -1,0 +1,23 @@
+[Unit]
+Description=litterkeep-server POPPASSD password change service
+Documentation=https://github.com/thepirateclub/litterkeep-server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=litterkeep
+Group=litterkeep
+StateDirectory=litterkeep
+ExecStart=/usr/local/bin/litterkeep-server serve-poppassd-tls 0.0.0.0:1996 /var/lib/litterkeep /etc/litterkeep/tls/cert.pem /etc/litterkeep/tls/key.pem
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=1024
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/litterkeep
+
+[Install]
+WantedBy=multi-user.target

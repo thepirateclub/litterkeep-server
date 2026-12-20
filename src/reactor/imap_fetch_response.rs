@@ -86,7 +86,7 @@ pub(super) fn prepare_internal(
             attribute,
             string_mode,
         )?;
-        if response.len() > super::MAX_OUTPUT {
+        if response.len() > super::max_output() {
             return Err(crate::imap_fetch::FetchError::InvalidSection);
         }
     }
@@ -99,7 +99,7 @@ pub(super) fn prepare_internal(
             &imap::FetchAttribute::Flags,
             string_mode,
         )?;
-        if response.len() > super::MAX_OUTPUT {
+        if response.len() > super::max_output() {
             return Err(crate::imap_fetch::FetchError::InvalidSection);
         }
     }

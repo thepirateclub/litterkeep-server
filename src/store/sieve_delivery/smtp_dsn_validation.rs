@@ -3,7 +3,11 @@
 use crate::smtp::DsnEnvelope;
 
 /// Сравнивает reverse-path, число и порядок получателей без потери параметров.
-pub(super) fn matches(envelope: &DsnEnvelope, reverse_path: &str, recipients: &[String]) -> bool {
+pub(in crate::store) fn matches(
+    envelope: &DsnEnvelope,
+    reverse_path: &str,
+    recipients: &[String],
+) -> bool {
     let sender_matches = envelope.reverse_path == reverse_path;
     let count_matches = envelope.recipients.len() == recipients.len();
     let recipients_match = envelope

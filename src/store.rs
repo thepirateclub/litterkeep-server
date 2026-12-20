@@ -1,3 +1,5 @@
+#[path = "store/account_usage.rs"]
+mod account_usage;
 #[path = "store/append.rs"]
 mod append;
 #[cfg(test)]
@@ -68,6 +70,13 @@ mod journal;
 mod keyword_tests;
 #[path = "store/mailbox_state.rs"]
 mod mailbox_state;
+#[path = "store/metadata.rs"]
+mod metadata;
+#[path = "store/metadata_access.rs"]
+mod metadata_access;
+#[cfg(test)]
+#[path = "store/metadata_tests.rs"]
+mod metadata_tests;
 #[path = "store/model.rs"]
 mod model;
 #[path = "store/move.rs"]
@@ -89,6 +98,11 @@ mod outbound_failure_dsn_tests;
 mod outbound_tests;
 #[path = "store/platform_writer_lock.rs"]
 mod platform_writer_lock;
+#[path = "store/quarantine_delivery.rs"]
+mod quarantine_delivery;
+#[cfg(test)]
+#[path = "store/quarantine_delivery_tests.rs"]
+mod quarantine_delivery_tests;
 #[path = "store/quota.rs"]
 mod quota;
 #[path = "store/read.rs"]
@@ -200,7 +214,6 @@ pub(crate) fn sieve_already_exists_test_error() -> io::Error {
     sieve_scripts::already_exists_test_error()
 }
 
-pub(super) const DEFAULT_BLOB_QUOTA: u64 = 25 * 1024 * 1024;
 #[derive(Debug)]
 pub struct Store {
     root: PathBuf,
@@ -212,6 +225,7 @@ pub struct Store {
     recent: HashMap<String, std::collections::BTreeSet<u64>>,
     folders: folders::FolderCatalog,
     subscriptions: subscriptions::SubscriptionCatalog,
+    metadata: metadata::MetadataCatalog,
     sieve_scripts: sieve_scripts::SieveCatalog,
     /// История committed автоответов, принадлежащая единственному Store writer.
     vacation_history: HashMap<vacation_suppression::VacationKey, u64>,
@@ -229,6 +243,8 @@ pub struct Store {
     committed_transactions: HashSet<u64>,
     next_transaction_id: u64,
     blob_quota: Quota,
+    /// Отпечаток набора записей ящика и суммарный размер его blob-ов в октетах.
+    usage_cache: HashMap<String, (u64, u64)>,
     write_state: WriteState,
     #[cfg(test)]
     failpoint: Option<StoreFailpoint>,

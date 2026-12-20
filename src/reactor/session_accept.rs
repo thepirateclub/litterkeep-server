@@ -3,6 +3,7 @@
 use super::*;
 
 /// Принимает ограниченную пачку клиентов, сохраняя одного владельца socket.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn accept(
     listener: &TcpListener,
     kind: Kind,
@@ -10,6 +11,9 @@ pub(super) fn accept(
     next: &mut u64,
     tls_mode: &TlsMode,
     lifecycle: &mut Orchestrator<Session>,
+    worker: &mut WakingStorageWorker,
+    owners: &mut HashMap<u64, (usize, u64, Pending)>,
+    request_id: &mut u64,
 ) -> io::Result<()> {
     for _ in 0..ACCEPT_BUDGET {
         match listener.accept() {
@@ -26,7 +30,28 @@ pub(super) fn accept(
                     io::Error::other(format!("session lease failed: {error:?}"))
                 })?;
                 *next = next.wrapping_add(1).max(1);
-                place(sessions, session)?;
+                let slot = place(sessions, session)?;
+                let Some(lease) = sessions.get_mut(slot).and_then(Option::as_mut) else {
+                    continue;
+                };
+                let session = lease.get_mut();
+                if matches!(kind, Kind::Smtp) && crate::hooks::enabled() {
+                    let generation = session.generation;
+                    super::smtp_hook::consult(
+                        session,
+                        crate::hooks::Point::Connect,
+                        None,
+                        None,
+                        Pending::HookConnect,
+                        slot,
+                        generation,
+                        worker,
+                        owners,
+                        request_id,
+                    );
+                }
+                // Greeting уходит сразу, если вердикта connect-хука не ожидается.
+                session.send_greeting_if_ready()?;
             }
             Ok((stream, _)) => drop(stream),
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
@@ -37,14 +62,14 @@ pub(super) fn accept(
 }
 
 /// Переиспользует освобождённый slot и не раздувает таблицу сессий holes.
-fn place(sessions: &mut Vec<Option<SessionLease>>, session: SessionLease) -> io::Result<()> {
+fn place(sessions: &mut Vec<Option<SessionLease>>, session: SessionLease) -> io::Result<usize> {
     if let Some(slot) = sessions.iter().position(Option::is_none) {
         let Some(entry) = sessions.get_mut(slot) else {
             return Err(io::Error::other("missing reusable session slot"));
         };
         *entry = Some(session);
-    } else {
-        sessions.push(Some(session));
+        return Ok(slot);
     }
-    Ok(())
+    sessions.push(Some(session));
+    Ok(sessions.len() - 1)
 }

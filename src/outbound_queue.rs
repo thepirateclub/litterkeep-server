@@ -1,7 +1,10 @@
 //! Ограниченный queue drain через собственный SMTP transport.
 use crate::{
-    accounts::Accounts, dsn, local_route, outbound_policy, outbound_pool::ConnectionPool,
-    queue::State, store::Store,
+    accounts::Accounts,
+    dsn, local_route, outbound_policy,
+    outbound_route::{PoolSet, RoutePolicy},
+    queue::State,
+    store::Store,
 };
 use std::{
     io,
@@ -25,7 +28,17 @@ pub fn drain(
     address: &str,
     limit: usize,
 ) -> io::Result<DrainReport> {
-    drain_at(store, accounts, address, limit, now_epoch()?)
+    drain_policy(store, accounts, RoutePolicy::fixed(address)?, limit)
+}
+
+/// Обрабатывает due jobs по политике маршрута: фиксированный peer или MX.
+pub fn drain_policy(
+    store: &mut Store,
+    accounts: &Accounts,
+    policy: RoutePolicy,
+    limit: usize,
+) -> io::Result<DrainReport> {
+    drain_at_policy(store, accounts, &policy, limit, now_epoch()?)
 }
 
 /// Обрабатывает due jobs на заданном epoch для детерминированной проверки policy.
@@ -36,8 +49,25 @@ pub fn drain_at(
     limit: usize,
     now_epoch: u64,
 ) -> io::Result<DrainReport> {
+    drain_at_policy(
+        store,
+        accounts,
+        &RoutePolicy::fixed(address)?,
+        limit,
+        now_epoch,
+    )
+}
+
+/// Обрабатывает due jobs на заданном epoch по явной политике маршрута.
+pub fn drain_at_policy(
+    store: &mut Store,
+    accounts: &Accounts,
+    policy: &RoutePolicy,
+    limit: usize,
+    now_epoch: u64,
+) -> io::Result<DrainReport> {
     let mut report = DrainReport::default();
-    let mut pool = ConnectionPool::new(address, ROUTE_POOL_CAPACITY)?;
+    let mut pools = PoolSet::new(ROUTE_POOL_CAPACITY);
     let result = (|| {
         for mut delivery in store.due_outbound(now_epoch)?.into_iter().take(limit) {
             let payload = store.outbound_blob(&delivery)?;
@@ -55,33 +85,42 @@ pub fn drain_at(
                 .ok_or_else(|| io::Error::other("outbound attempts exhausted"))?;
             delivery.state = State::InFlight;
             store.transition_outbound(&delivery, State::InFlight)?;
-            let attempt = pool.deliver_detailed(&delivery.sender, &delivery.recipient, &payload);
-            let (state, dsn_notice, diagnostic) = match attempt {
-                Ok(attempt) => {
-                    let result = Ok(attempt.outcome);
-                    let state = outbound_policy::state(&result, delivery.attempts);
-                    let notice = outbound_policy::requested_dsn_notice(
-                        &result,
-                        delivery.attempts,
-                        delivery.dsn_metadata.as_deref(),
-                    );
-                    let diagnostic = match notice {
-                        Some(dsn::Notice::Failure(_)) => attempt.diagnostic,
-                        None => None,
-                        Some(dsn::Notice::Relayed | dsn::Notice::Delayed) => None,
-                    };
-                    (state, notice, diagnostic)
-                }
-                Err(error) => {
-                    let result = Err(error);
-                    let state = outbound_policy::state(&result, delivery.attempts);
-                    let notice = outbound_policy::requested_dsn_notice(
-                        &result,
-                        delivery.attempts,
-                        delivery.dsn_metadata.as_deref(),
-                    );
-                    (state, notice, None)
-                }
+            let (result, attempt_diagnostic) = match crate::dkim::sign_payload(&payload) {
+                Ok(signed) => match crate::outbound_worker::hook_decision(
+                    &delivery.sender,
+                    &delivery.recipient,
+                    &signed,
+                ) {
+                    crate::outbound_worker::HookDecision::Proceed => {
+                        match pools.deliver_detailed_with_dsn(
+                            policy,
+                            &delivery.sender,
+                            &delivery.recipient,
+                            &signed,
+                            None,
+                        ) {
+                            Ok(attempt) => (Ok(attempt.outcome), attempt.diagnostic),
+                            Err(error) => (Err(error), None),
+                        }
+                    }
+                    crate::outbound_worker::HookDecision::Permanent => {
+                        (Ok(crate::outbound::DeliveryOutcome::PermanentFailure), None)
+                    }
+                    crate::outbound_worker::HookDecision::Deferred => {
+                        (Ok(crate::outbound::DeliveryOutcome::Deferred), None)
+                    }
+                },
+                Err(error) => (Err(error), None),
+            };
+            let state = outbound_policy::state(&result, delivery.attempts);
+            let dsn_notice = outbound_policy::requested_dsn_notice(
+                &result,
+                delivery.attempts,
+                delivery.dsn_metadata.as_deref(),
+            );
+            let diagnostic = match dsn_notice {
+                Some(dsn::Notice::Failure(_)) => attempt_diagnostic,
+                None | Some(dsn::Notice::Relayed | dsn::Notice::Delayed) => None,
             };
             delivery.state = state;
             delivery.dsn_notice = dsn_notice;
@@ -99,7 +138,7 @@ pub fn drain_at(
         }
         Ok(report)
     })();
-    let shutdown = pool.shutdown();
+    let shutdown = pools.shutdown();
     match (result, shutdown) {
         (Ok(report), Ok(())) => Ok(report),
         (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),

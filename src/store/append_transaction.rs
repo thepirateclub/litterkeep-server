@@ -10,7 +10,7 @@ use std::io;
 /// Записывает blob, queue и metadata до commit, затем публикует memory view.
 pub(super) fn append(
     store: &mut Store,
-    mailboxes: &[String],
+    requested_mailboxes: &[String],
     raw: &[u8],
     metadata: AppendMetadata,
     outbound_jobs: &[(String, String)],
@@ -18,11 +18,18 @@ pub(super) fn append(
 ) -> io::Result<u64> {
     store.ensure_writable()?;
     outbound::validate_count(outbound_jobs, extensions.outbound_origins)?;
-    let mailboxes = validation::validated_delivery_mailboxes(mailboxes, outbound_jobs)?;
+    let mailboxes = validation::validated_delivery_mailboxes(requested_mailboxes, outbound_jobs)?;
     store.blob_quota.ensure_available(raw.len())?;
     let mut transaction_id = store.next_transaction_id;
     let (name, _) = blobs::next_available(&store.root, &mut transaction_id)?;
-    let links = store.prepare_links(&mailboxes, transaction_id, &name, metadata)?;
+    let links = match extensions.mailbox_metadata {
+        [] => store.prepare_links(&mailboxes, transaction_id, &name, metadata)?,
+        values => {
+            let aligned =
+                validation::first_occurrence_metadata(requested_mailboxes, &mailboxes, values)?;
+            store.prepare_links_per_mailbox(&mailboxes, transaction_id, &name, &aligned)?
+        }
+    };
     blobs::publish(&store.root, &name, raw)?;
     store.check_and_poison(AppendStage::BlobPublished)?;
     store.blob_quota.record(raw.len())?;

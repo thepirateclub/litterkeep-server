@@ -9,7 +9,7 @@ fn copy_actions_preserve_implicit_keep_and_require_the_extension() {
         .expect("fileinto copy parse");
     let fileinto_plan = execute(&fileinto, &[], 0).expect("fileinto copy execute");
     assert!(fileinto_plan.keep);
-    assert_eq!(fileinto_plan.folders, vec!["Invoices"]);
+    assert_eq!(fileinto_plan.folder_names(), vec!["Invoices"]);
 
     let redirect = parse("require \"copy\"; redirect :copy \"remote@peer.test\";")
         .expect("redirect copy parse");
@@ -29,7 +29,7 @@ fn copy_tag_is_ascii_case_insensitive_for_both_actions() {
         .expect("uppercase redirect copy parses");
 
     assert_eq!(
-        execute(&fileinto, &[], 0).expect("execute").folders,
+        execute(&fileinto, &[], 0).expect("execute").folder_names(),
         vec!["Archive"]
     );
     assert_eq!(
@@ -46,5 +46,5 @@ fn fileinto_copy_does_not_change_following_rule_semantics() {
     let plan = execute(&parse(source).expect("parse"), &[], 0).expect("execute");
     assert!(!plan.keep);
     assert!(plan.discard);
-    assert_eq!(plan.folders, vec!["Archive"]);
+    assert_eq!(plan.folder_names(), vec!["Archive"]);
 }

@@ -55,10 +55,14 @@ mod imap_line_context;
 mod imap_list;
 mod imap_list_selection;
 mod imap_list_status;
+#[path = "reactor/imap_metadata.rs"]
+mod imap_metadata;
 #[path = "reactor/imap_namespace.rs"]
 mod imap_namespace;
 #[path = "reactor/imap_protocol.rs"]
 mod imap_protocol;
+#[path = "reactor/imap_quota.rs"]
+mod imap_quota;
 #[path = "reactor/imap_search.rs"]
 mod imap_search;
 #[path = "reactor/imap_search_literal.rs"]
@@ -156,6 +160,8 @@ mod smtp_completion;
 mod smtp_data;
 #[path = "reactor/smtp_greeting.rs"]
 mod smtp_greeting;
+#[path = "reactor/smtp_hook.rs"]
+mod smtp_hook;
 mod smtp_protocol;
 #[path = "reactor/smtp_transaction_command.rs"]
 mod smtp_transaction_command;
@@ -165,7 +171,10 @@ use completion_dispatch::complete;
 use completion_retry::retry_submissions;
 use imap_idle::IdleState;
 use maildrop_lease::MaildropLeases;
-pub use outbound_entry::{serve_all_mail_outbound_starttls, serve_all_mail_outbound_tls_starttls};
+pub use outbound_entry::{
+    serve_all_mail_outbound_mx_starttls, serve_all_mail_outbound_starttls,
+    serve_all_mail_outbound_tls_starttls,
+};
 use pending::{AuthenticationCommand, Pending, SubscriptionResponse};
 use protocol::process_input;
 use reactor_control::service_control;
@@ -173,7 +182,7 @@ pub use server_all_starttls::serve_all_starttls;
 pub(super) use server_entry::TlsMode;
 pub use server_entry::{
     serve, serve_all_mail_implicit_tls, serve_all_mail_starttls, serve_managesieve_starttls,
-    serve_pop3_starttls, serve_pop3_tls, serve_starttls, serve_tls,
+    serve_mx, serve_mx_starttls, serve_pop3_starttls, serve_pop3_tls, serve_starttls, serve_tls,
 };
 use session::{Session, SmtpAuthState, SmtpState};
 use session_io::{flush, read_session};
@@ -181,8 +190,14 @@ type SessionLease = ResourceLease<Session>;
 const MAX_SESSIONS: usize = 256;
 const MAX_INPUT: usize = 1024 * 1024;
 // Полное MIME-сообщение учитывает base64 overhead 10 MiB-вложения.
-const MAX_MESSAGE: usize = crate::smtp::MAX_MESSAGE_SIZE as usize;
-const MAX_OUTPUT: usize = MAX_MESSAGE + 16 * 1024;
+/// Полное MIME-сообщение учитывает base64 overhead 10 MiB-вложения.
+fn max_message() -> usize {
+    crate::limits::max_message_size() as usize
+}
+
+fn max_output() -> usize {
+    max_message() + 16 * 1024
+}
 const ACCEPT_BUDGET: usize = 16;
 const READ_BUDGET: usize = 16 * 1024;
 #[derive(Clone, Copy)]

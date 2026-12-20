@@ -12,6 +12,48 @@ pub(crate) enum TlsMode {
     StartTls(Arc<ServerConfig>),
 }
 
+impl TlsMode {
+    /// Перечитывает TLS-материал по установленным путям для новых сессий.
+    pub(super) fn reload(&mut self) -> io::Result<()> {
+        let config = crate::tls::reload()?;
+        match self {
+            Self::Implicit(_) => *self = Self::Implicit(config),
+            Self::StartTls(_) => *self = Self::StartTls(config),
+            Self::Plain => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "listener has no tls material",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Запускает только входящий SMTP MX-слушатель без AUTH и без релея.
+pub fn serve_mx(address: &str, root: impl AsRef<Path>) -> io::Result<()> {
+    crate::inbound::install(true);
+    server_loop::serve(Some(address), None, None, None, None, root, TlsMode::Plain)
+}
+
+/// Запускает входящий MX-слушатель с доступным STARTTLS upgrade.
+pub fn serve_mx_starttls(
+    address: &str,
+    root: impl AsRef<Path>,
+    tls_config: Arc<ServerConfig>,
+) -> io::Result<()> {
+    crate::inbound::install(true);
+    server_loop::serve(
+        Some(address),
+        None,
+        None,
+        None,
+        None,
+        root,
+        TlsMode::StartTls(tls_config),
+    )
+}
+
 /// Запускает plaintext SMTP и IMAP для локального peer-теста без паролей.
 pub fn serve(smtp_address: &str, imap_address: &str, root: impl AsRef<Path>) -> io::Result<()> {
     serve_two_protocols(smtp_address, imap_address, root, TlsMode::Plain)

@@ -5,10 +5,18 @@ use super::super::ast::{Action, Condition};
 /// Проверяет все динамические strings у одного action.
 pub(super) fn action(action: &Action) -> Result<(), &'static str> {
     match action {
-        Action::FileInto(value)
-        | Action::FileIntoCopy(value)
-        | Action::Redirect(value)
-        | Action::RedirectCopy(value) => validate_octets(value),
+        Action::FileInto(target) => {
+            validate_octets(&target.mailbox)?;
+            match target.flags.as_ref() {
+                Some(flags) => octets(flags),
+                None => Ok(()),
+            }
+        }
+        Action::KeepFlags(flags)
+        | Action::SetFlag(flags)
+        | Action::AddFlag(flags)
+        | Action::RemoveFlag(flags) => octets(flags),
+        Action::Redirect(value) | Action::RedirectCopy(value) => validate_octets(value),
         Action::Set(action) => validate(&action.value),
         Action::Vacation(action) => {
             validate_octets(&action.reason)?;
@@ -56,6 +64,8 @@ pub(super) fn condition(value: &Condition) -> Result<(), &'static str> {
             comparator(&matcher.comparator)
         }
         Condition::Exists { names } => strings(names),
+        Condition::MailboxExists(name) => validate_octets(name),
+        Condition::HasFlag { flags, .. } => octets(flags),
         Condition::Not(nested) => condition(nested),
         Condition::AllOf(values) | Condition::AnyOf(values) => {
             values.iter().try_for_each(condition)

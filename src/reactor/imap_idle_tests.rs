@@ -55,7 +55,7 @@ fn lagging_subscriber_is_retired_without_harming_healthy_watcher() {
     let (mut healthy, _healthy_peer) = leased_imap(&mut lifecycle, 12);
     select(lagging.get_mut(), "shared-key", 1, true);
     select(healthy.get_mut(), "shared-key", 1, true);
-    lagging.get_mut().output.resize(MAX_OUTPUT, b'x');
+    lagging.get_mut().output.resize(max_output(), b'x');
     let mut sessions = vec![Some(lagging), Some(healthy)];
 
     imap_idle::notify(&mut sessions, &[(String::from("shared-key"), 41)]);

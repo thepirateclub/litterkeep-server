@@ -34,9 +34,7 @@ fn selected_unimplemented_extension_requirements_fail_closed() {
     for source in [
         "require \"body\"; keep;",
         "require \"reject\"; keep;",
-        "require \"imap4flags\"; keep;",
         "require \"mailboxid\"; keep;",
-        "require \"mailbox\"; keep;",
         "require \"special-use\"; keep;",
     ] {
         assert!(
@@ -44,6 +42,13 @@ fn selected_unimplemented_extension_requirements_fail_closed() {
             "accepted unsupported extension: {source}"
         );
     }
+}
+
+/// RFC 5232 `imap4flags` и RFC 5490 `mailbox` реализованы и принимаются.
+#[test]
+fn imap4flags_and_mailbox_capabilities_are_accepted() {
+    assert!(parse("require \"imap4flags\"; keep;").is_ok());
+    assert!(parse("require \"mailbox\"; keep;").is_ok());
 }
 
 /// RFC 5229 требует Variables для `set` и запрещает некорректные modifiers.
@@ -154,7 +159,7 @@ fn syntax_tokens_ignore_case_while_string_values_remain_exact() {
     let script = parse(source).expect("case-insensitive syntax");
     let plan = execute(&script, &[("Subject".into(), "Invoice".into())], 0)
         .expect("execute matching header");
-    assert_eq!(plan.folders.as_slice(), &["Invoices/2026"]);
+    assert_eq!(plan.folder_names(), vec!["Invoices/2026"]);
     assert!(parse("IF HEADER :IS \"subject\" \"invoice\" { KEEP; }").is_ok());
     assert!(parse("REQUIRE \"FILEINTO\"; FILEINTO \"Invoices\";").is_err());
 }

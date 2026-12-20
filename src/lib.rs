@@ -5,15 +5,24 @@
 #![deny(unsafe_code)]
 
 pub mod accounts;
+pub mod admin;
 pub mod auth;
 pub mod bootstrap;
+pub mod config;
 #[cfg(target_os = "linux")]
 pub mod control;
+pub mod dkim;
+pub mod dns;
 pub mod dsn;
 mod dsn_target;
+pub mod hooks;
 pub mod imap;
 pub mod imap_fetch;
+pub mod importer;
+pub mod inbound;
+pub mod limits;
 pub mod local_route;
+pub mod log;
 pub mod mail_date;
 pub mod mail_flags;
 pub mod maintenance;
@@ -64,8 +73,11 @@ pub mod outbound_worker;
 #[cfg(test)]
 #[path = "outbound_worker_tests.rs"]
 mod outbound_worker_tests;
+pub(crate) mod pem;
 pub mod platform;
 pub mod pop3;
+pub mod poppassd;
+pub mod prepare;
 pub mod queue;
 #[cfg(test)]
 #[path = "queue_tests.rs"]
@@ -76,6 +88,7 @@ pub mod redirect_policy;
 #[cfg(test)]
 #[path = "redirect_policy_tests.rs"]
 mod redirect_policy_tests;
+pub mod registry;
 pub mod runtime;
 pub mod sasl;
 pub mod seed;
@@ -85,6 +98,8 @@ pub(crate) mod smtp_reply_diagnostic;
 pub mod smtp_trace;
 pub mod storage_worker;
 pub mod store;
+#[cfg(unix)]
+pub mod systemd;
 pub mod tls;
 pub mod tls_transport;
 #[path = "unicode.rs"]

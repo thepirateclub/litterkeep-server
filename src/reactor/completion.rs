@@ -50,6 +50,31 @@ pub(super) fn write_completion(
                 accepted: false, ..
             },
         ) => session.push(b"550 5.1.1 unknown local recipient\r\n"),
+        (Pending::HookConnect, Response::Hook { outcome, .. }) => {
+            match smtp_hook::refusal(&outcome) {
+                Some(reply) => {
+                    session.push(reply.as_bytes())?;
+                    session.termination = Some(session::SessionTermination::PolicyReject);
+                    Ok(())
+                }
+                None => session.send_greeting_if_ready(),
+            }
+        }
+        (Pending::HookMail { mail, dsn }, Response::Hook { outcome, .. }) => {
+            match smtp_hook::refusal(&outcome) {
+                Some(reply) => session.push(reply.as_bytes()),
+                None => super::smtp_protocol::apply_mail(session, mail, dsn),
+            }
+        }
+        (Pending::HookRecipient { .. }, Response::Hook { outcome, .. }) => {
+            match smtp_hook::refusal(&outcome) {
+                Some(reply) => session.push(reply.as_bytes()),
+                None => Ok(()),
+            }
+        }
+        (Pending::Append { .. }, Response::DeliveryRefused { code, reason, .. }) => {
+            session.push(smtp_hook::line(code, &reason, "rejected by policy").as_bytes())
+        }
         (Pending::Append { .. }, Response::Appended { result: Ok(_), .. }) => {
             session.push(b"250 2.0.0 queued\r\n")
         }
@@ -234,6 +259,15 @@ pub(super) fn write_completion(
             },
             Response::FolderRead { result, .. },
         ) => imap_status::completed(session, tag, name, attributes, result),
+        (Pending::GetMetadata { tag, mailbox }, Response::Metadata { result, .. }) => {
+            imap_metadata::completed(session, tag, mailbox, result)
+        }
+        (Pending::SetMetadata { tag }, Response::MetadataSet { result, .. }) => {
+            imap_metadata::set_completed(session, tag, result)
+        }
+        (Pending::Quota { tag, mailbox }, Response::Quota { result, .. }) => {
+            imap_quota::completed(session, tag, mailbox, result)
+        }
         (
             Pending::Expunge {
                 tag,

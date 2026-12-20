@@ -14,6 +14,9 @@ pub(super) enum CommandWord {
     Redirect,
     Vacation,
     Set,
+    SetFlag,
+    AddFlag,
+    RemoveFlag,
     Unknown,
 }
 
@@ -32,6 +35,9 @@ impl CommandWord {
             "redirect" => Self::Redirect,
             "vacation" => Self::Vacation,
             "set" => Self::Set,
+            "setflag" => Self::SetFlag,
+            "addflag" => Self::AddFlag,
+            "removeflag" => Self::RemoveFlag,
             _ => Self::Unknown,
         }
     }
@@ -51,6 +57,8 @@ pub(super) enum TestWord {
     Not,
     AllOf,
     AnyOf,
+    HasFlag,
+    MailboxExists,
     Unknown,
 }
 
@@ -69,6 +77,8 @@ impl TestWord {
             "not" => Self::Not,
             "allof" => Self::AllOf,
             "anyof" => Self::AnyOf,
+            "hasflag" => Self::HasFlag,
+            "mailboxexists" => Self::MailboxExists,
             _ => Self::Unknown,
         }
     }
@@ -112,6 +122,8 @@ pub(super) enum CapabilityWord {
     VacationSeconds,
     Variables,
     EncodedCharacter,
+    Mailbox,
+    Imap4Flags,
     Unknown,
 }
 
@@ -128,6 +140,8 @@ impl CapabilityWord {
             "vacation-seconds" => Self::VacationSeconds,
             "variables" => Self::Variables,
             "encoded-character" => Self::EncodedCharacter,
+            "mailbox" => Self::Mailbox,
+            "imap4flags" => Self::Imap4Flags,
             _ => Self::Unknown,
         }
     }
@@ -148,6 +162,45 @@ pub(super) enum MatchTag {
 pub(super) enum CopyTag {
     Copy,
     Unknown,
+}
+
+/// Tagged arguments `fileinto`: RFC 3894 `:copy`, RFC 5490 `:create`,
+/// RFC 5232 `:flags`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum FileIntoTag {
+    Copy,
+    Create,
+    Flags,
+    Unknown,
+}
+
+impl FileIntoTag {
+    /// Разбирает тег без учёта ASCII-регистра.
+    pub(super) fn parse(value: &str) -> Self {
+        match value.to_ascii_lowercase().as_str() {
+            ":copy" => Self::Copy,
+            ":create" => Self::Create,
+            ":flags" => Self::Flags,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+/// Tagged argument `keep :flags` из RFC 5232.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum KeepTag {
+    Flags,
+    Unknown,
+}
+
+impl KeepTag {
+    /// Разбирает тег без учёта ASCII-регистра.
+    pub(super) fn parse(value: &str) -> Self {
+        match value.to_ascii_lowercase().as_str() {
+            ":flags" => Self::Flags,
+            _ => Self::Unknown,
+        }
+    }
 }
 
 /// RFC 5229 modifier tags распознаются до чтения positional strings.

@@ -21,7 +21,29 @@ pub fn serve_all_mail_outbound_starttls(
         Some(imap_address),
         Some(pop3_address),
         Some(managesieve_address),
-        Some(route),
+        Some(crate::outbound_route::RoutePolicy::Fixed(route)),
+        root,
+        TlsMode::StartTls(tls_config),
+    )
+}
+
+/// Запускает все listener-ы и MX-маршрутизацию исходящих по домену получателя.
+#[allow(clippy::too_many_arguments)]
+pub fn serve_all_mail_outbound_mx_starttls(
+    smtp_address: &str,
+    imap_address: &str,
+    pop3_address: &str,
+    managesieve_address: &str,
+    root: impl AsRef<Path>,
+    tls_config: Arc<ServerConfig>,
+) -> io::Result<()> {
+    let policy = crate::outbound_route::RoutePolicy::mx_system()?;
+    server_loop::serve(
+        Some(smtp_address),
+        Some(imap_address),
+        Some(pop3_address),
+        Some(managesieve_address),
+        Some(policy),
         root,
         TlsMode::StartTls(tls_config),
     )
@@ -50,7 +72,7 @@ pub fn serve_all_mail_outbound_tls_starttls(
         Some(imap_address),
         Some(pop3_address),
         Some(managesieve_address),
-        Some(route),
+        Some(crate::outbound_route::RoutePolicy::Fixed(route)),
         root,
         TlsMode::StartTls(tls_config),
     )

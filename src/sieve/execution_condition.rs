@@ -49,6 +49,8 @@ pub(super) fn matches(
     context: &MessageContext<'_>,
     store: &VariableStore,
     variables: &mut MatchVariables,
+    flags: &crate::sieve::flags::FlagSet,
+    mailbox_exists: &mut dyn FnMut(&str) -> bool,
 ) -> Result<bool, ExecutionError> {
     match condition {
         Condition::True => Ok(true),
@@ -148,10 +150,49 @@ pub(super) fn matches(
             SizeRelation::Over => context.size > *limit,
             SizeRelation::Under => context.size < *limit,
         }),
-        Condition::Not(value) => Ok(!matches(value, context, store, variables)?),
+        Condition::MailboxExists(name) => {
+            let expanded = variable_arguments::expand_octet_strings(
+                std::slice::from_ref(name),
+                store,
+                variables.octets(),
+                context.variables_enabled,
+            )?;
+            let value = expanded.first().ok_or(ExecutionError::VariableRuntime)?;
+            let name = std::str::from_utf8(value).map_err(|_| ExecutionError::VariableRuntime)?;
+            Ok(mailbox_exists(name))
+        }
+        Condition::HasFlag {
+            match_type,
+            flags: names,
+        } => {
+            let expanded = variable_arguments::expand_octet_strings(
+                names,
+                store,
+                variables.octets(),
+                context.variables_enabled,
+            )?;
+            flags
+                .has_flag(match_type, &expanded)
+                .map_err(|_| ExecutionError::VariableRuntime)
+        }
+        Condition::Not(value) => Ok(!matches(
+            value,
+            context,
+            store,
+            variables,
+            flags,
+            &mut *mailbox_exists,
+        )?),
         Condition::AllOf(values) => {
             for value in values {
-                if !matches(value, context, store, variables)? {
+                if !matches(
+                    value,
+                    context,
+                    store,
+                    variables,
+                    flags,
+                    &mut *mailbox_exists,
+                )? {
                     return Ok(false);
                 }
             }
@@ -159,7 +200,14 @@ pub(super) fn matches(
         }
         Condition::AnyOf(values) => {
             for value in values {
-                if matches(value, context, store, variables)? {
+                if matches(
+                    value,
+                    context,
+                    store,
+                    variables,
+                    flags,
+                    &mut *mailbox_exists,
+                )? {
                     return Ok(true);
                 }
             }

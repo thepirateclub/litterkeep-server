@@ -273,6 +273,39 @@ fn existing_normalized_legacy_password_can_use_its_saslprep_equivalent() {
     fs::remove_dir_all(root).expect("remove test account data");
 }
 
+/// Запись реестра запрещает создавать legacy-ключ, который её затенил бы.
+#[test]
+fn registry_account_shadows_legacy_key_creation() {
+    let root = temporary_root("accounts-registry-shadow");
+    let mut registry = crate::registry::Registry::load(&root).expect("registry");
+    registry
+        .put_account(crate::registry::Account {
+            address: "alice@litterkeep.test".to_owned(),
+            key: "alice@litterkeep.test".to_owned(),
+            must_change_password: false,
+            quota_bytes: 0,
+            enabled: true,
+        })
+        .expect("put registry account");
+    let accounts = Accounts::open(&root).expect("account store");
+    assert_eq!(
+        accounts
+            .create("alice", b"legacy-password")
+            .err()
+            .map(|error| error.kind()),
+        Some(io::ErrorKind::AlreadyExists)
+    );
+    assert!(
+        !file_key::path(
+            &root.join("accounts"),
+            "alice",
+            FileKind::SaslPrepCredentials
+        )
+        .exists()
+    );
+    fs::remove_dir_all(root).expect("remove test account data");
+}
+
 /// Создаёт случайно отделённый каталог для одного тестового credential owner.
 fn temporary_root(prefix: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!(

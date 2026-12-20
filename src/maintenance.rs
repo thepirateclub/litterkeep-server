@@ -5,7 +5,7 @@ mod backup;
 #[path = "maintenance/check.rs"]
 mod check;
 
-pub use backup::{BackupReport, backup};
+pub use backup::{BackupReport, backup, restore, snapshot};
 pub use check::{CheckReport, check};
 
 #[cfg(test)]

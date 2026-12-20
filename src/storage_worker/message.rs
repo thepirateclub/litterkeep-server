@@ -11,6 +11,13 @@ use crate::store::{MailboxSnapshot, ResolvedMailbox, SubscriptionSnapshot};
 pub use smtp_delivery::SmtpDeliveryRequest;
 use std::io;
 
+/// Отчёт RFC 9208 одного quota root в октетах.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct QuotaReport {
+    pub usage_bytes: u64,
+    pub limit_bytes: u64,
+}
+
 #[derive(Debug)]
 pub enum Request {
     ScramVerifier(super::sasl_lookup::ScramVerifierRequest),
@@ -103,6 +110,26 @@ pub enum Request {
         mailbox: String,
         uids: Vec<u64>,
     },
+    /// RFC 5464: значения entry одного существующего mailbox.
+    GetMetadata {
+        request_id: u64,
+        account: String,
+        mailbox: String,
+        entries: Vec<String>,
+    },
+    /// RFC 5464: запись и удаление entry одного существующего mailbox.
+    SetMetadata {
+        request_id: u64,
+        account: String,
+        mailbox: String,
+        changes: Vec<(String, Option<Vec<u8>>)>,
+    },
+    /// RFC 9208: квота владельца и, для GETQUOTAROOT, существование mailbox.
+    Quota {
+        request_id: u64,
+        account: String,
+        mailbox: Option<String>,
+    },
     Copy {
         request_id: u64,
         source: String,
@@ -156,8 +183,19 @@ pub enum Request {
         request_id: u64,
         source: String,
     },
+    /// Консультация хука в потоке владельца Store без блокировки реактора.
+    Hook {
+        request_id: u64,
+        point: crate::hooks::Point,
+        envelope: crate::hooks::Envelope,
+    },
     /// Публикует failure или local SUCCESS DSN через одного владельца Store.
     Dsn(DsnRequest),
+    /// Снимает согласованную копию каталога данных, пока владелец Store не пишет.
+    Backup {
+        request_id: u64,
+        destination: std::path::PathBuf,
+    },
     OutboundPending {
         request_id: u64,
     },
@@ -241,6 +279,21 @@ pub enum Response {
         request_id: u64,
         result: io::Result<Vec<u64>>,
     },
+    /// Значения запрошенных entry в порядке запроса.
+    Metadata {
+        request_id: u64,
+        result: io::Result<Vec<(String, Vec<u8>)>>,
+    },
+    /// Запись либо удаление entry завершены.
+    MetadataSet {
+        request_id: u64,
+        result: io::Result<()>,
+    },
+    /// Отчёт квоты; None означает, что квота владельца не настроена.
+    Quota {
+        request_id: u64,
+        result: io::Result<Option<QuotaReport>>,
+    },
     Copied {
         request_id: u64,
         result: io::Result<Vec<u64>>,
@@ -269,8 +322,24 @@ pub enum Response {
         request_id: u64,
         result: io::Result<bool>,
     },
+    /// Решение фильтра, полученное без доступа реактора к сокету.
+    Hook {
+        request_id: u64,
+        outcome: crate::hooks::Outcome,
+    },
+    /// Постоянный либо временный отказ доставки с проверенным SMTP-кодом.
+    DeliveryRefused {
+        request_id: u64,
+        code: u16,
+        reason: String,
+    },
     /// Завершение local Store DSN-публикации; None означает внешнюю цель.
     Dsn(DsnResponse),
+    /// Копия снята и проверена либо копирование отклонено.
+    Backup {
+        request_id: u64,
+        result: io::Result<crate::maintenance::BackupReport>,
+    },
     OutboundPending {
         request_id: u64,
         result: io::Result<Vec<crate::queue::OwnedDelivery>>,

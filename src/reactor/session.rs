@@ -56,7 +56,7 @@ pub(super) enum SmtpAuthState {
 /// DATA принимает длинные тела, но команды остаются ограниченными одним MiB.
 fn session_input_limit(session: &Session) -> usize {
     match (&session.kind, &session.smtp) {
-        (Kind::Smtp, SmtpState::Data { .. }) => MAX_MESSAGE + MAX_INPUT,
+        (Kind::Smtp, SmtpState::Data { .. }) => max_message() + MAX_INPUT,
         _ => MAX_INPUT,
     }
 }
@@ -104,6 +104,10 @@ pub(super) struct Session {
     pub(super) imap_search_literal: Option<super::imap_search_literal::Receiver>,
     /// Сохранённые октеты literal-аргументов для типизированного parser-а команды.
     pub(super) imap_search_literal_value: Option<Vec<Vec<u8>>>,
+    /// Входящий MX-слушатель: AUTH не требуется и не предлагается.
+    pub(super) inbound: bool,
+    /// Имя, объявленное клиентом в HELO или EHLO.
+    pub(super) smtp_helo: String,
     pub(super) smtp: SmtpState,
     pub(super) smtp_auth: SmtpAuthState,
     pub(super) smtp_greeting: smtp::GreetingMode,
@@ -173,6 +177,8 @@ impl Session {
             imap_authenticate: None,
             imap_search_literal: None,
             imap_search_literal_value: None,
+            inbound: matches!(kind, Kind::Smtp) && crate::inbound::enabled(),
+            smtp_helo: String::new(),
             smtp: SmtpState::Command(smtp::Transaction::default()),
             smtp_auth: SmtpAuthState::Command,
             smtp_greeting: smtp::GreetingMode::NotEstablished,
@@ -187,13 +193,36 @@ impl Session {
         if matches!((result.kind, result.tls.is_some()), (Kind::Pop3, true)) {
             result.pop3.tls_established();
         }
-        result.send_greeting_if_ready()?;
+        // Greeting отправляет владелец accept: он знает, ждём ли мы вердикт хука.
         Ok(result)
+    }
+
+    /// Контекст сессии для фильтра без секретов и без тела сообщения.
+    pub(super) fn hook_envelope(&self) -> crate::hooks::Envelope {
+        crate::hooks::Envelope {
+            peer: self
+                .stream
+                .peer_addr()
+                .map(|address| address.to_string())
+                .unwrap_or_default(),
+            helo: self.smtp_helo.clone(),
+            inbound: self.inbound,
+            tls: self.tls.is_some(),
+            authenticated: self.authenticated_account.is_some(),
+            mail_from: None,
+            rcpt_to: None,
+        }
     }
 
     /// Добавляет greeting лишь plaintext-сессии либо завершившему handshake клиенту.
     pub(super) fn send_greeting_if_ready(&mut self) -> io::Result<()> {
         if self.greeting_sent {
+            return Ok(());
+        }
+        // Вердикт хука на приёме соединения обязан предшествовать рекламе сервера.
+        if matches!(self.pending, Some(Pending::HookConnect))
+            || matches!(self.pending_submit, Some((_, Pending::HookConnect)))
+        {
             return Ok(());
         }
         if self.tls.as_ref().is_some_and(ServerTls::is_handshaking) {
@@ -229,7 +258,7 @@ impl Session {
             (self.kind, self.pop3.awaiting_sasl_response()),
             (Kind::Pop3, true)
         );
-        if let (false, true) = (sasl_challenge, next_size > MAX_OUTPUT) {
+        if let (false, true) = (sasl_challenge, next_size > max_output()) {
             return Err(io::Error::other("session output limit"));
         }
         self.output
@@ -248,7 +277,7 @@ impl Session {
     /// не выдаётся за актуальную.
     pub(super) fn push_notification(&mut self, bytes: &[u8]) {
         let next_size = self.output.len().saturating_add(bytes.len());
-        if next_size <= MAX_OUTPUT {
+        if next_size <= max_output() {
             self.output.extend_from_slice(bytes);
             return;
         }
@@ -263,7 +292,7 @@ impl Session {
         }
         match (self.pending.is_some(), self.pending_submit.is_some()) {
             (true, _) | (_, true) => false,
-            (false, false) => self.output.len() < MAX_OUTPUT,
+            (false, false) => self.output.len() < max_output(),
         }
     }
 

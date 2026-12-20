@@ -39,6 +39,18 @@ pub(super) enum Pending {
         address: String,
         dsn: Option<crate::smtp::RcptTo>,
     },
+    /// Консультация хука на приёме соединения.
+    HookConnect,
+    /// Консультация хука перед применением MAIL.
+    HookMail {
+        mail: crate::smtp::MailFrom,
+        dsn: Option<crate::smtp::MailDsn>,
+    },
+    /// Консультация хука перед проверкой получателя.
+    HookRecipient {
+        address: String,
+        dsn: Option<crate::smtp::RcptTo>,
+    },
     Append {
         mailboxes: Vec<String>,
     },
@@ -120,6 +132,19 @@ pub(super) enum Pending {
         tag: String,
         name: String,
         attributes: Vec<imap::status::StatusAttribute>,
+    },
+    /// RFC 5464: имя mailbox нужно для untagged ответа GETMETADATA.
+    GetMetadata {
+        tag: String,
+        mailbox: String,
+    },
+    SetMetadata {
+        tag: String,
+    },
+    /// RFC 9208: ответ зависит от существования mailbox и настроенной квоты.
+    Quota {
+        tag: String,
+        mailbox: Option<String>,
     },
     ReadForExpunge {
         tag: String,

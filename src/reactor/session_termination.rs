@@ -22,6 +22,7 @@ pub(in crate::reactor) fn close_terminated(
                 Some(super::SessionTermination::InvalidImapLiteral) => {
                     finish_tls_close(lease.get_mut())
                 }
+                Some(super::SessionTermination::PolicyReject) => finish_peer_tls_close(lease),
                 Some(_) => true,
                 None => false,
             },

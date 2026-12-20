@@ -50,7 +50,7 @@ pub(super) fn start(line: &[u8]) -> Start {
         return Start::NotLiteral;
     };
     let max_size = match command_kind {
-        LiteralCommand::Append => crate::smtp::MAX_MESSAGE_SIZE as usize,
+        LiteralCommand::Append => crate::limits::max_message_size() as usize,
         _ => MAX_IMAP_LITERAL,
     };
     let within_generic_limit = marker.size <= max_size;

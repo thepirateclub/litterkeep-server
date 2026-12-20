@@ -1,7 +1,6 @@
 //! Nonblocking Unix-domain listener и короткие control connections.
 
-use super::{Command, response};
-use crate::runtime::Orchestrator;
+use super::Command;
 use std::io::{self, Read, Write};
 use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::{
@@ -62,6 +61,15 @@ pub struct Connection {
     stream: UnixStream,
     input: Vec<u8>,
     output: Vec<u8>,
+    waiting: bool,
+    answered: bool,
+}
+
+/// Ответ на одну команду: готовый текст либо отложенное завершение.
+pub enum Reply {
+    Text(String),
+    /// Ответ придёт позже через `Connection::complete`.
+    Deferred,
 }
 
 /// Итог одного readiness-step без неявного закрытия socket-а.
@@ -77,6 +85,8 @@ impl Connection {
             stream,
             input: Vec::new(),
             output: Vec::new(),
+            waiting: false,
+            answered: false,
         })
     }
 
@@ -88,25 +98,47 @@ impl Connection {
         !self.output.is_empty()
     }
 
-    pub fn service<T>(
+    /// Отвечает на отложенную команду, когда владелец Store завершил работу.
+    pub fn complete(&mut self, text: &str) {
+        self.waiting = false;
+        self.answered = true;
+        self.output = text.as_bytes().to_vec();
+    }
+
+    /// Сообщает, что соединение ждёт отложенного ответа.
+    pub fn waiting(&self) -> bool {
+        self.waiting
+    }
+
+    pub fn service(
         &mut self,
         readable: bool,
         writable: bool,
-        lifecycle: &mut Orchestrator<T>,
+        handler: &mut dyn FnMut(Command) -> Reply,
     ) -> io::Result<ServiceResult> {
+        if self.waiting {
+            if writable {
+                self.write_response()?;
+            }
+            return Ok(ServiceResult::Keep);
+        }
         if readable {
-            self.read_request(lifecycle)?;
+            self.read_request(handler)?;
         }
         if writable {
             self.write_response()?;
         }
-        match (self.output.is_empty(), self.input.is_empty()) {
-            (true, false) => Ok(ServiceResult::Close),
-            (true, true) | (false, _) => Ok(ServiceResult::Keep),
+        if self.waiting {
+            return Ok(ServiceResult::Keep);
+        }
+        let finished = self.answered || !self.input.is_empty();
+        match (self.output.is_empty(), finished) {
+            (true, true) => Ok(ServiceResult::Close),
+            (true, false) | (false, _) => Ok(ServiceResult::Keep),
         }
     }
 
-    fn read_request<T>(&mut self, lifecycle: &mut Orchestrator<T>) -> io::Result<()> {
+    fn read_request(&mut self, handler: &mut dyn FnMut(Command) -> Reply) -> io::Result<()> {
         let mut chunk = [0_u8; 128];
         loop {
             match self.stream.read(&mut chunk) {
@@ -121,7 +153,16 @@ impl Connection {
                         return Ok(());
                     }
                     if self.input.contains(&b'\n') {
-                        self.output = parse_response(lifecycle, &self.input);
+                        match parse_reply(handler, &self.input) {
+                            Reply::Text(text) => {
+                                self.answered = true;
+                                self.output = text.into_bytes();
+                            }
+                            Reply::Deferred => {
+                                self.input.clear();
+                                self.waiting = true;
+                            }
+                        }
                         return Ok(());
                     }
                 }
@@ -129,6 +170,20 @@ impl Connection {
                 Err(error) => return Err(error),
             }
         }
+    }
+
+    /// Дописывает буфер ответа перед завершением процесса.
+    ///
+    /// Обычный путь отвечает по readiness, но при graceful shutdown цикл
+    /// реактора уже вышел, поэтому ожидающий ответ нельзя оставлять в буфере.
+    pub fn finish(&mut self) -> io::Result<()> {
+        if self.output.is_empty() {
+            return Ok(());
+        }
+        self.stream.set_nonblocking(false)?;
+        self.stream.write_all(&self.output)?;
+        self.output.clear();
+        Ok(())
     }
 
     fn write_response(&mut self) -> io::Result<()> {
@@ -143,11 +198,11 @@ impl Connection {
     }
 }
 
-fn parse_response<T>(lifecycle: &mut Orchestrator<T>, bytes: &[u8]) -> Vec<u8> {
+fn parse_reply(handler: &mut dyn FnMut(Command) -> Reply, bytes: &[u8]) -> Reply {
     let line = std::str::from_utf8(bytes).unwrap_or_default();
     match Command::parse(line) {
-        Ok(command) => response(lifecycle, command).into_bytes(),
-        Err(error) => format!("ERROR {error}\n").into_bytes(),
+        Ok(command) => handler(command),
+        Err(error) => Reply::Text(format!("ERROR {error}\n")),
     }
 }
 
@@ -214,6 +269,47 @@ fn bind_socket(path: &Path) -> io::Result<UnixListener> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deferred_reply_is_written_and_the_connection_closes() {
+        use std::io::{Read, Write};
+        let (stream, mut peer) = UnixStream::pair().expect("pair");
+        let mut connection = Connection::new(stream).expect("connection");
+        peer.write_all(b"backup /tmp/copy\n").expect("request");
+        let mut handler = |command: Command| match command {
+            Command::Backup(_) => Reply::Deferred,
+            _ => Reply::Text("ERROR unexpected\n".to_owned()),
+        };
+        let mut deferred = false;
+        for _ in 0..1000 {
+            match connection
+                .service(true, false, &mut handler)
+                .expect("service")
+            {
+                ServiceResult::Keep if connection.waiting() => {
+                    deferred = true;
+                    break;
+                }
+                ServiceResult::Keep => std::thread::yield_now(),
+                ServiceResult::Close => panic!("closed before the deferred answer"),
+            }
+        }
+        assert!(deferred);
+        connection.complete("BACKUP ok files=1\n");
+        for _ in 0..1000 {
+            match connection
+                .service(false, true, &mut handler)
+                .expect("service")
+            {
+                ServiceResult::Close => break,
+                ServiceResult::Keep => std::thread::yield_now(),
+            }
+        }
+        drop(connection);
+        let mut answer = String::new();
+        peer.read_to_string(&mut answer).expect("answer");
+        assert_eq!(answer, "BACKUP ok files=1\n");
+    }
 
     #[test]
     fn control_admission_keeps_slot_table_bounded() {

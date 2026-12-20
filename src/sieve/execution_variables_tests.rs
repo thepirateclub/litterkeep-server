@@ -157,7 +157,7 @@ fn fileinto_expands_target_and_revalidates_mailbox_segments() {
     )
     .expect("valid expanded fileinto target");
     let (plan, _) = execute_state(&script, &[], 0, "", "").expect("execute fileinto");
-    assert_eq!(plan.folders, vec!["Invoices/2026"]);
+    assert_eq!(plan.folder_names(), vec!["Invoices/2026"]);
 
     let unsafe_script = parse(
         "require [\"variables\", \"fileinto\"]; set \"folder\" \"../outside\"; fileinto \"${folder}\";",

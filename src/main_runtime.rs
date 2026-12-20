@@ -28,13 +28,22 @@ fn arguments() -> Result<(String, String), ExitCode> {
         return Err(ExitCode::from(2));
     };
     let request = match action.as_str() {
-        "stats" | "tasks" | "resources" => action,
+        "stats" | "tasks" | "resources" | "health" | "metrics" | "tls-reload" | "shutdown" => {
+            action
+        }
         "inspect" | "cancel" => {
             let Some(task_id) = values.next() else {
                 usage();
                 return Err(ExitCode::from(2));
             };
             format!("{action} {task_id}")
+        }
+        "backup" => {
+            let Some(destination) = values.next() else {
+                usage();
+                return Err(ExitCode::from(2));
+            };
+            format!("{action} {destination}")
         }
         _ => {
             usage();
@@ -88,6 +97,10 @@ fn request_linux(data_dir: &str, request: &str) -> ExitCode {
     }
     let mut response = String::new();
     match stream.read_to_string(&mut response) {
+        Ok(_) if response.is_empty() => {
+            eprintln!("runtime control returned no response");
+            ExitCode::FAILURE
+        }
         Ok(_) => {
             print!("{response}");
             ExitCode::SUCCESS

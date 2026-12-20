@@ -6,7 +6,7 @@ use std::io;
 
 /// Читает active revision и исполняет скрипт без частичной публикации.
 pub(super) fn delivery_plan(
-    store: &Store,
+    store: &mut Store,
     account: &str,
     headers: &[(String, String)],
     message_size: usize,
@@ -20,7 +20,15 @@ pub(super) fn delivery_plan(
         return Ok((implicit_keep(), None));
     };
     let script = sieve::parse(&source).map_err(io::Error::other)?;
-    match sieve::execute_with_envelope(&script, headers, message_size, envelope_from, envelope_to) {
+    let mut exists = |name: &str| store.folder_exists(account, name);
+    match sieve::execute_with_context(
+        &script,
+        headers,
+        message_size,
+        envelope_from,
+        envelope_to,
+        &mut exists,
+    ) {
         Ok(mut plan) => match apply_redirect_policy(&mut plan, headers) {
             Some(error) => Ok(failed_plan(account, version, error)),
             None => Ok((plan, None)),
@@ -74,6 +82,7 @@ fn apply_redirect_policy(
 fn implicit_keep() -> sieve::DeliveryPlan {
     sieve::DeliveryPlan {
         keep: true,
+        keep_flags: sieve::FlagSet::default(),
         discard: false,
         folders: Vec::new(),
         redirects: Vec::new(),

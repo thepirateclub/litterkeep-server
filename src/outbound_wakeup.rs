@@ -51,6 +51,30 @@ impl WakingOutboundWorker {
         })
     }
 
+    /// Создаёт worker с политикой маршрута и его completion wakeup.
+    pub fn start_policy(
+        policy: crate::outbound_route::RoutePolicy,
+        queue_capacity: usize,
+        pool_capacity: usize,
+    ) -> io::Result<Self> {
+        use std::io::Write;
+        let (wake_reader, mut wake_writer) = UnixStream::pair()?;
+        wake_reader.set_nonblocking(true)?;
+        wake_writer.set_nonblocking(true)?;
+        let worker = OutboundWorker::start_policy_with_notifier(
+            policy,
+            queue_capacity,
+            pool_capacity,
+            move || {
+                let _ = wake_writer.write(&[1]);
+            },
+        )?;
+        Ok(Self {
+            worker,
+            wake_reader,
+        })
+    }
+
     /// Даёт reactor-у fd, который readable после completion transport-а.
     pub fn wake_reader(&self) -> &UnixStream {
         &self.wake_reader

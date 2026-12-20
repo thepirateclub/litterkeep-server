@@ -33,6 +33,9 @@ pub(crate) fn serve() -> ExitCode {
     let Some(data) = values.next() else {
         return invalid();
     };
+    if !super::prepare_data(&data) {
+        return ExitCode::FAILURE;
+    }
     let Some(certificate) = values.next() else {
         return invalid();
     };

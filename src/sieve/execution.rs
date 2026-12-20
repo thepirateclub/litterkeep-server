@@ -1,7 +1,9 @@
 //! Bounded исполнение AST в DeliveryPlan без доступа к сети и файловой системе.
 
 use super::ast::{Action, Capability, Command, Script, VacationAction};
+use super::flags::FlagSet;
 use super::variables::{VariableError, VariableStore};
+use crate::mail_flags::FlagMutation;
 #[path = "execution_condition.rs"]
 mod condition;
 #[path = "execution_dynamic.rs"]
@@ -11,12 +13,22 @@ use std::fmt;
 /// Максимум redirect действий за одну оценку Sieve script.
 pub const MAX_REDIRECTS_PER_EVALUATION: usize = 16;
 
+/// Одна папка доставки с её флагами и требованием создать папку.
+#[derive(Debug, Eq, PartialEq)]
+pub struct PlannedFolder {
+    pub name: String,
+    pub create: bool,
+    pub flags: FlagSet,
+}
+
 /// Единственный результат Sieve, который delivery transaction может применить.
 #[derive(Debug, Eq, PartialEq)]
 pub struct DeliveryPlan {
     pub keep: bool,
+    /// Флаги неявного или явного keep, накопленные RFC 5232 действиями.
+    pub keep_flags: FlagSet,
     pub discard: bool,
-    pub folders: Vec<String>,
+    pub folders: Vec<PlannedFolder>,
     pub redirects: Vec<String>,
     /// Generated-response intents, сохраняющие независимость executor-а от Store.
     pub vacations: Vec<VacationAction>,
@@ -83,7 +95,7 @@ enum KeepState {
 }
 
 /// Владеет изменяемым состоянием одного script execution.
-struct ExecutionState {
+struct ExecutionState<'a> {
     plan: DeliveryPlan,
     stopped: bool,
     remaining: usize,
@@ -91,6 +103,18 @@ struct ExecutionState {
     match_variables: condition::MatchVariables,
     variables: VariableStore,
     variables_enabled: bool,
+    flags: FlagSet,
+    mailbox_exists: &'a mut dyn FnMut(&str) -> bool,
+}
+
+impl DeliveryPlan {
+    /// Имена запланированных папок в порядке действий скрипта.
+    pub fn folder_names(&self) -> Vec<&str> {
+        self.folders
+            .iter()
+            .map(|folder| folder.name.as_str())
+            .collect()
+    }
 }
 
 /// Запускает script над заголовками и исходным размером с fixed budget команд.
@@ -110,10 +134,38 @@ pub fn execute_with_envelope(
     envelope_from: &str,
     envelope_to: &str,
 ) -> Result<DeliveryPlan, ExecutionError> {
-    execute_state(script, headers, message_size, envelope_from, envelope_to).map(|(plan, _)| plan)
+    execute_with_context(
+        script,
+        headers,
+        message_size,
+        envelope_from,
+        envelope_to,
+        &mut |_name| false,
+    )
 }
 
-/// Исполняет script и возвращает приватное состояние для integration tests.
+/// Исполняет правило с доступом к существованию папок владельца Store.
+pub fn execute_with_context(
+    script: &Script,
+    headers: &[(String, String)],
+    message_size: usize,
+    envelope_from: &str,
+    envelope_to: &str,
+    mailbox_exists: &mut dyn FnMut(&str) -> bool,
+) -> Result<DeliveryPlan, ExecutionError> {
+    execute_state_with_context(
+        script,
+        headers,
+        message_size,
+        envelope_from,
+        envelope_to,
+        mailbox_exists,
+    )
+    .map(|(plan, _)| plan)
+}
+
+/// Исполняет script без доступа к каталогу папок для integration tests.
+#[cfg(test)]
 fn execute_state(
     script: &Script,
     headers: &[(String, String)],
@@ -121,9 +173,29 @@ fn execute_state(
     envelope_from: &str,
     envelope_to: &str,
 ) -> Result<(DeliveryPlan, VariableStore), ExecutionError> {
+    execute_state_with_context(
+        script,
+        headers,
+        message_size,
+        envelope_from,
+        envelope_to,
+        &mut |_name| false,
+    )
+}
+
+/// Исполняет script с резолвером существования папок владельца Store.
+fn execute_state_with_context(
+    script: &Script,
+    headers: &[(String, String)],
+    message_size: usize,
+    envelope_from: &str,
+    envelope_to: &str,
+    mailbox_exists: &mut dyn FnMut(&str) -> bool,
+) -> Result<(DeliveryPlan, VariableStore), ExecutionError> {
     let mut state = ExecutionState {
         plan: DeliveryPlan {
             keep: true,
+            keep_flags: FlagSet::default(),
             discard: false,
             folders: Vec::new(),
             redirects: Vec::new(),
@@ -138,6 +210,8 @@ fn execute_state(
             .requires
             .iter()
             .any(|capability| matches!(capability, Capability::Variables)),
+        flags: FlagSet::default(),
+        mailbox_exists,
     };
     let context = condition::MessageContext {
         headers,
@@ -150,13 +224,16 @@ fn execute_state(
             .any(|capability| matches!(capability, Capability::Variables)),
     };
     commands(&script.commands, &context, &mut state)?;
+    if matches!(state.keep_state, KeepState::Implicit) {
+        state.plan.keep_flags = state.flags.clone();
+    }
     Ok((state.plan, state.variables))
 }
 
 fn commands(
     items: &[Command],
     context: &condition::MessageContext<'_>,
-    state: &mut ExecutionState,
+    state: &mut ExecutionState<'_>,
 ) -> Result<(), ExecutionError> {
     for command in items {
         if state.stopped {
@@ -178,6 +255,8 @@ fn commands(
                     context,
                     &state.variables,
                     &mut state.match_variables,
+                    &state.flags,
+                    &mut *state.mailbox_exists,
                 )? {
                     true => then_commands,
                     false => else_commands,
@@ -189,30 +268,51 @@ fn commands(
     Ok(())
 }
 
-fn apply(action: &Action, state: &mut ExecutionState) -> Result<(), ExecutionError> {
+fn apply(action: &Action, state: &mut ExecutionState<'_>) -> Result<(), ExecutionError> {
     match action {
         Action::Keep => {
             state.plan.keep = true;
+            state.plan.keep_flags = state.flags.clone();
+            state.keep_state = KeepState::Explicit;
+        }
+        Action::KeepFlags(list) => {
+            state.plan.keep = true;
+            state.plan.keep_flags = flag_set(list, state)?;
             state.keep_state = KeepState::Explicit;
         }
         Action::Discard => {
             cancel_implicit_keep(state);
             state.plan.discard = true;
         }
-        Action::FileInto(folder) => {
-            let folder = dynamic::expand_octets(folder, state)?;
-            if !super::validate::safe_name(&folder) {
+        Action::FileInto(target) => {
+            let name = dynamic::expand_octets(&target.mailbox, state)?;
+            if !super::validate::safe_name(&name) {
                 return Err(ExecutionError::VariableRuntime);
             }
-            cancel_implicit_keep(state);
-            state.plan.folders.push(folder);
+            let flags = match target.flags.as_ref() {
+                Some(list) => flag_set(list, state)?,
+                None => state.flags.clone(),
+            };
+            if !target.copy {
+                cancel_implicit_keep(state);
+            }
+            state.plan.folders.push(PlannedFolder {
+                name,
+                create: target.create,
+                flags,
+            });
         }
-        Action::FileIntoCopy(folder) => {
-            let folder = dynamic::expand_octets(folder, state)?;
-            if !super::validate::safe_name(&folder) {
-                return Err(ExecutionError::VariableRuntime);
-            }
-            state.plan.folders.push(folder);
+        Action::SetFlag(list) => {
+            let operand = flag_set(list, state)?;
+            state.flags.apply(FlagMutation::Replace, &operand);
+        }
+        Action::AddFlag(list) => {
+            let operand = flag_set(list, state)?;
+            state.flags.apply(FlagMutation::Add, &operand);
+        }
+        Action::RemoveFlag(list) => {
+            let operand = flag_set(list, state)?;
+            state.flags.apply(FlagMutation::Remove, &operand);
         }
         Action::Redirect(address) => {
             if state.plan.redirects.len() >= MAX_REDIRECTS_PER_EVALUATION {
@@ -258,8 +358,17 @@ fn variable_error(_error: VariableError) -> ExecutionError {
     ExecutionError::VariableRuntime
 }
 
+/// Разбирает flag-list с раскрытием Variables в точке действия.
+fn flag_set(list: &[Vec<u8>], state: &ExecutionState<'_>) -> Result<FlagSet, ExecutionError> {
+    let mut names = Vec::with_capacity(list.len());
+    for value in list {
+        names.push(dynamic::expand_octets(value, state)?.into_bytes());
+    }
+    FlagSet::parse(&names).map_err(|_| ExecutionError::VariableRuntime)
+}
+
 /// Delivery action отменяет implicit keep, но не ранее выполненный explicit keep.
-fn cancel_implicit_keep(state: &mut ExecutionState) {
+fn cancel_implicit_keep(state: &mut ExecutionState<'_>) {
     if let KeepState::Implicit = state.keep_state {
         state.plan.keep = false;
         state.keep_state = KeepState::Cancelled;
@@ -269,6 +378,10 @@ fn cancel_implicit_keep(state: &mut ExecutionState) {
 #[cfg(test)]
 #[path = "execution_work_limit_tests.rs"]
 mod work_limit_tests;
+
+#[cfg(test)]
+#[path = "execution_flags_tests.rs"]
+mod flags_tests;
 
 #[cfg(test)]
 #[path = "execution_variables_tests.rs"]

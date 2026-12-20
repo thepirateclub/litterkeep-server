@@ -11,6 +11,9 @@ pub(crate) fn serve_starttls() -> ExitCode {
     let mut arguments = env::args().skip(2);
     let address = arguments.next().unwrap_or_else(|| "127.0.0.1:4190".into());
     let data = arguments.next().unwrap_or_else(|| "runtime".into());
+    if !super::prepare_data(&data) {
+        return ExitCode::FAILURE;
+    }
     let Some(certificate) = arguments.next() else {
         usage();
         return ExitCode::from(2);
@@ -26,21 +29,21 @@ pub(crate) fn serve_starttls() -> ExitCode {
     let material = match litterkeep_server::tls::ServerMaterial::load(certificate, key) {
         Ok(value) => value,
         Err(error) => {
-            eprintln!("TLS material error: {error}");
+            litterkeep_server::log::error("tls", &format!("material error: {error}"));
             return ExitCode::FAILURE;
         }
     };
     let config = match material.server_config() {
         Ok(value) => value,
         Err(error) => {
-            eprintln!("TLS material error: {error}");
+            litterkeep_server::log::error("tls", &format!("material error: {error}"));
             return ExitCode::FAILURE;
         }
     };
     match litterkeep_server::reactor::serve_managesieve_starttls(&address, data, config) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("server error: {error}");
+            litterkeep_server::log::error("server", &format!("listener stopped: {error}"));
             ExitCode::FAILURE
         }
     }
@@ -55,6 +58,9 @@ pub(crate) fn serve_all_starttls() -> ExitCode {
     let pop3 = arguments.next().unwrap_or_else(|| "127.0.0.1:1110".into());
     let managesieve = arguments.next().unwrap_or_else(|| "127.0.0.1:4190".into());
     let data = arguments.next().unwrap_or_else(|| "runtime".into());
+    if !super::prepare_data(&data) {
+        return ExitCode::FAILURE;
+    }
     let Some(certificate) = arguments.next() else {
         usage();
         return ExitCode::from(2);
@@ -70,14 +76,14 @@ pub(crate) fn serve_all_starttls() -> ExitCode {
     let material = match litterkeep_server::tls::ServerMaterial::load(certificate, key) {
         Ok(value) => value,
         Err(error) => {
-            eprintln!("TLS material error: {error}");
+            litterkeep_server::log::error("tls", &format!("material error: {error}"));
             return ExitCode::FAILURE;
         }
     };
     let config = match material.server_config() {
         Ok(value) => value,
         Err(error) => {
-            eprintln!("TLS material error: {error}");
+            litterkeep_server::log::error("tls", &format!("material error: {error}"));
             return ExitCode::FAILURE;
         }
     };
@@ -91,7 +97,7 @@ pub(crate) fn serve_all_starttls() -> ExitCode {
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("server error: {error}");
+            litterkeep_server::log::error("server", &format!("listener stopped: {error}"));
             ExitCode::FAILURE
         }
     }
@@ -106,6 +112,9 @@ pub(crate) fn serve_all_implicit_tls() -> ExitCode {
     let pop3 = arguments.next().unwrap_or_else(|| "127.0.0.1:1995".into());
     let managesieve = arguments.next().unwrap_or_else(|| "127.0.0.1:14190".into());
     let data = arguments.next().unwrap_or_else(|| "runtime".into());
+    if !super::prepare_data(&data) {
+        return ExitCode::FAILURE;
+    }
     let Some(certificate) = arguments.next() else {
         usage();
         return ExitCode::from(2);
@@ -121,14 +130,14 @@ pub(crate) fn serve_all_implicit_tls() -> ExitCode {
     let material = match litterkeep_server::tls::ServerMaterial::load(certificate, key) {
         Ok(value) => value,
         Err(error) => {
-            eprintln!("TLS material error: {error}");
+            litterkeep_server::log::error("tls", &format!("material error: {error}"));
             return ExitCode::FAILURE;
         }
     };
     let config = match material.server_config() {
         Ok(value) => value,
         Err(error) => {
-            eprintln!("TLS material error: {error}");
+            litterkeep_server::log::error("tls", &format!("material error: {error}"));
             return ExitCode::FAILURE;
         }
     };
@@ -142,7 +151,7 @@ pub(crate) fn serve_all_implicit_tls() -> ExitCode {
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("server error: {error}");
+            litterkeep_server::log::error("server", &format!("listener stopped: {error}"));
             ExitCode::FAILURE
         }
     }

@@ -28,6 +28,19 @@ fn record(uid: u64, transaction_id: u64) -> model::Record {
     }
 }
 #[test]
+fn account_usage_follows_appends_without_stale_cache() {
+    let p = dir();
+    let mut store = Store::open(&p).expect("store");
+    assert_eq!(store.account_usage("bob").expect("empty usage"), 0);
+    store.append("bob", b"12345").expect("append");
+    assert_eq!(store.account_usage("bob").expect("usage"), 5);
+    assert_eq!(store.account_usage("bob").expect("cached usage"), 5);
+    store.append("bob", b"1234567").expect("second append");
+    assert_eq!(store.account_usage("bob").expect("grown usage"), 12);
+    let _ = fs::remove_dir_all(p);
+}
+
+#[test]
 fn restart_and_second_writer() {
     let p = dir();
     let mut s = Store::open(&p).unwrap();

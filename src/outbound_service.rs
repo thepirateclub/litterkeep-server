@@ -29,6 +29,19 @@ pub fn drain(
     address: &str,
     limit: usize,
 ) -> io::Result<DrainReport> {
+    drain_policy(
+        root,
+        crate::outbound_route::RoutePolicy::fixed(address)?,
+        limit,
+    )
+}
+
+/// Дренирует очередь по политике маршрута: фиксированный peer или MX.
+pub fn drain_policy(
+    root: impl AsRef<std::path::Path>,
+    policy: crate::outbound_route::RoutePolicy,
+    limit: usize,
+) -> io::Result<DrainReport> {
     if limit == 0 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -36,7 +49,7 @@ pub fn drain(
         ));
     }
     let mut storage = WakingStorageWorker::start(root, 1)?;
-    let mut outbound = WakingOutboundWorker::start(address, 1, 2)?;
+    let mut outbound = WakingOutboundWorker::start_policy(policy, 1, 2)?;
     let result = run(&mut storage, &mut outbound, limit);
     let shutdown = outbound.shutdown();
     storage.shutdown();

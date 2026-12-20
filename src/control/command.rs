@@ -3,13 +3,23 @@
 use crate::runtime::{Orchestrator, ResourceSnapshot, TaskId, TaskSnapshot};
 
 /// Команды администратора. Строки внешнего wire-format сразу переводятся в enum.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Command {
     Stats,
     Tasks,
     Resources,
     Inspect(TaskId),
     Cancel(TaskId),
+    /// Готовность процесса к обслуживанию без раскрытия внутренних значений.
+    Health,
+    /// Экспозиция метрик в текстовом формате Prometheus.
+    Metrics,
+    /// Горячая перезагрузка TLS-материала по установленным путям.
+    TlsReload,
+    /// Запрос корректного завершения процесса.
+    Shutdown,
+    /// Онлайн-бэкап каталога данных силами единственного владельца Store.
+    Backup(String),
 }
 
 impl Command {
@@ -29,7 +39,14 @@ impl Command {
             ("cancel", Some(value), None) => TaskId::parse(value)
                 .map(Self::Cancel)
                 .ok_or("cancel expects task-id slot:generation"),
-            _ => Err("expected stats, tasks, resources, inspect, or cancel <task-id>"),
+            ("health", None, None) => Ok(Self::Health),
+            ("metrics", None, None) => Ok(Self::Metrics),
+            ("tls-reload", None, None) => Ok(Self::TlsReload),
+            ("shutdown", None, None) => Ok(Self::Shutdown),
+            ("backup", Some(destination), None) => Ok(Self::Backup(destination.to_owned())),
+            _ => Err(
+                "expected stats, tasks, resources, inspect, cancel <task-id>, health, metrics, tls-reload, shutdown, or backup <destination>",
+            ),
         }
     }
 }
@@ -48,6 +65,11 @@ pub(super) fn response<T>(lifecycle: &mut Orchestrator<T>, request: Command) -> 
             true => format!("CANCEL accepted task={id}\n"),
             false => format!("NOT_FOUND task={id}\n"),
         },
+        Command::Health
+        | Command::Metrics
+        | Command::TlsReload
+        | Command::Shutdown
+        | Command::Backup(_) => "ERROR command requires a running reactor\n".to_owned(),
     }
 }
 
@@ -118,6 +140,17 @@ mod tests {
             Ok(Command::Cancel(TaskId::parse("4:2").expect("id")))
         );
         assert!(Command::parse("inspect bad").is_err());
+        assert_eq!(Command::parse("health"), Ok(Command::Health));
+        assert_eq!(Command::parse("metrics"), Ok(Command::Metrics));
+        assert_eq!(Command::parse("tls-reload"), Ok(Command::TlsReload));
+        assert_eq!(Command::parse("shutdown"), Ok(Command::Shutdown));
+        assert!(Command::parse("shutdown now").is_err());
+        assert_eq!(
+            Command::parse("backup /srv/backup-1"),
+            Ok(Command::Backup("/srv/backup-1".to_owned()))
+        );
+        assert!(Command::parse("backup").is_err());
+        assert!(Command::parse("backup a b").is_err());
     }
 
     #[test]

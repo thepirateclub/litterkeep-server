@@ -96,7 +96,7 @@ pub(super) fn completed(
                 format!("SIZE {size}")
             }
             StatusAttribute::AppendLimit => {
-                format!("APPENDLIMIT {}", crate::smtp::MAX_MESSAGE_SIZE)
+                format!("APPENDLIMIT {}", crate::limits::max_message_size())
             }
         };
         values.push(value);

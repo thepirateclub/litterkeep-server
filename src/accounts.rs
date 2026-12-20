@@ -3,30 +3,103 @@ use crate::auth::Credential;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 #[path = "accounts/identity.rs"]
 mod identity;
+#[path = "accounts/keys.rs"]
+mod keys;
 #[path = "accounts/scram_store.rs"]
 mod scram_store;
 
-static NEXT_MIGRATION_ID: AtomicU64 = AtomicU64::new(1);
+use keys::migration_temporary_path;
+
+/// Результат проверки пароля с учётом политики учётной записи.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AuthOutcome {
+    Accepted,
+    Rejected,
+    /// Пароль верен, но учётная запись требует смены пароля до доступа к почте.
+    MustChangePassword,
+}
 
 pub struct Accounts {
     root: PathBuf,
+    registry: crate::registry::Registry,
 }
 impl Accounts {
     pub fn open(data: impl AsRef<Path>) -> io::Result<Self> {
         let root = data.as_ref().join("accounts");
         fs::create_dir_all(&root)?;
-        Ok(Self { root })
+        Ok(Self {
+            root,
+            registry: crate::registry::Registry::load(data.as_ref())?,
+        })
     }
+
+    /// Возвращает снимок реестра, с которым разрешаются логины.
+    pub fn registry(&self) -> &crate::registry::Registry {
+        &self.registry
+    }
+
+    /// Разрешает протокольный логин в ключ владельца.
+    pub fn resolve(&self, name: &str) -> Option<String> {
+        self.registry.resolve_login(name)
+    }
+
+    /// Сообщает, что учётная запись обязана сменить пароль.
+    pub fn must_change_password(&self, key: &str) -> bool {
+        self.registry
+            .account_by_key(key)
+            .is_some_and(|account| account.must_change_password)
+    }
+
+    /// Проверяет пароль и возвращает полный исход с политикой учётной записи.
+    pub fn authenticate_outcome(&self, name: &str, password: &[u8]) -> io::Result<AuthOutcome> {
+        let Some(key) = self.resolve(name) else {
+            return Ok(AuthOutcome::Rejected);
+        };
+        if !self.verify_key(&key, password)? {
+            return Ok(AuthOutcome::Rejected);
+        }
+        Ok(match self.must_change_password(&key) {
+            true => AuthOutcome::MustChangePassword,
+            false => AuthOutcome::Accepted,
+        })
+    }
+
+    fn verify_key(&self, key: &str, password: &[u8]) -> io::Result<bool> {
+        match fs::read_to_string(self.normalized_path(key)) {
+            Ok(phc) => match verify_credential(&phc, password, CredentialFormat::SaslPrep)? {
+                false => Ok(false),
+                true => {
+                    scram_store::ensure(&self.root, key, password)?;
+                    scram_store::ensure_sha256(&self.root, key, password)?;
+                    Ok(true)
+                }
+            },
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                self.authenticate_legacy(key, password)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     pub fn create(&self, name: &str, password: &[u8]) -> io::Result<()> {
         let name = identity::stored_name(name)?;
         if self.has_identity_record(&name)? {
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
                 "account identity already exists or conflicts with legacy key",
+            ));
+        }
+        // Запись реестра уже обслуживает это имя своим ключом: новый legacy-ключ
+        // затенил бы учётную запись, поэтому создание отклоняется.
+        if let Some(key) = self.resolve(&name)
+            && key != name
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "account name is already served by a registry account",
             ));
         }
         let credential = Credential::create(password)?;
@@ -66,22 +139,7 @@ impl Accounts {
     }
 
     pub fn authenticate(&self, name: &str, password: &[u8]) -> io::Result<bool> {
-        let name = identity::query_name(name)?;
-        let normalized_path = self.normalized_path(&name);
-        match fs::read_to_string(normalized_path) {
-            Ok(phc) => match verify_credential(&phc, password, CredentialFormat::SaslPrep)? {
-                false => Ok(false),
-                true => {
-                    scram_store::ensure(&self.root, &name, password)?;
-                    scram_store::ensure_sha256(&self.root, &name, password)?;
-                    Ok(true)
-                }
-            },
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                self.authenticate_legacy(&name, password)
-            }
-            Err(error) => Err(error),
-        }
+        Ok(self.authenticate_outcome(name, password)? == AuthOutcome::Accepted)
     }
 
     /// Загружает SCRAM verifier для protocol owner без раскрытия пароля.
@@ -89,8 +147,10 @@ impl Accounts {
         &self,
         name: &str,
     ) -> io::Result<Option<crate::sasl::scram_sha1_record::ScramSha1Record>> {
-        let name = identity::query_name(name)?;
-        scram_store::load(&self.root, &name)
+        let Some(key) = self.resolve(name) else {
+            return Ok(None);
+        };
+        scram_store::load(&self.root, &key)
     }
 
     /// Загружает SHA-256 verifier через Accounts owner без выдачи пароля.
@@ -98,25 +158,33 @@ impl Accounts {
         &self,
         name: &str,
     ) -> io::Result<Option<crate::sasl::scram_sha256_record::ScramSha256Record>> {
-        let name = identity::query_name(name)?;
-        scram_store::load_sha256(&self.root, &name)
+        let Some(key) = self.resolve(name) else {
+            return Ok(None);
+        };
+        scram_store::load_sha256(&self.root, &key)
     }
+
     /// Сообщает, существует ли допустимый локальный получатель.
     ///
     /// Эта проверка намеренно не раскрывает credential и нужна writer-у до
     /// публикации SMTP-сообщения в mailbox получателя.
     pub fn exists(&self, name: &str) -> bool {
-        let Ok(name) = identity::query_name(name) else {
-            return false;
-        };
-        match (
-            self.path(&name).is_file(),
-            self.normalized_path(&name).is_file(),
-        ) {
-            (true, _) | (_, true) => true,
-            (false, false) => false,
+        // Вызывающий слой передаёт уже разрешённый ключ владельца, поэтому
+        // сначала проверяется он, и только затем логин через реестр.
+        if self.key_exists(name) {
+            return true;
+        }
+        match self.resolve(name) {
+            Some(key) => self.key_exists(&key),
+            None => false,
         }
     }
+
+    /// Сообщает, что по ключу владельца есть запись credentials.
+    pub fn key_exists(&self, key: &str) -> bool {
+        self.path(key).is_file() || self.normalized_path(key).is_file()
+    }
+
     fn path(&self, name: &str) -> PathBuf {
         crate::store::file_key::path(
             &self.root,
@@ -234,22 +302,6 @@ impl Accounts {
 /// Канонизирует протокольное имя аккаунта по query-профилю SASLprep.
 pub(crate) fn canonical_query_name(name: &str) -> Option<String> {
     identity::query_name(name).ok()
-}
-
-/// Формирует уникальный временный путь в том же каталоге для атомарной публикации.
-fn migration_temporary_path(path: &Path) -> io::Result<PathBuf> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "missing credential parent"))?;
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(io::Error::other)?
-        .as_nanos();
-    let identifier = NEXT_MIGRATION_ID.fetch_add(1, Ordering::Relaxed);
-    Ok(parent.join(format!(
-        ".phc2-migration-{}-{timestamp}-{identifier}.tmp",
-        std::process::id()
-    )))
 }
 
 /// Выбирает password semantics по типизированному storage format.

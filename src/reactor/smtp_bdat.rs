@@ -197,7 +197,7 @@ fn start_next(
         false => super::smtp_bdat_chunk::Receiver::new(
             command.chunk_size,
             transaction.bytes.len(),
-            MAX_MESSAGE,
+            max_message(),
         ),
     };
     begin_chunk_with_receiver(
@@ -228,7 +228,7 @@ fn begin_chunk(
     let receiver = super::smtp_bdat_chunk::Receiver::new(
         command.chunk_size,
         transaction.bytes.len(),
-        MAX_MESSAGE,
+        max_message(),
     );
     begin_chunk_with_receiver(
         session,

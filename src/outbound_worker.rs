@@ -87,13 +87,40 @@ impl OutboundWorker {
     where
         F: FnMut() + Send + 'static,
     {
+        Self::start_policy_with_notifier(
+            outbound_route::RoutePolicy::Fixed(route),
+            queue_capacity,
+            pool_capacity,
+            notifier,
+        )
+    }
+
+    /// Создаёт worker с политикой маршрута: фиксированный peer или MX.
+    pub fn start_policy(
+        policy: outbound_route::RoutePolicy,
+        queue_capacity: usize,
+        pool_capacity: usize,
+    ) -> io::Result<Self> {
+        Self::start_policy_with_notifier(policy, queue_capacity, pool_capacity, || {})
+    }
+
+    /// Создаёт worker с политикой маршрута и коротким notifier-ом.
+    pub fn start_policy_with_notifier<F>(
+        policy: outbound_route::RoutePolicy,
+        queue_capacity: usize,
+        pool_capacity: usize,
+        notifier: F,
+    ) -> io::Result<Self>
+    where
+        F: FnMut() + Send + 'static,
+    {
         let _timeouts = crate::outbound::SmtpTimeouts::from_environment()?;
-        let pool = outbound_route::Pool::new(route, pool_capacity)?;
+        let pools = outbound_route::PoolSet::new(pool_capacity);
         let (jobs, incoming) = mpsc::sync_channel(queue_capacity);
         let (outgoing, completions) = mpsc::channel();
         let thread = thread::Builder::new()
             .name("litterkeep-outbound-smtp".into())
-            .spawn(move || run(pool, incoming, outgoing, notifier))?;
+            .spawn(move || run(policy, pools, incoming, outgoing, notifier))?;
         Ok(Self {
             jobs,
             completions,
@@ -125,7 +152,8 @@ impl OutboundWorker {
 
 /// Последовательно исполняет SMTP jobs, сохраняя pool owner в одном thread.
 fn run<F>(
-    mut pool: outbound_route::Pool,
+    policy: outbound_route::RoutePolicy,
+    mut pools: outbound_route::PoolSet,
     incoming: Receiver<Job>,
     outgoing: mpsc::Sender<Completion>,
     mut notifier: F,
@@ -134,14 +162,23 @@ where
     F: FnMut(),
 {
     for job in incoming {
-        let attempt = pool.deliver_detailed_with_dsn(
-            &job.sender,
-            &job.recipient,
-            &job.payload,
-            job.dsn_metadata.as_ref(),
-        );
-        let (result, diagnostic) = match attempt {
-            Ok(attempt) => (Ok(attempt.outcome), attempt.diagnostic),
+        let (result, diagnostic) = match crate::dkim::sign_payload(&job.payload) {
+            Ok(payload) => match hook_decision(&job.sender, &job.recipient, &payload) {
+                HookDecision::Proceed => {
+                    match pools.deliver_detailed_with_dsn(
+                        &policy,
+                        &job.sender,
+                        &job.recipient,
+                        &payload,
+                        job.dsn_metadata.as_ref(),
+                    ) {
+                        Ok(attempt) => (Ok(attempt.outcome), attempt.diagnostic),
+                        Err(error) => (Err(error), None),
+                    }
+                }
+                HookDecision::Permanent => (Ok(DeliveryOutcome::PermanentFailure), None),
+                HookDecision::Deferred => (Ok(DeliveryOutcome::Deferred), None),
+            },
             Err(error) => (Err(error), None),
         };
         if outgoing
@@ -156,5 +193,32 @@ where
         }
         notifier();
     }
-    pool.shutdown()
+    pools.shutdown()
+}
+
+/// Решение фильтра для одного исходящего письма.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum HookDecision {
+    Proceed,
+    Permanent,
+    Deferred,
+}
+
+/// Недоступный фильтр откладывает письмо: неподписанное решение не отправляется.
+pub(crate) fn hook_decision(sender: &str, recipient: &str, payload: &[u8]) -> HookDecision {
+    if !crate::hooks::enabled() {
+        return HookDecision::Proceed;
+    }
+    let envelope = crate::hooks::Envelope {
+        mail_from: Some(sender.to_owned()),
+        rcpt_to: Some(recipient.to_owned()),
+        ..Default::default()
+    };
+    match crate::hooks::consult_message(crate::hooks::Point::Outbound, &envelope, payload) {
+        crate::hooks::Outcome::Accept | crate::hooks::Outcome::Quarantine => HookDecision::Proceed,
+        crate::hooks::Outcome::Reject { .. } => HookDecision::Permanent,
+        crate::hooks::Outcome::Tempfail { .. } | crate::hooks::Outcome::Unavailable => {
+            HookDecision::Deferred
+        }
+    }
 }

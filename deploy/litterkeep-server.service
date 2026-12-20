@@ -1,0 +1,25 @@
+[Unit]
+Description=litterkeep-server mail server
+Documentation=https://github.com/thepirateclub/litterkeep-server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=litterkeep
+Group=litterkeep
+StateDirectory=litterkeep
+ExecStart=/usr/local/bin/litterkeep-server serve-all-mail-outbound-mx-starttls 0.0.0.0:25 0.0.0.0:143 0.0.0.0:110 0.0.0.0:4190 /var/lib/litterkeep /etc/litterkeep/tls/cert.pem /etc/litterkeep/tls/key.pem
+ExecReload=/usr/local/bin/litterkeep-server runtime tls-reload --data-dir /var/lib/litterkeep
+ExecStop=/usr/local/bin/litterkeep-server runtime shutdown --data-dir /var/lib/litterkeep
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/litterkeep
+
+[Install]
+WantedBy=multi-user.target

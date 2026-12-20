@@ -1,6 +1,7 @@
 //! CLI boundary одного bounded запуска долговечной исходящей очереди.
 
 use crate::usage;
+use litterkeep_server::outbound_route::RoutePolicy;
 use std::env;
 use std::process::ExitCode;
 
@@ -19,7 +20,17 @@ fn drain_linux() -> ExitCode {
         Ok(value) => value,
         Err(code) => return code,
     };
-    match litterkeep_server::outbound_service::drain(&data, &peer, limit) {
+    let policy = match policy(peer.as_deref()) {
+        Ok(policy) => policy,
+        Err(error) => {
+            eprintln!("queue-drain route error: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if !super::prepare_data(&data) {
+        return ExitCode::FAILURE;
+    }
+    match litterkeep_server::outbound_service::drain_policy(&data, policy, limit) {
         Ok(report) => {
             println!(
                 "delivered={} deferred={} permanent_failures={}",
@@ -41,6 +52,16 @@ fn drain_portable() -> ExitCode {
         Ok(value) => value,
         Err(code) => return code,
     };
+    let policy = match policy(peer.as_deref()) {
+        Ok(policy) => policy,
+        Err(error) => {
+            eprintln!("queue-drain route error: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if !super::prepare_data(&data) {
+        return ExitCode::FAILURE;
+    }
     let mut store = match litterkeep_server::store::Store::open(&data) {
         Ok(store) => store,
         Err(error) => {
@@ -55,7 +76,7 @@ fn drain_portable() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match litterkeep_server::outbound_queue::drain(&mut store, &accounts, &peer, limit) {
+    match litterkeep_server::outbound_queue::drain_policy(&mut store, &accounts, policy, limit) {
         Ok(report) => {
             println!(
                 "delivered={} deferred={} permanent_failures={}",
@@ -70,16 +91,28 @@ fn drain_portable() -> ExitCode {
     }
 }
 
+/// Собирает политику маршрута: фиксированный peer или MX по системному DNS.
+fn policy(peer: Option<&str>) -> std::io::Result<RoutePolicy> {
+    match peer {
+        Some(address) => RoutePolicy::fixed(address),
+        None => RoutePolicy::mx_system(),
+    }
+}
+
 /// Разбирает CLI только один раз для platform-specific service boundary.
-fn arguments() -> Result<(String, String, usize), ExitCode> {
+fn arguments() -> Result<(String, Option<String>, usize), ExitCode> {
     let mut arguments = env::args().skip(2);
     let Some(data) = arguments.next() else {
         usage();
         return Err(ExitCode::from(2));
     };
-    let Some(peer) = arguments.next() else {
+    let Some(second) = arguments.next() else {
         usage();
         return Err(ExitCode::from(2));
+    };
+    let peer = match second.as_str() {
+        "--mx" => None,
+        _ => Some(second),
     };
     let limit = match arguments.next() {
         Some(value) => match value.parse::<usize>() {

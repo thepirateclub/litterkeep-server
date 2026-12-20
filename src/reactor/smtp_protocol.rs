@@ -59,8 +59,14 @@ pub(super) fn smtp_line(
     }
     match command {
         smtp::Command::Quit => session.push(b"221 2.0.0 bye\r\n"),
-        smtp::Command::Ehlo(_) => super::smtp_greeting::ehlo(session),
-        smtp::Command::Helo(_) => super::smtp_greeting::helo(session),
+        smtp::Command::Ehlo(name) => {
+            session.smtp_helo = name;
+            super::smtp_greeting::ehlo(session)
+        }
+        smtp::Command::Helo(name) => {
+            session.smtp_helo = name;
+            super::smtp_greeting::helo(session)
+        }
         smtp::Command::Noop(_) => session.push(b"250 2.0.0 ok\r\n"),
         smtp::Command::Vrfy(_) => {
             session.push(b"252 2.5.2 cannot verify user, but will accept message\r\n")
@@ -71,8 +77,19 @@ pub(super) fn smtp_line(
         smtp::Command::AuthPlain(response) => super::smtp_auth::authenticate(
             session, response, slot, generation, worker, owners, request_id,
         ),
-        smtp::Command::Mail(sender) => smtp_recipient::mail(session, sender, None),
-        smtp::Command::MailWithDsn(mail, dsn) => smtp_recipient::mail(session, mail, Some(dsn)),
+        smtp::Command::Mail(sender) => smtp_recipient::mail(
+            session, sender, None, slot, generation, worker, owners, request_id,
+        ),
+        smtp::Command::MailWithDsn(mail, dsn) => smtp_recipient::mail(
+            session,
+            mail,
+            Some(dsn),
+            slot,
+            generation,
+            worker,
+            owners,
+            request_id,
+        ),
         smtp::Command::Bdat(chunk) => {
             super::smtp_bdat::start(session, chunk, slot, generation, worker, owners, request_id)
         }
@@ -169,7 +186,7 @@ pub(super) fn apply_mail(
 ) -> io::Result<()> {
     let body_mode = mail.body_mode;
     match mail.declared_size {
-        Some(size) if size > smtp::MAX_MESSAGE_SIZE as u128 => {
+        Some(size) if size > crate::limits::max_message_size() as u128 => {
             session.push(b"552 5.3.4 message size exceeds fixed maximum\r\n")
         }
         Some(_) | None => apply_mail_transaction(session, mail, body_mode, dsn),

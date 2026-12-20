@@ -38,6 +38,19 @@ pub(crate) fn rfc5322_utc(seconds: u64) -> String {
     )
 }
 
+/// Преобразует Unix time в ISO 8601 UTC для структурного журнала.
+pub(crate) fn iso8601_utc(seconds: u64) -> String {
+    let days = seconds / 86_400;
+    let day_seconds = seconds % 86_400;
+    let (year, month, day) = civil_from_days(days as i64);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        day_seconds / 3_600,
+        day_seconds % 3_600 / 60,
+        day_seconds % 60
+    )
+}
+
 /// Алгоритм civil-from-days Говарда Хиннанта без таблиц и индексирования.
 fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let shifted = days + 719_468;
@@ -83,6 +96,12 @@ mod tests {
         let prefix = b"Return-Path: <alice@test>\r\nReceived: by litterkeep.test with ESMTP; 01 Jan 1970 00:00:00 +0000\r\n";
         assert!(actual.starts_with(prefix));
         assert!(actual.ends_with(raw));
+    }
+
+    #[test]
+    fn iso8601_uses_utc_without_offset_suffix() {
+        assert_eq!(iso8601_utc(0), "1970-01-01T00:00:00Z");
+        assert_eq!(iso8601_utc(1_767_225_600), "2026-01-01T00:00:00Z");
     }
 
     #[test]

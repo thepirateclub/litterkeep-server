@@ -28,6 +28,8 @@ pub(super) struct AppendExtensions<'a> {
     pub(super) dsn_report_key: Option<&'a crate::queue::DsnReportKey>,
     pub(super) dsn_success_recipient_indices: &'a [usize],
     pub(super) dsn_success_report_key: Option<crate::queue::DsnSuccessReportKey>,
+    /// Per-mailbox метаданные, выровненные с `mailboxes`.
+    pub(super) mailbox_metadata: &'a [AppendMetadata],
 }
 
 /// Borrowed payload одного SMTP Sieve plan до атомарной Store публикации.
@@ -39,6 +41,8 @@ pub(super) struct SieveAppend<'a> {
     pub(super) smtp_dsn: Option<&'a crate::smtp::DsnEnvelope>,
     pub(super) outbound_origins: &'a [Vec<usize>],
     pub(super) dsn_success_recipient_indices: &'a [usize],
+    /// Флаги каждой mailbox link; пустой срез означает общие метаданные.
+    pub(super) mailbox_metadata: &'a [AppendMetadata],
 }
 
 impl Store {
@@ -132,6 +136,7 @@ impl Store {
             smtp_dsn,
             outbound_origins,
             dsn_success_recipient_indices: &[],
+            mailbox_metadata: &[],
         })
     }
 
@@ -150,6 +155,7 @@ impl Store {
                 outbound_origins: request.outbound_origins,
                 smtp_dsn: request.smtp_dsn,
                 dsn_success_recipient_indices: request.dsn_success_recipient_indices,
+                mailbox_metadata: request.mailbox_metadata,
                 ..AppendExtensions::default()
             },
         )
@@ -196,9 +202,28 @@ impl Store {
         name: &str,
         metadata: AppendMetadata,
     ) -> io::Result<Vec<(String, model::Record)>> {
+        let per_mailbox = vec![metadata; mailboxes.len()];
+        self.prepare_links_per_mailbox(mailboxes, transaction_id, name, &per_mailbox)
+    }
+
+    /// Готовит links с собственными флагами каждой mailbox.
+    pub(super) fn prepare_links_per_mailbox(
+        &self,
+        mailboxes: &[String],
+        transaction_id: u64,
+        name: &str,
+        metadata: &[AppendMetadata],
+    ) -> io::Result<Vec<(String, model::Record)>> {
+        if metadata.len() != mailboxes.len() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "mailbox metadata count mismatch",
+            ));
+        }
         mailboxes
             .iter()
-            .map(|mailbox| {
+            .zip(metadata)
+            .map(|(mailbox, metadata)| {
                 let uid = self.next_uids.get(mailbox).copied().unwrap_or(1);
                 uid.checked_add(1)
                     .ok_or_else(|| io::Error::other("uid exhausted"))?;

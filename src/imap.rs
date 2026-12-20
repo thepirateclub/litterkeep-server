@@ -42,9 +42,11 @@ mod list_reference;
 mod list_tests;
 pub mod literal;
 pub mod mailbox_utf8;
+pub mod metadata;
 pub mod modified_utf7;
 mod parser;
 pub mod partial_range;
+pub mod quota;
 pub mod search;
 pub mod search_charset;
 #[path = "imap/search_date.rs"]
@@ -130,6 +132,28 @@ pub enum Command {
     Status {
         mailbox: MailboxName,
         attributes: Vec<status::StatusAttribute>,
+    },
+    /// RFC 5464 GETMETADATA без options.
+    GetMetadata {
+        mailbox: MailboxName,
+        entries: Vec<String>,
+    },
+    /// RFC 5464 SETMETADATA: None означает удаление entry.
+    SetMetadata {
+        mailbox: MailboxName,
+        changes: Vec<(String, Option<Vec<u8>>)>,
+    },
+    /// RFC 9208 GETQUOTAROOT: quota roots одного mailbox.
+    GetQuotaRoot {
+        mailbox: MailboxName,
+    },
+    /// RFC 9208 GETQUOTA: ресурсы одного quota root.
+    GetQuota {
+        root: String,
+    },
+    /// RFC 9208 SETQUOTA: разбирается, но изменение квоты не исполняется.
+    SetQuota {
+        root: String,
     },
     Check,
     Close,
@@ -223,6 +247,12 @@ pub(crate) fn parse_literals_with_mode(
 #[cfg(test)]
 #[path = "imap/mailbox_mode_tests.rs"]
 mod mailbox_mode_tests;
+#[cfg(test)]
+#[path = "imap/metadata_tests.rs"]
+mod metadata_tests;
+#[cfg(test)]
+#[path = "imap/quota_tests.rs"]
+mod quota_tests;
 #[cfg(test)]
 #[path = "imap/simple_command_tests.rs"]
 mod simple_command_tests;

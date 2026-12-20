@@ -29,6 +29,7 @@ pub(crate) enum FileKind {
     ScramSha256Credentials,
     FolderCatalog,
     Subscriptions,
+    Metadata,
     SieveState,
     SieveTemporary,
 }
@@ -43,7 +44,7 @@ impl FileKind {
             Self::SaslPrepCredentials => "phc2",
             Self::ScramCredentials => "scram1",
             Self::ScramSha256Credentials => "scram256",
-            Self::FolderCatalog | Self::Subscriptions => "journal",
+            Self::FolderCatalog | Self::Subscriptions | Self::Metadata => "journal",
             Self::SieveState => "state",
             Self::SieveTemporary => "tmp",
         }

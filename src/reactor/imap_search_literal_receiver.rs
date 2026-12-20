@@ -203,7 +203,7 @@ impl Receiver {
 
 fn literal_limit(command: LiteralCommand) -> usize {
     match command {
-        LiteralCommand::Append => crate::smtp::MAX_MESSAGE_SIZE as usize,
+        LiteralCommand::Append => crate::limits::max_message_size() as usize,
         LiteralCommand::Id
         | LiteralCommand::Login
         | LiteralCommand::Search

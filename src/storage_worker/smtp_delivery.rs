@@ -11,4 +11,6 @@ pub struct SmtpDeliveryRequest {
     pub envelope_sender: String,
     pub dsn: crate::smtp::DsnEnvelope,
     pub bytes: Vec<u8>,
+    /// Контекст сессии для фильтра без секретов.
+    pub context: crate::hooks::Envelope,
 }

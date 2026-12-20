@@ -76,6 +76,11 @@ fn parse_tokens(
         }
         Some(Verb::Lsub) => super::list::parse_lsub_with_mode(&mut tokens, mode),
         Some(Verb::Status) => super::status::parse_with_mode(&mut tokens, mode),
+        Some(Verb::GetMetadata) => super::metadata::parse_get(&mut tokens, mode),
+        Some(Verb::SetMetadata) => super::metadata::parse_set(&mut tokens, mode),
+        Some(Verb::GetQuotaRoot) => super::quota::parse_quota_root(&mut tokens, mode),
+        Some(Verb::GetQuota) => super::quota::parse_get_quota(&mut tokens),
+        Some(Verb::SetQuota) => super::quota::parse_set_quota(&mut tokens),
         Some(Verb::Check) => parse_empty(tokens, Command::Check),
         Some(Verb::Close) => parse_empty(tokens, Command::Close),
         Some(Verb::Unselect) => parse_empty(tokens, Command::Unselect),

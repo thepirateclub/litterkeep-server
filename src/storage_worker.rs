@@ -13,6 +13,11 @@ mod local_delivery;
 mod message;
 #[path = "storage_worker/owner.rs"]
 mod owner;
+#[path = "storage_worker/quota.rs"]
+mod quota;
+#[cfg(test)]
+#[path = "storage_worker/quota_tests.rs"]
+mod quota_tests;
 #[path = "storage_worker/retry_delay.rs"]
 mod retry_delay;
 #[path = "storage_worker/sasl_lookup.rs"]
@@ -31,7 +36,7 @@ pub(crate) use crate::{accounts::Accounts, store::Store};
 #[cfg(not(target_os = "linux"))]
 pub(crate) use crate::{accounts::Accounts, store::Store};
 pub use imap_append::ImapAppendResult;
-pub use message::{DsnRequest, DsnResponse, Request, Response, SmtpDeliveryRequest};
+pub use message::{DsnRequest, DsnResponse, QuotaReport, Request, Response, SmtpDeliveryRequest};
 pub use sasl_lookup::{
     ScramSha256VerifierRequest, ScramSha256VerifierResponse, ScramVerifierRequest,
     ScramVerifierResponse,
@@ -76,8 +81,9 @@ pub struct WakingStorageWorker {
 impl WakingStorageWorker {
     pub fn start(root: impl AsRef<Path>, capacity: usize) -> io::Result<Self> {
         use std::os::unix::net::UnixStream;
-        let store = Store::open(root.as_ref())?;
-        let accounts = Accounts::open(root.as_ref())?;
+        let root = root.as_ref().to_path_buf();
+        let store = Store::open(&root)?;
+        let accounts = Accounts::open(&root)?;
         let (requests, incoming) = mpsc::sync_channel(capacity);
         let (outgoing, responses) = mpsc::channel();
         let (wake_reader, wake_writer) = UnixStream::pair()?;
@@ -85,7 +91,9 @@ impl WakingStorageWorker {
         wake_writer.set_nonblocking(true)?;
         let thread = thread::Builder::new()
             .name("litterkeep-store-writer".into())
-            .spawn(move || owner::run_waking(store, accounts, incoming, outgoing, wake_writer))?;
+            .spawn(move || {
+                owner::run_waking(store, accounts, root, incoming, outgoing, wake_writer)
+            })?;
         Ok(Self {
             worker: StorageWorker {
                 requests,
@@ -186,6 +194,7 @@ mod tests {
                     ],
                 },
                 bytes: b"message".to_vec(),
+                context: Default::default(),
             })))
             .expect("accepted");
         let response = loop {
@@ -259,6 +268,49 @@ mod tests {
         );
         drop(store);
         std::fs::remove_dir_all(root).expect("cleanup");
+    }
+
+    #[test]
+    fn backup_request_copies_the_live_data_directory() {
+        let root = dir();
+        let copy = dir();
+        let accounts = Accounts::open(&root).expect("accounts");
+        accounts.create("bob", b"test-password").expect("account");
+        let worker = StorageWorker::start(&root, 4).expect("worker");
+        worker
+            .submit(Request::Append {
+                request_id: 1,
+                mailbox: "bob".into(),
+                bytes: b"message".to_vec(),
+                metadata: crate::store::AppendMetadata::default(),
+            })
+            .expect("accepted");
+        worker
+            .submit(Request::Backup {
+                request_id: 2,
+                destination: copy.clone(),
+            })
+            .expect("accepted");
+        let mut appended = false;
+        let report = loop {
+            match worker.try_response() {
+                Ok(Response::Appended { request_id: 1, .. }) => appended = true,
+                Ok(Response::Backup {
+                    request_id: 2,
+                    result,
+                }) => break result.expect("backup"),
+                Ok(other) => panic!("unexpected response: {other:?}"),
+                Err(_) => std::thread::yield_now(),
+            }
+        };
+        assert!(appended);
+        assert!(report.files > 0);
+        worker.shutdown();
+        let restored = Store::open(&copy).expect("restored store");
+        assert_eq!(restored.messages("bob").expect("messages").len(), 1);
+        drop(restored);
+        std::fs::remove_dir_all(root).expect("source cleanup");
+        std::fs::remove_dir_all(copy).expect("copy cleanup");
     }
 
     #[test]

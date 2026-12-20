@@ -12,6 +12,7 @@ use std::{io::Write, os::unix::net::UnixStream};
 pub(super) fn run(
     mut store: Store,
     accounts: Accounts,
+    root: std::path::PathBuf,
     requests: Receiver<Request>,
     responses: Sender<Response>,
 ) {
@@ -21,7 +22,7 @@ pub(super) fn run(
     loop {
         match requests.recv_timeout(Duration::from_millis(100)) {
             Ok(request) => {
-                let response = execution::respond(&mut store, &accounts, request);
+                let response = execution::respond(&mut store, &accounts, &root, request);
                 if responses.send(response).is_err() {
                     break;
                 }
@@ -42,7 +43,10 @@ fn sweep_pending_successes(
 ) {
     match run_success_sweep(store, accounts, cursor, retry) {
         Ok(_) => {}
-        Err(error) => eprintln!("SUCCESS DSN sweep failed; intents remain pending: {error}"),
+        Err(error) => crate::log::error(
+            "storage-worker",
+            &format!("SUCCESS DSN sweep failed; intents remain pending: {error}"),
+        ),
     }
 }
 
@@ -73,6 +77,7 @@ fn run_success_sweep(
 pub(super) fn run_waking(
     mut store: Store,
     accounts: Accounts,
+    root: std::path::PathBuf,
     requests: Receiver<Request>,
     responses: Sender<Response>,
     mut wake_writer: UnixStream,
@@ -84,7 +89,7 @@ pub(super) fn run_waking(
         let (published, request_processed) = match requests.recv_timeout(Duration::from_millis(100))
         {
             Ok(request) => {
-                let response = execution::respond(&mut store, &accounts, request);
+                let response = execution::respond(&mut store, &accounts, &root, request);
                 if responses.send(response).is_err() {
                     break;
                 }
@@ -124,7 +129,10 @@ fn sweep_pending_successes_count(
     match run_success_sweep(store, accounts, cursor, retry) {
         Ok(count) => count,
         Err(error) => {
-            eprintln!("SUCCESS DSN sweep failed; intents remain pending: {error}");
+            crate::log::error(
+                "storage-worker",
+                &format!("SUCCESS DSN sweep failed; intents remain pending: {error}"),
+            );
             0
         }
     }
@@ -135,8 +143,8 @@ fn sweep_pending_successes_count(
 fn signal_reactor(writer: &mut UnixStream) {
     match writer.write(&[1_u8]) {
         Ok(1) => {}
-        Ok(_) => eprintln!("StorageWorker wake signal wrote no byte"),
+        Ok(_) => crate::log::warn("storage-worker", "wake signal wrote no byte"),
         Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
-        Err(error) => eprintln!("StorageWorker wake signal failed: {error}"),
+        Err(error) => crate::log::error("storage-worker", &format!("wake signal failed: {error}")),
     }
 }

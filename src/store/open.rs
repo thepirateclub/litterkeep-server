@@ -4,7 +4,7 @@ use super::{platform_writer_lock::open_writer_lock, *};
 
 impl Store {
     pub fn open(root: impl AsRef<Path>) -> io::Result<Self> {
-        Self::open_with_quota(root.as_ref(), DEFAULT_BLOB_QUOTA)
+        Self::open_with_quota(root.as_ref(), crate::limits::current().blob_quota)
     }
 
     /// Открывает store с явным budget для граничных тестов квоты.
@@ -18,6 +18,7 @@ impl Store {
             "journal",
             "folders",
             "subscriptions",
+            "metadata",
             "sieve",
         ] {
             fs::create_dir_all(root.join(directory))?;
@@ -51,6 +52,7 @@ impl Store {
         let blob_quota = Quota::load(&root.join("blobs"), quota_limit)?;
         let folders = folders::FolderCatalog::load(&root)?;
         let subscriptions = subscriptions::SubscriptionCatalog::load(&root)?;
+        let metadata = metadata::MetadataCatalog::load(&root)?;
         let sieve_scripts = sieve_scripts::SieveCatalog::load(&root)?;
         let next_transaction_id = recovered
             .maximum_transaction_id
@@ -65,6 +67,7 @@ impl Store {
             recent,
             folders,
             subscriptions,
+            metadata,
             sieve_scripts,
             vacation_history,
             queue,
@@ -75,6 +78,7 @@ impl Store {
             committed_transactions: committed.ids,
             next_transaction_id,
             blob_quota,
+            usage_cache: HashMap::new(),
             write_state: WriteState::Writable,
             #[cfg(test)]
             failpoint: None,

@@ -31,7 +31,8 @@ pub(super) fn complete(
             session.pending = None;
         }
         if let Some((request, next_pending)) =
-            super::imap_expunge::follow_up(&pending, &response, next_request)
+            super::smtp_hook::follow_up(&pending, &response, next_request)
+                .or_else(|| super::imap_expunge::follow_up(&pending, &response, next_request))
                 .or_else(|| super::flag_completion::follow_up(&pending, &response, next_request))
                 .or_else(|| super::imap_fetch_seen::follow_up(&pending, &response, next_request))
                 .or_else(|| super::imap_copy::follow_up(&pending, &response, next_request))

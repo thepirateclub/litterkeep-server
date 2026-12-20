@@ -1,6 +1,6 @@
 //! Проверка восстановления UID и точных байтов из согласованной копии.
 
-use super::backup;
+use super::{backup, restore, snapshot};
 use crate::store::Store;
 use std::fs;
 use std::path::PathBuf;
@@ -35,6 +35,55 @@ fn restored_store_preserves_uid_and_exact_message_bytes() {
     drop(restored);
     fs::remove_dir_all(root).expect("source cleanup");
     fs::remove_dir_all(copy).expect("copy cleanup");
+}
+
+#[test]
+fn snapshot_succeeds_while_the_owner_holds_the_store() {
+    let root = directory("online");
+    let copy = directory("online-copy");
+    let raw = b"Subject: online\r\n\r\nbody";
+    let mut store = Store::open(&root).expect("store");
+    let uid = store.append("bob", raw).expect("append");
+
+    let report = snapshot(&root, &copy).expect("snapshot");
+    assert!(report.files > 0);
+
+    let restored = Store::open(&copy).expect("restored store");
+    let messages = restored.messages("bob").expect("messages");
+    let message = messages.first().expect("restored message");
+    assert_eq!(message.uid, uid);
+    assert_eq!(message.bytes, raw);
+    drop(restored);
+    drop(store);
+    fs::remove_dir_all(root).expect("source cleanup");
+    fs::remove_dir_all(copy).expect("copy cleanup");
+}
+
+#[test]
+fn restore_rebuilds_a_working_store_from_a_backup() {
+    let root = directory("restore-source");
+    let copy = directory("restore-backup");
+    let target = directory("restore-target");
+    let raw = b"Subject: restore\r\n\r\nbytes";
+    let mut store = Store::open(&root).expect("store");
+    let uid = store.append("bob", raw).expect("append");
+    drop(store);
+    backup(&root, &copy).expect("backup");
+
+    let report = restore(&copy, &target).expect("restore");
+    assert_eq!(report.message_links, 1);
+    let restored = Store::open(&target).expect("restored store");
+    let messages = restored.messages("bob").expect("messages");
+    let message = messages.first().expect("restored message");
+    assert_eq!(message.uid, uid);
+    assert_eq!(message.bytes, raw);
+    drop(restored);
+
+    let occupied = restore(&copy, &target).expect_err("occupied destination");
+    assert_eq!(occupied.kind(), std::io::ErrorKind::AlreadyExists);
+    fs::remove_dir_all(root).expect("source cleanup");
+    fs::remove_dir_all(copy).expect("copy cleanup");
+    fs::remove_dir_all(target).expect("target cleanup");
 }
 
 #[test]

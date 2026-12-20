@@ -56,8 +56,12 @@ fn wrong_san_becomes_durable_retry_without_pool_reuse() {
 fn run_scheduler(route: Route, path: &std::path::Path, peer: JoinHandle<()>) -> Vec<OwnedDelivery> {
     let mut storage = WakingStorageWorker::start(path, 8).expect("storage");
     let mut lifecycle: Orchestrator<Session> = Orchestrator::new();
-    let mut scheduler =
-        OutboundScheduler::start(route, &storage, &mut lifecycle).expect("scheduler");
+    let mut scheduler = OutboundScheduler::start(
+        crate::outbound_route::RoutePolicy::Fixed(route),
+        &storage,
+        &mut lifecycle,
+    )
+    .expect("scheduler");
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         let ready = linux_poll::wait(

@@ -38,7 +38,7 @@ fn status_value(
         imap::status::StatusAttribute::Deleted => Some(format!("DELETED {}", status.deleted)),
         imap::status::StatusAttribute::Size => status.size.map(|size| format!("SIZE {size}")),
         imap::status::StatusAttribute::AppendLimit => {
-            Some(format!("APPENDLIMIT {}", crate::smtp::MAX_MESSAGE_SIZE))
+            Some(format!("APPENDLIMIT {}", crate::limits::max_message_size()))
         }
     }
 }

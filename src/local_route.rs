@@ -38,10 +38,15 @@ fn classify_recipient_mailbox(mailbox: &str) -> LocalRecipient<'_> {
 /// Отделяет local-part от домена только для разрешённого локального маршрута.
 pub fn local_mailbox(address: &str) -> Option<String> {
     let (mailbox, domain) = crate::smtp::canonical_parts(address)?;
-    match LocalRoute::parse(&domain) {
-        LocalRoute::Owned | LocalRoute::Peer => crate::accounts::canonical_query_name(&mailbox),
-        LocalRoute::Rejected => None,
+    let registry = crate::registry::current();
+    if registry.owns(&domain) {
+        return registry.resolve_recipient(&mailbox, &domain);
     }
+    if registry.is_peer(&domain) {
+        // Одноранговый домен сохраняет прежнее отображение в короткий ключ.
+        return crate::accounts::canonical_query_name(&mailbox);
+    }
+    None
 }
 
 /// Отличает собственные домены сервера от тестового peer route.
@@ -49,7 +54,7 @@ pub(crate) fn is_server_owned_domain(address: &str) -> bool {
     let Some((_, domain)) = crate::smtp::canonical_parts(address) else {
         return false;
     };
-    matches!(LocalRoute::parse(&domain), LocalRoute::Owned)
+    crate::registry::current().owns(&domain)
 }
 
 /// Нормализует RCPT путь в локальный mailbox, включая bare Postmaster.
@@ -77,28 +82,7 @@ pub fn local_recipient(address: &str) -> Option<String> {
 /// typed route-профилем, что и SMTP envelope. Поэтому внешний домен не может
 /// превратиться в путь credential-файла или получить локальную сессию.
 pub fn local_login(login: &str) -> Option<String> {
-    match login.contains('@') {
-        true => local_mailbox(login),
-        false => crate::accounts::canonical_query_name(login),
-    }
-}
-
-/// Результат разбора domain на единственной string-to-enum границе.
-enum LocalRoute {
-    Owned,
-    Peer,
-    Rejected,
-}
-
-impl LocalRoute {
-    /// Локальные домены первого профиля без DNS/MX discovery.
-    fn parse(domain: &str) -> Self {
-        match domain.to_ascii_lowercase().as_str() {
-            "test" | "litterkeep.test" | "xn--bcher-kva.test" => Self::Owned,
-            "peer.test" => Self::Peer,
-            _ => Self::Rejected,
-        }
-    }
+    crate::registry::current().resolve_login(login)
 }
 
 #[cfg(test)]

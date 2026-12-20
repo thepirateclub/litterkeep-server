@@ -28,6 +28,8 @@ mod encoded_character;
 mod envelope_tests;
 #[path = "sieve/execution.rs"]
 mod execution;
+#[path = "sieve/flags.rs"]
+mod flags;
 #[path = "sieve/keywords.rs"]
 mod keywords;
 #[path = "sieve/lexer.rs"]
@@ -70,12 +72,14 @@ mod validate;
 mod variables;
 
 pub use ast::{
-    Action, AddressPart, Comparator, Condition, EnvelopePart, MatchType, Script, SetAction,
-    SizeRelation, StringMatch, VacationAction, VacationInterval, VariableModifier,
+    Action, AddressPart, Comparator, Condition, EnvelopePart, FileIntoAction, MatchType, Script,
+    SetAction, SizeRelation, StringMatch, VacationAction, VacationInterval, VariableModifier,
 };
 pub use execution::{
-    DeliveryPlan, ExecutionError, MAX_REDIRECTS_PER_EVALUATION, execute, execute_with_envelope,
+    DeliveryPlan, ExecutionError, MAX_REDIRECTS_PER_EVALUATION, PlannedFolder, execute,
+    execute_with_context, execute_with_envelope,
 };
+pub use flags::FlagSet;
 pub use variables::{
     MAX_EXPANDED_STRING_CHARS, MAX_VARIABLE_NAME_CHARS, MAX_VARIABLE_VALUE_CHARS, MAX_VARIABLES,
 };

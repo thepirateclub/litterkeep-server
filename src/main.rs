@@ -2,12 +2,20 @@ use std::env;
 use std::process::ExitCode;
 
 use litterkeep_server::{PRODUCT, VERSION};
+#[path = "main_admin.rs"]
+mod admin_cli;
 #[path = "main_bootstrap.rs"]
 mod bootstrap_cli;
+#[path = "main_dkim.rs"]
+mod dkim_cli;
+#[path = "main_import.rs"]
+mod import_cli;
 #[path = "main_maintenance.rs"]
 mod maintenance_cli;
 #[path = "main_managesieve.rs"]
 mod managesieve_cli;
+#[path = "main_mx.rs"]
+mod mx_cli;
 #[path = "main_outbound_server.rs"]
 mod outbound_server_cli;
 #[path = "main_outbound_tls.rs"]
@@ -16,6 +24,8 @@ mod outbound_tls_cli;
 mod outbound_tls_server_cli;
 #[path = "main_pop3.rs"]
 mod pop3_cli;
+#[path = "main_poppassd.rs"]
+mod poppassd_cli;
 #[path = "main_queue.rs"]
 mod queue_cli;
 #[path = "main_runtime.rs"]
@@ -31,6 +41,17 @@ pub(crate) fn usage() {
     usage_cli::print();
 }
 
+/// Ставит процессные лимиты и снимок реестра каталога данных до старта работы.
+pub(crate) fn prepare_data(data: &str) -> bool {
+    match litterkeep_server::prepare::prepare(std::path::Path::new(data)) {
+        Ok(()) => true,
+        Err(error) => {
+            litterkeep_server::log::error("config", &format!("configuration error: {error}"));
+            false
+        }
+    }
+}
+
 fn main() -> ExitCode {
     match env::args().nth(1).as_deref() {
         None | Some("help") | Some("--help") | Some("-h") => {
@@ -41,10 +62,15 @@ fn main() -> ExitCode {
             println!("{PRODUCT} {VERSION}");
             ExitCode::SUCCESS
         }
+        Some("user") | Some("domain") | Some("alias") => admin_cli::run(),
+        Some("dkim-record") => dkim_cli::record(),
+        Some("dkim-sign") => dkim_cli::sign(),
         Some("init") => bootstrap_cli::initialize(),
         Some("init-smtputf8-test") => bootstrap_cli::initialize_smtp_utf8_test(),
+        Some("import-maildir") | Some("import-mailcow") => import_cli::run(),
         Some("check") => maintenance_cli::check(),
         Some("backup") => maintenance_cli::backup(),
+        Some("restore") => maintenance_cli::restore(),
         Some("seed") => seed_cli::execute(),
         Some("deliver") => deliver(),
         Some("deliver-tls") => outbound_tls_cli::deliver(),
@@ -57,10 +83,14 @@ fn main() -> ExitCode {
         Some("serve-pop3-starttls") => pop3_cli::serve_starttls(),
         Some("serve-pop3-tls") => pop3_cli::serve_tls(),
         Some("serve-all-starttls") => pop3_cli::serve_all_starttls(),
+        Some("serve-poppassd-tls") => poppassd_cli::serve_tls(),
+        Some("serve-mx") => mx_cli::serve(),
+        Some("serve-mx-starttls") => mx_cli::serve_starttls(),
         Some("serve-managesieve-starttls") => managesieve_cli::serve_starttls(),
         Some("serve-all-mail-starttls") => managesieve_cli::serve_all_starttls(),
         Some("serve-all-mail-tls") => managesieve_cli::serve_all_implicit_tls(),
         Some("serve-all-mail-outbound-starttls") => outbound_server_cli::serve(),
+        Some("serve-all-mail-outbound-mx-starttls") => outbound_server_cli::serve_mx(),
         Some("serve-all-mail-outbound-tls-starttls") => outbound_tls_server_cli::serve(),
         Some(command) => {
             eprintln!("unsupported command in this build: {command}\n");
@@ -124,10 +154,13 @@ fn serve() -> ExitCode {
         .nth(3)
         .unwrap_or_else(|| "127.0.0.1:2143".into());
     let data = env::args().nth(4).unwrap_or_else(|| "runtime".into());
+    if !prepare_data(&data) {
+        return ExitCode::FAILURE;
+    }
     match litterkeep_server::reactor::serve(&smtp, &imap, data) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("server error: {error}");
+            litterkeep_server::log::error("server", &format!("listener stopped: {error}"));
             ExitCode::FAILURE
         }
     }
@@ -144,6 +177,9 @@ fn serve_tls() -> ExitCode {
     let smtp = arguments.next().unwrap_or_else(|| "127.0.0.1:1465".into());
     let imap = arguments.next().unwrap_or_else(|| "127.0.0.1:1993".into());
     let data = arguments.next().unwrap_or_else(|| "runtime".into());
+    if !prepare_data(&data) {
+        return ExitCode::FAILURE;
+    }
     let Some(certificate) = arguments.next() else {
         usage();
         return ExitCode::from(2);
@@ -159,21 +195,21 @@ fn serve_tls() -> ExitCode {
     let material = match litterkeep_server::tls::ServerMaterial::load(certificate, key) {
         Ok(material) => material,
         Err(error) => {
-            eprintln!("TLS material error: {error}");
+            litterkeep_server::log::error("tls", &format!("material error: {error}"));
             return ExitCode::FAILURE;
         }
     };
     let config = match material.server_config() {
         Ok(config) => config,
         Err(error) => {
-            eprintln!("TLS material error: {error}");
+            litterkeep_server::log::error("tls", &format!("material error: {error}"));
             return ExitCode::FAILURE;
         }
     };
     match litterkeep_server::reactor::serve_tls(&smtp, &imap, data, config) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("server error: {error}");
+            litterkeep_server::log::error("server", &format!("listener stopped: {error}"));
             ExitCode::FAILURE
         }
     }
@@ -192,6 +228,9 @@ fn serve_starttls() -> ExitCode {
     let smtp = arguments.next().unwrap_or_else(|| "127.0.0.1:1587".into());
     let imap = arguments.next().unwrap_or_else(|| "127.0.0.1:1143".into());
     let data = arguments.next().unwrap_or_else(|| "runtime".into());
+    if !prepare_data(&data) {
+        return ExitCode::FAILURE;
+    }
     let Some(certificate) = arguments.next() else {
         usage();
         return ExitCode::from(2);
@@ -207,21 +246,21 @@ fn serve_starttls() -> ExitCode {
     let material = match litterkeep_server::tls::ServerMaterial::load(certificate, key) {
         Ok(material) => material,
         Err(error) => {
-            eprintln!("TLS material error: {error}");
+            litterkeep_server::log::error("tls", &format!("material error: {error}"));
             return ExitCode::FAILURE;
         }
     };
     let config = match material.server_config() {
         Ok(config) => config,
         Err(error) => {
-            eprintln!("TLS material error: {error}");
+            litterkeep_server::log::error("tls", &format!("material error: {error}"));
             return ExitCode::FAILURE;
         }
     };
     match litterkeep_server::reactor::serve_starttls(&smtp, &imap, data, config) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("server error: {error}");
+            litterkeep_server::log::error("server", &format!("listener stopped: {error}"));
             ExitCode::FAILURE
         }
     }

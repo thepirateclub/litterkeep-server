@@ -88,6 +88,7 @@ impl Store {
     ) -> io::Result<u64> {
         let headers = planning::delivery_headers(raw);
         let mut mailboxes = Vec::new();
+        let mut metadata = Vec::new();
         let mut outbound = Vec::new();
         let mut outbound_origins = Vec::new();
         let mut diagnostics = Vec::new();
@@ -141,9 +142,14 @@ impl Store {
             }
             if plan.keep {
                 mailboxes.push(self.resolve_folder(account, "INBOX")?);
+                metadata.push(append_metadata(&plan.keep_flags));
             }
             for folder in plan.folders {
-                mailboxes.push(self.resolve_folder(account, &folder)?);
+                if folder.create && !self.folder_exists(account, &folder.name) {
+                    self.create_folder(account, &folder.name)?;
+                }
+                mailboxes.push(self.resolve_folder(account, &folder.name)?);
+                metadata.push(append_metadata(&folder.flags));
             }
         }
         let mut transaction_id = match (mailboxes.is_empty(), outbound.is_empty()) {
@@ -156,6 +162,7 @@ impl Store {
                 smtp_dsn,
                 outbound_origins: &outbound_origins,
                 dsn_success_recipient_indices: &success_recipient_indices,
+                mailbox_metadata: &metadata,
             })?),
         };
         for response in vacation_responses {
@@ -191,9 +198,18 @@ impl Store {
 #[path = "sieve_delivery/planning.rs"]
 mod planning;
 #[path = "sieve_delivery/smtp_dsn_validation.rs"]
-mod smtp_dsn_validation;
+pub(super) mod smtp_dsn_validation;
 #[path = "sieve_delivery/success_recipients.rs"]
 mod success_recipients;
+
+/// Переводит флаги Sieve-плана в durable метаданные одной mailbox link.
+fn append_metadata(flags: &sieve::FlagSet) -> crate::store::AppendMetadata {
+    crate::store::AppendMetadata {
+        flags: flags.system,
+        keywords: flags.keywords.clone(),
+        internal_date: crate::mail_date::MailDate::now(),
+    }
+}
 
 /// Подготавливает только допустимый vacation response с обратным путём.
 fn prepare_vacation(

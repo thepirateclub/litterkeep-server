@@ -29,7 +29,7 @@ fn encoded_unicode_fileinto_value_reaches_mailbox_delivery_plan() {
     )
     .expect("encoded Unicode folder");
     let plan = execute(&script, &[], 0).expect("delivery plan");
-    assert_eq!(plan.folders, vec!["Invoices/2026"]);
+    assert_eq!(plan.folder_names(), vec!["Invoices/2026"]);
 }
 
 #[test]

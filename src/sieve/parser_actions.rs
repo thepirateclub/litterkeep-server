@@ -1,9 +1,9 @@
 //! Grammar Sieve delivery actions и их optional tagged arguments.
 
-use super::super::ast::Action;
-use super::super::keywords::CopyTag;
+use super::super::ast::{Action, FileIntoAction};
+use super::super::keywords::{CopyTag, FileIntoTag, KeepTag};
 use super::super::lexer::Token;
-use super::super::parser_values::one_octet_string;
+use super::super::parser_values::{octet_string_list, one_octet_string};
 use std::collections::VecDeque;
 
 #[path = "parser_vacation.rs"]
@@ -11,15 +11,70 @@ mod vacation_action;
 #[path = "parser_variables.rs"]
 mod variables_action;
 
-/// Разбирает optional RFC 3894 `:copy` перед обязательным mailbox string.
+/// Разбирает tagged arguments `fileinto` перед обязательным mailbox string.
 pub(super) fn fileinto(input: &mut VecDeque<Token>) -> Result<Action, &'static str> {
-    match input.front() {
-        Some(Token::Atom(tag)) if CopyTag::parse(tag) == CopyTag::Copy => {
-            let _ = input.pop_front();
-            Ok(Action::FileIntoCopy(one_octet_string(input)?))
+    let mut action = FileIntoAction {
+        mailbox: Vec::new(),
+        copy: false,
+        create: false,
+        flags: None,
+    };
+    while let Some(Token::Atom(tag)) = input.front() {
+        match FileIntoTag::parse(tag) {
+            FileIntoTag::Copy => {
+                if action.copy {
+                    return Err("duplicate sieve fileinto tag");
+                }
+                let _ = input.pop_front();
+                action.copy = true;
+            }
+            FileIntoTag::Create => {
+                if action.create {
+                    return Err("duplicate sieve fileinto tag");
+                }
+                let _ = input.pop_front();
+                action.create = true;
+            }
+            FileIntoTag::Flags => {
+                if action.flags.is_some() {
+                    return Err("duplicate sieve fileinto tag");
+                }
+                let _ = input.pop_front();
+                action.flags = Some(octet_string_list(input)?);
+            }
+            FileIntoTag::Unknown if tag.starts_with(':') => {
+                return Err("unsupported sieve fileinto tag");
+            }
+            FileIntoTag::Unknown => break,
         }
-        _ => Ok(Action::FileInto(one_octet_string(input)?)),
     }
+    action.mailbox = one_octet_string(input)?;
+    Ok(Action::FileInto(action))
+}
+
+/// Разбирает `keep` и его единственный RFC 5232 `:flags` аргумент.
+pub(super) fn keep(input: &mut VecDeque<Token>) -> Result<Action, &'static str> {
+    match input.front() {
+        Some(Token::Atom(tag)) if KeepTag::parse(tag) == KeepTag::Flags => {
+            let _ = input.pop_front();
+            Ok(Action::KeepFlags(octet_string_list(input)?))
+        }
+        Some(Token::Atom(tag)) if tag.starts_with(':') => Err("unsupported sieve keep tag"),
+        _ => Ok(Action::Keep),
+    }
+}
+
+/// Разбирает flag-list одного из RFC 5232 flag actions.
+pub(super) fn flag_action(
+    input: &mut VecDeque<Token>,
+    make: fn(Vec<Vec<u8>>) -> Action,
+) -> Result<Action, &'static str> {
+    if let Some(Token::Atom(tag)) = input.front()
+        && tag.starts_with(':')
+    {
+        return Err("unsupported sieve flag action tag");
+    }
+    Ok(make(octet_string_list(input)?))
 }
 
 /// Разбирает RFC 3894 `redirect :copy`, сохраняя implicit keep.

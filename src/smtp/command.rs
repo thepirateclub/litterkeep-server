@@ -63,7 +63,7 @@ pub enum Command {
 }
 
 /// Типизированные поля расширенной команды MAIL FROM RFC 1870.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MailFrom {
     pub reverse_path: String,
     pub declared_size: Option<u128>,

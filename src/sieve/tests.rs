@@ -11,7 +11,7 @@ fn invoice_rule_creates_only_invoices_delivery() {
         100,
     )
     .expect("execute");
-    assert_eq!(plan.folders, vec!["Invoices"]);
+    assert_eq!(plan.folder_names(), vec!["Invoices"]);
     assert!(!plan.keep);
 }
 
@@ -44,7 +44,7 @@ fn redirect_and_fileinto_preserve_only_explicit_keep() {
     .expect("combined execute");
     assert!(combined.keep);
     assert_eq!(combined.redirects, vec!["remote@peer.test"]);
-    assert_eq!(combined.folders, vec!["Archive"]);
+    assert_eq!(combined.folder_names(), vec!["Archive"]);
 }
 
 #[test]
@@ -65,7 +65,7 @@ fn elsif_is_an_exclusive_bounded_branch() {
     )
     .expect("parse");
     let plan = execute(&script, &[], 0).expect("execute");
-    assert_eq!(plan.folders, vec!["Invoices"]);
+    assert_eq!(plan.folder_names(), vec!["Invoices"]);
     assert!(!plan.discard);
 }
 
@@ -78,7 +78,7 @@ fn header_matchers_and_size_select_the_expected_branch() {
     .expect("parse");
     let plan =
         execute(&script, &[("Subject".into(), "Invoice-2026".into())], 1_025).expect("execute");
-    assert_eq!(plan.folders, vec!["Invoices"]);
+    assert_eq!(plan.folder_names(), vec!["Invoices"]);
     assert!(!plan.discard);
 }
 
@@ -187,7 +187,7 @@ fn address_test_selects_detail_without_matching_another_recipient() {
         20,
     )
     .expect("execute");
-    assert_eq!(plan.folders, vec!["Invoices"]);
+    assert_eq!(plan.folder_names(), vec!["Invoices"]);
 }
 
 /// RFC 5228 разрешает менять порядок tagged arguments до string-list.
@@ -275,5 +275,5 @@ fn combined_header_address_and_size_rule_matches_network_fixture() {
         100,
     )
     .expect("execute");
-    assert_eq!(plan.folders, vec!["Invoices"]);
+    assert_eq!(plan.folder_names(), vec!["Invoices"]);
 }

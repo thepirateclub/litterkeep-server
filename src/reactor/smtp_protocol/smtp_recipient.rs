@@ -4,27 +4,79 @@ use super::super::*;
 use crate::local_route::{local_mailbox, local_recipient};
 
 /// Принимает MAIL только после sequence, authentication и sender policy checks.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn mail(
     session: &mut Session,
     mail: smtp::MailFrom,
     dsn: Option<smtp::MailDsn>,
+    slot: usize,
+    generation: u64,
+    worker: &mut WakingStorageWorker,
+    owners: &mut HashMap<u64, (usize, u64, Pending)>,
+    request_id: &mut u64,
 ) -> io::Result<()> {
     match mail_can_start_transaction(&session.smtp) {
         true => {}
         false => return session.push(b"503 5.5.1 mail transaction already open\r\n"),
     }
-    let sender_authorized = match (
+    let policy = sender_policy(
         session.tls.is_some(),
         session.authenticated_account.as_deref(),
-    ) {
-        (true, None) => return session.push(b"530 5.7.0 authentication required\r\n"),
-        (false, _) => true,
-        (true, Some(account)) => sender_is_authorized(&mail.reverse_path, account),
-    };
-    match sender_authorized {
-        false => session.push(b"550 5.7.1 sender not authorized\r\n"),
-        true => super::apply_mail(session, mail, dsn),
+        session.inbound,
+    );
+    match policy {
+        SenderPolicy::RequireAuthentication => {
+            session.push(b"530 5.7.0 authentication required\r\n")
+        }
+        SenderPolicy::Accept => consult_or_apply_mail(
+            session, mail, dsn, slot, generation, worker, owners, request_id,
+        ),
+        SenderPolicy::CheckOwner => {
+            let account = session.authenticated_account.as_deref().unwrap_or_default();
+            match sender_is_authorized(&mail.reverse_path, account) {
+                true => consult_or_apply_mail(
+                    session, mail, dsn, slot, generation, worker, owners, request_id,
+                ),
+                false => session.push(b"550 5.7.1 sender not authorized\r\n"),
+            }
+        }
     }
+}
+
+/// Перед применением MAIL советуется с фильтром, если хуки включены.
+#[allow(clippy::too_many_arguments)]
+fn consult_or_apply_mail(
+    session: &mut Session,
+    mail: smtp::MailFrom,
+    dsn: Option<smtp::MailDsn>,
+    slot: usize,
+    generation: u64,
+    worker: &mut WakingStorageWorker,
+    owners: &mut HashMap<u64, (usize, u64, Pending)>,
+    request_id: &mut u64,
+) -> io::Result<()> {
+    if crate::hooks::enabled() {
+        let pending = Pending::HookMail {
+            mail: mail.clone(),
+            dsn: dsn.clone(),
+        };
+        let consulted = super::super::smtp_hook::consult(
+            session,
+            crate::hooks::Point::MailFrom,
+            Some(&mail.reverse_path),
+            None,
+            pending,
+            slot,
+            generation,
+            worker,
+            owners,
+            request_id,
+        );
+        if consulted {
+            return Ok(());
+        }
+    }
+    super::apply_mail(session, mail, dsn)
 }
 
 /// Проверяет локального получателя до изменения SMTP transaction envelope.
@@ -39,27 +91,52 @@ pub(super) fn recipient(
     owners: &mut HashMap<u64, (usize, u64, Pending)>,
     request_id: &mut u64,
 ) -> io::Result<()> {
-    if let (true, true) = (
+    if let (true, true, false) = (
         session.tls.is_some(),
         session.authenticated_account.is_none(),
+        session.inbound,
     ) {
         return session.push(b"530 5.7.0 authentication required\r\n");
     }
-    let SmtpState::Command(transaction) = &session.smtp else {
-        return session.push(b"503 5.5.1 bad sequence\r\n");
+    let sender = match &session.smtp {
+        SmtpState::Command(transaction) => {
+            if !transaction.can_accept_recipient() {
+                return session.push(b"503 5.5.1 bad sequence\r\n");
+            }
+            if !transaction.has_recipient_capacity() {
+                return session.push(b"452 4.5.3 too many recipients\r\n");
+            }
+            transaction.sender().map(str::to_owned)
+        }
+        _ => return session.push(b"503 5.5.1 bad sequence\r\n"),
     };
-    if !transaction.can_accept_recipient() {
-        return session.push(b"503 5.5.1 bad sequence\r\n");
-    }
-    if !transaction.has_recipient_capacity() {
-        return session.push(b"452 4.5.3 too many recipients\r\n");
-    }
     if smtp::requires_smtp_utf8(&address) && !session.smtp_utf8 {
         return session.push(b"553 5.6.7 SMTPUTF8 required for recipient address\r\n");
     }
     let Some(mailbox) = local_recipient(&address) else {
         return session.push(b"550 5.1.1 unknown local recipient\r\n");
     };
+    if crate::hooks::enabled() {
+        let pending = Pending::HookRecipient {
+            address: address.clone(),
+            dsn: dsn.clone(),
+        };
+        let consulted = super::super::smtp_hook::consult(
+            session,
+            crate::hooks::Point::RcptTo,
+            sender.as_deref(),
+            Some(&address),
+            pending,
+            slot,
+            generation,
+            worker,
+            owners,
+            request_id,
+        );
+        if consulted {
+            return Ok(());
+        }
+    }
     let id = super::next_request(request_id);
     super::super::protocol::submit(
         session,
@@ -74,6 +151,26 @@ pub(super) fn recipient(
         owners,
     );
     Ok(())
+}
+
+/// Политика приёма MAIL для комбинации TLS, AUTH и режима входящего MX.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum SenderPolicy {
+    /// Принять от любого отправителя: plaintext или входящий MX.
+    Accept,
+    /// Защищённая submission-сессия без AUTH.
+    RequireAuthentication,
+    /// Отправитель обязан совпадать с аутентифицированной учётной записью.
+    CheckOwner,
+}
+
+/// Входящий MX принимает почту без AUTH, submission требует владельца.
+fn sender_policy(tls: bool, account: Option<&str>, inbound: bool) -> SenderPolicy {
+    match (tls, account, inbound) {
+        (_, _, true) | (false, _, false) => SenderPolicy::Accept,
+        (true, None, false) => SenderPolicy::RequireAuthentication,
+        (true, Some(_), false) => SenderPolicy::CheckOwner,
+    }
 }
 
 /// Проверяет командный порядок до mutation открытого SMTP envelope.
@@ -95,5 +192,33 @@ fn sender_is_authorized(reverse_path: &str, account: &str) -> bool {
         false => {
             matches!(local_mailbox(reverse_path).as_deref(), Some(mailbox) if mailbox == account)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inbound_mx_accepts_mail_without_authentication_over_tls() {
+        assert_eq!(sender_policy(true, None, true), SenderPolicy::Accept);
+        assert_eq!(sender_policy(false, None, true), SenderPolicy::Accept);
+        assert_eq!(
+            sender_policy(true, Some("alice"), true),
+            SenderPolicy::Accept
+        );
+    }
+
+    #[test]
+    fn submission_still_requires_authentication_and_owner() {
+        assert_eq!(
+            sender_policy(true, None, false),
+            SenderPolicy::RequireAuthentication
+        );
+        assert_eq!(
+            sender_policy(true, Some("alice"), false),
+            SenderPolicy::CheckOwner
+        );
+        assert_eq!(sender_policy(false, None, false), SenderPolicy::Accept);
     }
 }

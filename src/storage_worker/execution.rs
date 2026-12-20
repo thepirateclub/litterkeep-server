@@ -2,8 +2,21 @@
 use super::{Request, Response};
 use crate::{accounts::Accounts, store::Store};
 
+/// Складывает размеры пакета APPEND без переполнения.
+fn incoming_bytes(messages: &[(Vec<u8>, crate::store::AppendMetadata)]) -> u64 {
+    messages
+        .iter()
+        .map(|(bytes, _)| bytes.len() as u64)
+        .fold(0_u64, u64::saturating_add)
+}
+
 /// Преобразует запрос reactor-а в completion, не выдавая Store наружу.
-pub(super) fn respond(store: &mut Store, accounts: &Accounts, request: Request) -> Response {
+pub(super) fn respond(
+    store: &mut Store,
+    accounts: &Accounts,
+    root: &std::path::Path,
+    request: Request,
+) -> Response {
     match request {
         Request::ScramVerifier(request) => {
             Response::ScramVerifier(super::sasl_lookup::load(accounts, request))
@@ -33,7 +46,13 @@ pub(super) fn respond(store: &mut Store, accounts: &Accounts, request: Request) 
             metadata,
         } => Response::Appended {
             request_id,
-            result: store.append_with_metadata(&mailbox, &bytes, metadata),
+            result: super::quota::ensure_account_quota(
+                store,
+                accounts,
+                &mailbox,
+                bytes.len() as u64,
+            )
+            .and_then(|()| store.append_with_metadata(&mailbox, &bytes, metadata)),
         },
         Request::ImapAppend {
             request_id,
@@ -42,7 +61,13 @@ pub(super) fn respond(store: &mut Store, accounts: &Accounts, request: Request) 
             messages,
         } => Response::ImapAppended {
             request_id,
-            result: super::imap_append::execute(store, &account, &mailbox, &messages),
+            result: super::quota::ensure_account_quota(
+                store,
+                accounts,
+                &account,
+                incoming_bytes(&messages),
+            )
+            .and_then(|()| super::imap_append::execute(store, &account, &mailbox, &messages)),
         },
         Request::AppendMany(request) => {
             super::local_delivery::append_many_response(store, accounts, *request)
@@ -153,6 +178,40 @@ pub(super) fn respond(store: &mut Store, accounts: &Accounts, request: Request) 
             request_id,
             result: store.expunge(&mailbox, &uids),
         },
+        Request::GetMetadata {
+            request_id,
+            account,
+            mailbox,
+            entries,
+        } => Response::Metadata {
+            request_id,
+            result: store
+                .resolve_folder(&account, &mailbox)
+                .and_then(|_| store.mailbox_metadata(&account, &mailbox, &entries)),
+        },
+        Request::SetMetadata {
+            request_id,
+            account,
+            mailbox,
+            changes,
+        } => Response::MetadataSet {
+            request_id,
+            result: store
+                .resolve_folder(&account, &mailbox)
+                .and_then(|_| store.set_mailbox_metadata(&account, &mailbox, &changes)),
+        },
+        Request::Quota {
+            request_id,
+            account,
+            mailbox,
+        } => Response::Quota {
+            request_id,
+            result: match mailbox {
+                Some(name) => store.resolve_folder(&account, &name).map(|_| ()),
+                None => Ok(()),
+            }
+            .and_then(|()| super::quota::report(store, accounts, &account)),
+        },
         Request::Copy {
             request_id,
             source,
@@ -233,6 +292,14 @@ pub(super) fn respond(store: &mut Store, accounts: &Accounts, request: Request) 
             request_id,
             result: store.check_sieve_script(&source),
         },
+        Request::Hook {
+            request_id,
+            point,
+            envelope,
+        } => Response::Hook {
+            request_id,
+            outcome: crate::hooks::consult_envelope(point, &envelope),
+        },
         Request::Dsn(super::message::DsnRequest::Report {
             request_id,
             reverse_path,
@@ -266,6 +333,13 @@ pub(super) fn respond(store: &mut Store, accounts: &Accounts, request: Request) 
                 result: super::dsn_delivery::append_success(store, accounts, key),
             })
         }
+        Request::Backup {
+            request_id,
+            destination,
+        } => Response::Backup {
+            request_id,
+            result: crate::maintenance::snapshot(root, destination),
+        },
         Request::OutboundPending { request_id } => Response::OutboundPending {
             request_id,
             result: store.pending_outbound(),

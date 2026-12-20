@@ -6,6 +6,9 @@ pub(super) fn requirement(
     session: &mut Session,
     command: &smtp::Command,
 ) -> Option<io::Result<()>> {
+    if session.inbound && matches!(command, smtp::Command::AuthPlain(_)) {
+        return Some(session.push(b"502 5.5.1 authentication is not offered on this listener\r\n"));
+    }
     match (session.smtp_greeting, command) {
         (
             smtp::GreetingMode::NotEstablished,
@@ -51,18 +54,30 @@ pub(super) fn helo(session: &mut Session) -> io::Result<()> {
 
 /// Рекламирует только поддержанные расширения и очищает предыдущий envelope.
 pub(super) fn ehlo(session: &mut Session) -> io::Result<()> {
-    let response: &[u8] = match (session.tls.is_some(), session.can_starttls()) {
-        (true, _) => {
-            b"250-litterkeep.test\r\n250-PIPELINING\r\n250-CHUNKING\r\n250-BINARYMIME\r\n250-ENHANCEDSTATUSCODES\r\n250-AUTH PLAIN\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-DSN\r\n250 SIZE 26214400\r\n"
+    // Входящий MX не рекламирует AUTH: почта принимается без аутентификации.
+    let capabilities: &[u8] = match (session.inbound, session.tls.is_some(), session.can_starttls()) {
+        (false, true, _) => {
+            b"250-litterkeep.test\r\n250-PIPELINING\r\n250-CHUNKING\r\n250-BINARYMIME\r\n250-ENHANCEDSTATUSCODES\r\n250-AUTH PLAIN\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-DSN\r\n"
         }
-        (false, true) => {
-            b"250-litterkeep.test\r\n250-PIPELINING\r\n250-STARTTLS\r\n250-CHUNKING\r\n250-BINARYMIME\r\n250-ENHANCEDSTATUSCODES\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-DSN\r\n250 SIZE 26214400\r\n"
+        (false, false, true) => {
+            b"250-litterkeep.test\r\n250-PIPELINING\r\n250-STARTTLS\r\n250-CHUNKING\r\n250-BINARYMIME\r\n250-ENHANCEDSTATUSCODES\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-DSN\r\n"
         }
-        (false, false) => {
-            b"250-litterkeep.test\r\n250-PIPELINING\r\n250-CHUNKING\r\n250-BINARYMIME\r\n250-ENHANCEDSTATUSCODES\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-DSN\r\n250 SIZE 26214400\r\n"
+        (false, false, false) => {
+            b"250-litterkeep.test\r\n250-PIPELINING\r\n250-CHUNKING\r\n250-BINARYMIME\r\n250-ENHANCEDSTATUSCODES\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-DSN\r\n"
+        }
+        (true, true, _) | (true, false, false) => {
+            b"250-litterkeep.test\r\n250-PIPELINING\r\n250-CHUNKING\r\n250-BINARYMIME\r\n250-ENHANCEDSTATUSCODES\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-DSN\r\n"
+        }
+        (true, false, true) => {
+            b"250-litterkeep.test\r\n250-PIPELINING\r\n250-STARTTLS\r\n250-CHUNKING\r\n250-BINARYMIME\r\n250-ENHANCEDSTATUSCODES\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-DSN\r\n"
         }
     };
-    establish(session, smtp::GreetingMode::Extended, response)
+    // Рекламируемый предел обязан совпадать с проверкой MAIL и лимитом процесса.
+    let mut response = capabilities.to_vec();
+    response.extend_from_slice(
+        format!("250 SIZE {}\r\n", crate::limits::max_message_size()).as_bytes(),
+    );
+    establish(session, smtp::GreetingMode::Extended, &response)
 }
 
 /// Переводит plaintext submission в TLS только после EHLO и вне envelope.

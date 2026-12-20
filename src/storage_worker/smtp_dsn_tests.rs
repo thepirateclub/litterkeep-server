@@ -42,6 +42,7 @@ fn append_many_persists_typed_smtp_dsn_after_owner_completion() {
             envelope_sender: "alice@test".into(),
             dsn: expected.clone(),
             bytes: b"message".to_vec(),
+            context: Default::default(),
         })))
         .expect("accepted");
     receive_successful_append(&worker);

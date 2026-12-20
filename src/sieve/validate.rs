@@ -45,12 +45,22 @@ pub(super) fn script(script: &Script) -> Result<(), &'static str> {
         .requires
         .iter()
         .any(|value| matches!(value, Capability::Variables));
+    let mailbox = script
+        .requires
+        .iter()
+        .any(|value| matches!(value, Capability::Mailbox));
+    let imap4flags = script
+        .requires
+        .iter()
+        .any(|value| matches!(value, Capability::Imap4Flags));
     let policy = ValidationPolicy {
         fileinto,
         copy,
         subaddress,
         envelope,
         variables,
+        mailbox,
+        imap4flags,
     };
     commands(&script.commands, 0, &mut count, policy)?;
     vacation_validation::actions(&script.commands, vacation, vacation_seconds, variables)
@@ -69,6 +79,8 @@ struct ValidationPolicy {
     subaddress: bool,
     envelope: bool,
     variables: bool,
+    mailbox: bool,
+    imap4flags: bool,
 }
 
 fn commands(
@@ -108,12 +120,31 @@ fn action_valid(action: &Action, policy: ValidationPolicy) -> Result<(), &'stati
     }
     match action {
         Action::FileInto(_) if !policy.fileinto => Err("fileinto extension must be required"),
-        Action::FileInto(name) => fileinto_target(name),
-        Action::FileIntoCopy(_) if !policy.fileinto => Err("fileinto extension must be required"),
-        Action::FileIntoCopy(_) | Action::RedirectCopy(_) if !policy.copy => {
-            Err("copy extension must be required")
+        Action::FileInto(target) => {
+            if target.copy && !policy.copy {
+                return Err("copy extension must be required");
+            }
+            if target.create && !policy.mailbox {
+                return Err("mailbox extension must be required");
+            }
+            if let Some(flags) = target.flags.as_ref() {
+                if !policy.imap4flags {
+                    return Err("imap4flags extension must be required");
+                }
+                super::flags::FlagSet::parse(flags)?;
+            }
+            fileinto_target(&target.mailbox)
         }
-        Action::FileIntoCopy(name) => fileinto_target(name),
+        Action::RedirectCopy(_) if !policy.copy => Err("copy extension must be required"),
+        Action::KeepFlags(flags)
+        | Action::SetFlag(flags)
+        | Action::AddFlag(flags)
+        | Action::RemoveFlag(flags) => {
+            if !policy.imap4flags {
+                return Err("imap4flags extension must be required");
+            }
+            super::flags::FlagSet::parse(flags).map(|_| ())
+        }
         Action::Redirect(address) | Action::RedirectCopy(address) => {
             redirect_target(address, policy.variables)
         }
@@ -252,6 +283,14 @@ fn condition_valid(
         Condition::AllOf(values) | Condition::AnyOf(values) => values
             .iter()
             .try_for_each(|value| condition_valid(value, depth.saturating_add(1), policy)),
+        Condition::MailboxExists(name) if !policy.mailbox => {
+            Err("mailbox extension must be required")
+        }
+        Condition::MailboxExists(name) => fileinto_target(name),
+        Condition::HasFlag { flags, .. } if !policy.imap4flags => {
+            Err("imap4flags extension must be required")
+        }
+        Condition::HasFlag { flags, .. } => super::flags::FlagSet::parse(flags).map(|_| ()),
         Condition::True | Condition::False | Condition::Exists { .. } | Condition::Size { .. } => {
             Ok(())
         }

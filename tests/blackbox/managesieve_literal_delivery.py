@@ -72,7 +72,7 @@ def configure_sieve(options: argparse.Namespace, context: ssl.SSLContext) -> Non
         greeting = read_until(plain, b'OK "ready"\r\n')
         require(b'"STARTTLS"' in greeting, "ManageSieve не объявил STARTTLS")
         require(
-            b'"SIEVE" "fileinto subaddress envelope copy vacation vacation-seconds"' in greeting and b'variables' not in greeting,
+            b'"SIEVE" "fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox"' in greeting and b'variables' not in greeting,
             "ManageSieve не объявил Sieve capabilities",
         )
         bob_password = os.environ.get("LITTERKEEP_BOB_PASSWORD", "bob-password")

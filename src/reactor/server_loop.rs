@@ -7,7 +7,7 @@ pub(super) fn serve(
     imap_address: Option<&str>,
     pop3_address: Option<&str>,
     managesieve_address: Option<&str>,
-    outbound_route: Option<crate::outbound_route::Route>,
+    outbound_route: Option<crate::outbound_route::RoutePolicy>,
     root: impl AsRef<Path>,
     tls_mode: TlsMode,
 ) -> io::Result<()> {
@@ -19,8 +19,8 @@ pub(super) fn serve(
     let mut worker = WakingStorageWorker::start(root, 64)?;
     let mut lifecycle: Orchestrator<Session> = Orchestrator::new();
     let mut scheduler = match outbound_route {
-        Some(route) => Some(outbound_scheduler::OutboundScheduler::start(
-            route,
+        Some(policy) => Some(outbound_scheduler::OutboundScheduler::start(
+            policy,
             &worker,
             &mut lifecycle,
         )?),
@@ -33,7 +33,23 @@ pub(super) fn serve(
     let mut owners = HashMap::new();
     let mut maildrops = MaildropLeases::default();
     let mut control_sessions = Vec::new();
-    loop {
+    let mut backup = reactor_control::BackupState::default();
+    let mut tls_mode = tls_mode;
+    let mut shutdown = false;
+    let started = std::time::Instant::now();
+    crate::systemd::notify_ready();
+    crate::log::event(
+        crate::log::Level::Info,
+        "reactor",
+        "listeners bound",
+        &[
+            ("smtp", smtp_address.unwrap_or("none")),
+            ("imap", imap_address.unwrap_or("none")),
+            ("pop3", pop3_address.unwrap_or("none")),
+            ("managesieve", managesieve_address.unwrap_or("none")),
+        ],
+    );
+    while !shutdown {
         step(
             smtp_listener.as_ref(),
             imap_listener.as_ref(),
@@ -41,7 +57,7 @@ pub(super) fn serve(
             managesieve_listener.as_ref(),
             &control,
             &mut control_sessions,
-            &tls_mode,
+            &mut tls_mode,
             &mut worker,
             &mut scheduler,
             &mut lifecycle,
@@ -50,8 +66,33 @@ pub(super) fn serve(
             &mut request,
             &mut owners,
             &mut maildrops,
+            &mut shutdown,
+            &mut backup,
+            started,
         )?;
     }
+    for entry in control_sessions.iter_mut() {
+        if let Some(connection) = entry.as_mut()
+            && let Err(error) = connection.finish()
+        {
+            crate::log::warn(
+                "control",
+                &format!("pending control response was not delivered: {error}"),
+            );
+        }
+    }
+    crate::systemd::notify_stopping();
+    crate::log::info("reactor", "shutdown completed");
+    if let Some(value) = scheduler.take() {
+        value.shutdown(&mut lifecycle)?;
+    }
+    for entry in sessions.iter_mut() {
+        if entry.is_some() {
+            session_close::close(entry, &mut lifecycle, &mut maildrops)?;
+        }
+    }
+    worker.shutdown();
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -62,7 +103,7 @@ fn step(
     managesieve: Option<&TcpListener>,
     control: &crate::control::Listener,
     control_sessions: &mut Vec<Option<crate::control::Connection>>,
-    tls: &TlsMode,
+    tls: &mut TlsMode,
     worker: &mut WakingStorageWorker,
     scheduler: &mut Option<outbound_scheduler::OutboundScheduler>,
     lifecycle: &mut Orchestrator<Session>,
@@ -71,6 +112,9 @@ fn step(
     request: &mut u64,
     owners: &mut HashMap<u64, (usize, u64, Pending)>,
     maildrops: &mut MaildropLeases,
+    shutdown: &mut bool,
+    backup: &mut reactor_control::BackupState,
+    started: std::time::Instant,
 ) -> io::Result<()> {
     let mut targets = vec![Target::WorkerWake];
     let mut poll_fds = vec![(
@@ -160,6 +204,9 @@ fn step(
             request,
             owners,
             maildrops,
+            shutdown,
+            backup,
+            started,
         )?;
     }
     session_cancel::close_cancelled(sessions, lifecycle, maildrops)?;
@@ -183,7 +230,7 @@ fn dispatch(
     managesieve: Option<&TcpListener>,
     control: &crate::control::Listener,
     control_sessions: &mut Vec<Option<crate::control::Connection>>,
-    tls: &TlsMode,
+    tls: &mut TlsMode,
     worker: &mut WakingStorageWorker,
     scheduler: &mut Option<outbound_scheduler::OutboundScheduler>,
     lifecycle: &mut Orchestrator<Session>,
@@ -192,17 +239,44 @@ fn dispatch(
     request: &mut u64,
     owners: &mut HashMap<u64, (usize, u64, Pending)>,
     maildrops: &mut MaildropLeases,
+    shutdown: &mut bool,
+    backup: &mut reactor_control::BackupState,
+    started: std::time::Instant,
 ) -> io::Result<()> {
     match target {
-        Target::SmtpListener if ready.readable => {
-            accept(smtp, Kind::Smtp, sessions, generation, tls, lifecycle)
-        }
-        Target::ImapListener if ready.readable => {
-            accept(imap, Kind::Imap, sessions, generation, tls, lifecycle)
-        }
-        Target::Pop3Listener if ready.readable => {
-            accept(pop3, Kind::Pop3, sessions, generation, tls, lifecycle)
-        }
+        Target::SmtpListener if ready.readable => accept(
+            smtp,
+            Kind::Smtp,
+            sessions,
+            generation,
+            tls,
+            lifecycle,
+            worker,
+            owners,
+            request,
+        ),
+        Target::ImapListener if ready.readable => accept(
+            imap,
+            Kind::Imap,
+            sessions,
+            generation,
+            tls,
+            lifecycle,
+            worker,
+            owners,
+            request,
+        ),
+        Target::Pop3Listener if ready.readable => accept(
+            pop3,
+            Kind::Pop3,
+            sessions,
+            generation,
+            tls,
+            lifecycle,
+            worker,
+            owners,
+            request,
+        ),
         Target::ManageSieveListener if ready.readable => accept(
             managesieve,
             Kind::ManageSieve,
@@ -210,12 +284,19 @@ fn dispatch(
             generation,
             tls,
             lifecycle,
+            worker,
+            owners,
+            request,
         ),
         Target::ControlListener if ready.readable => control.accept(control_sessions),
         Target::WorkerWake if ready.readable => {
             worker.drain_wakeup()?;
             let unclaimed = complete(worker, sessions, owners, request, maildrops)?;
             for response in unclaimed {
+                if let Response::Backup { request_id, result } = response {
+                    reactor_control::finish_backup(backup, control_sessions, request_id, result);
+                    continue;
+                }
                 let Some(scheduler) = scheduler.as_mut() else {
                     return Err(io::Error::other("unclaimed storage completion"));
                 };
@@ -232,11 +313,25 @@ fn dispatch(
         Target::Session(slot, generation) => service_session(
             ready, slot, generation, worker, lifecycle, sessions, owners, request, maildrops,
         ),
-        Target::ControlSession(slot) => service_control(ready, slot, control_sessions, lifecycle),
+        Target::ControlSession(slot) => {
+            let mut context = reactor_control::ControlContext {
+                lifecycle,
+                tls,
+                shutdown,
+                sessions: sessions.as_slice(),
+                started,
+                worker,
+                next_request: request,
+                backup,
+                slot,
+            };
+            service_control(ready, slot, control_sessions, &mut context)
+        }
         _ => Ok(()),
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn accept(
     listener: Option<&TcpListener>,
     kind: Kind,
@@ -244,11 +339,16 @@ fn accept(
     generation: &mut u64,
     tls: &TlsMode,
     lifecycle: &mut Orchestrator<Session>,
+    worker: &mut WakingStorageWorker,
+    owners: &mut HashMap<u64, (usize, u64, Pending)>,
+    request: &mut u64,
 ) -> io::Result<()> {
     let Some(listener) = listener else {
         return Ok(());
     };
-    session_accept::accept(listener, kind, sessions, generation, tls, lifecycle)
+    session_accept::accept(
+        listener, kind, sessions, generation, tls, lifecycle, worker, owners, request,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]

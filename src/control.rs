@@ -6,7 +6,7 @@ mod command;
 mod session;
 
 pub use command::Command;
-pub use session::{Connection, Listener, ServiceResult};
+pub use session::{Connection, Listener, Reply, ServiceResult};
 
 use crate::runtime::Orchestrator;
 

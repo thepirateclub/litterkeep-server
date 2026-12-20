@@ -297,4 +297,82 @@ fn directory() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("litterkeep-sieve-delivery-{nonce}"))
 }
 
+/// RFC 5490: `:create` создаёт отсутствующую папку и доставляет письмо.
+#[test]
+fn fileinto_create_makes_the_missing_folder_and_delivers() {
+    let root = directory();
+    let mut store = Store::open(&root).expect("open");
+    activate(
+        &mut store,
+        "create",
+        "require [\"fileinto\", \"mailbox\"]; fileinto :create \"Projects/2026\";",
+    );
+    deliver(&mut store, b"Subject: created folder\r\n\r\nbody");
+    assert_eq!(folder_count(&mut store, "Projects/2026"), 1);
+    assert_eq!(folder_count(&mut store, "INBOX"), 0);
+    drop(store);
+
+    let mut store = Store::open(&root).expect("reopen");
+    assert_eq!(folder_count(&mut store, "Projects/2026"), 1);
+    close(root, store);
+}
+
+/// RFC 5232: флаги `fileinto` доходят до durable mailbox link и переживают reopen.
+#[test]
+fn fileinto_flags_reach_the_durable_mailbox_link() {
+    let root = directory();
+    let mut store = Store::open(&root).expect("open");
+    activate(
+        &mut store,
+        "flags",
+        "require [\"fileinto\", \"imap4flags\"]; fileinto :flags [\"\\\\Seen\", \"$Invoice\"] \"Invoices\";",
+    );
+    deliver(&mut store, b"Subject: flagged\r\n\r\nbody");
+    assert_flagged_message(&mut store);
+    drop(store);
+
+    let mut store = Store::open(&root).expect("reopen");
+    assert_flagged_message(&mut store);
+    close(root, store);
+}
+
+fn assert_flagged_message(store: &mut Store) {
+    let snapshot = store
+        .snapshot_folder("bob", "Invoices")
+        .expect("snapshot")
+        .snapshot;
+    let message = snapshot.messages.first().expect("delivered message");
+    assert!(message.flags.contains(crate::mail_flags::SystemFlag::Seen));
+    assert!(
+        message
+            .keywords
+            .iter()
+            .any(|keyword| keyword.as_str() == "$INVOICE")
+    );
+}
+
+/// RFC 5490: `mailboxexists` читает каталог папок владельца Store.
+#[test]
+fn mailboxexists_reads_the_store_folder_catalog() {
+    let root = directory();
+    let mut store = Store::open(&root).expect("open");
+    activate(
+        &mut store,
+        "exists",
+        "require [\"fileinto\", \"mailbox\"]; if mailboxexists \"Archive\" { fileinto \"Archive\"; } else { discard; }",
+    );
+    deliver(&mut store, b"Subject: existing folder\r\n\r\nbody");
+    assert_eq!(folder_count(&mut store, "Archive"), 1);
+    assert_eq!(folder_count(&mut store, "INBOX"), 0);
+
+    activate(
+        &mut store,
+        "missing",
+        "require [\"fileinto\", \"mailbox\"]; if mailboxexists \"Projects\" { discard; } else { fileinto :create \"Projects\"; }",
+    );
+    deliver(&mut store, b"Subject: missing folder\r\n\r\nbody");
+    assert_eq!(folder_count(&mut store, "Projects"), 1);
+    close(root, store);
+}
+
 include!("sieve_origin_queue_tests.rs");

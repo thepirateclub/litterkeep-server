@@ -18,6 +18,8 @@ pub enum Capability {
     VacationSeconds,
     Variables,
     EncodedCharacter,
+    Mailbox,
+    Imap4Flags,
     Unsupported(String),
 }
 
@@ -50,14 +52,28 @@ pub enum Command {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Action {
     Keep,
+    /// RFC 5232 `keep :flags <flag-list>`.
+    KeepFlags(Vec<Vec<u8>>),
     Discard,
-    FileInto(Vec<u8>),
-    FileIntoCopy(Vec<u8>),
+    FileInto(FileIntoAction),
     Redirect(Vec<u8>),
     RedirectCopy(Vec<u8>),
+    /// RFC 5232 flag actions, применяемые к текущему состоянию доставки.
+    SetFlag(Vec<Vec<u8>>),
+    AddFlag(Vec<Vec<u8>>),
+    RemoveFlag(Vec<Vec<u8>>),
     Vacation(VacationAction),
     Set(SetAction),
     Stop,
+}
+
+/// Аргументы `fileinto`: mailbox и его optional tagged arguments.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FileIntoAction {
+    pub mailbox: Vec<u8>,
+    pub copy: bool,
+    pub create: bool,
+    pub flags: Option<Vec<Vec<u8>>>,
 }
 
 /// Typed RFC 5229 `set` action с constant name и строкой значения.
@@ -127,6 +143,13 @@ pub enum Condition {
     Size {
         relation: SizeRelation,
         limit: usize,
+    },
+    /// RFC 5490 `mailboxexists`.
+    MailboxExists(Vec<u8>),
+    /// RFC 5232 `hasflag`.
+    HasFlag {
+        match_type: MatchType,
+        flags: Vec<Vec<u8>>,
     },
     Not(Box<Condition>),
     AllOf(Vec<Condition>),

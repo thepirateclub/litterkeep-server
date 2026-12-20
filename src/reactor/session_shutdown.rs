@@ -12,6 +12,8 @@ pub enum SessionTermination {
     NotificationOverflow,
     /// Некорректный IMAP literal нарушил синтаксис текущей команды.
     InvalidImapLiteral,
+    /// Фильтр отверг соединение: ответ должен уйти до закрытия.
+    PolicyReject,
 }
 
 impl Session {

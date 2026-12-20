@@ -41,6 +41,20 @@ impl RootEntry {
 pub fn backup(source: impl AsRef<Path>, destination: impl AsRef<Path>) -> io::Result<BackupReport> {
     let store = Store::open(source.as_ref())?;
     store.integrity_report()?;
+    let result = snapshot(source, destination);
+    drop(store);
+    result
+}
+
+/// Снимает копию каталога данных и проверяет её, не открывая второй Store.
+///
+/// Вызывается либо под exclusive lock offline-команды, либо единственным
+/// владельцем Store живого процесса: в обоих случаях записи во время копии
+/// не происходит, поэтому снимок согласован без остановки обслуживания.
+pub fn snapshot(
+    source: impl AsRef<Path>,
+    destination: impl AsRef<Path>,
+) -> io::Result<BackupReport> {
     let source = fs::canonicalize(source)?;
     let destination = absolute_new_path(destination.as_ref())?;
     if destination.starts_with(&source) {
@@ -56,9 +70,7 @@ pub fn backup(source: impl AsRef<Path>, destination: impl AsRef<Path>) -> io::Re
         ));
     }
     fs::create_dir(&destination)?;
-    let copied = copy_tree(&source, &destination);
-    drop(store);
-    let (files, bytes) = match copied {
+    let (files, bytes) = match copy_tree(&source, &destination, true) {
         Ok(result) => result,
         Err(error) => {
             let _ = fs::remove_dir_all(&destination);
@@ -71,6 +83,35 @@ pub fn backup(source: impl AsRef<Path>, destination: impl AsRef<Path>) -> io::Re
         bytes,
         check,
     })
+}
+
+/// Восстанавливает каталог данных из проверенной копии и проверяет результат.
+///
+/// Целью может быть только отсутствующий либо пустой каталог: восстановление
+/// никогда не смешивается с живыми данными и не затирает их молча.
+pub fn restore(source: impl AsRef<Path>, destination: impl AsRef<Path>) -> io::Result<CheckReport> {
+    let source = fs::canonicalize(source)?;
+    let destination = absolute_new_path(destination.as_ref())?;
+    if destination.starts_with(&source) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "restore destination is inside the backup",
+        ));
+    }
+    if destination.exists() && fs::read_dir(&destination)?.next().is_some() {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "restore destination is not empty",
+        ));
+    }
+    if !destination.exists() {
+        fs::create_dir(&destination)?;
+    }
+    if let Err(error) = copy_tree(&source, &destination, false) {
+        let _ = fs::remove_dir_all(&destination);
+        return Err(error);
+    }
+    check(&destination)
 }
 
 /// Разрешает родителя через ОС, не пытаясь canonicalize ещё не созданный путь.
@@ -86,7 +127,7 @@ fn absolute_new_path(path: &Path) -> io::Result<PathBuf> {
 }
 
 /// Копирует дерево без следования по ссылкам и синхронизирует файлы и каталоги.
-fn copy_tree(source: &Path, destination: &Path) -> io::Result<(usize, u64)> {
+fn copy_tree(source: &Path, destination: &Path, skip_runtime: bool) -> io::Result<(usize, u64)> {
     let mut pending = VecDeque::from([(source.to_owned(), destination.to_owned(), true)]);
     let mut directories = Vec::new();
     let mut files = 0_usize;
@@ -95,7 +136,7 @@ fn copy_tree(source: &Path, destination: &Path) -> io::Result<(usize, u64)> {
         directories.push(to.clone());
         for entry in fs::read_dir(&from)? {
             let entry = entry?;
-            if root && !RootEntry::classify(&entry.file_name()).persistent() {
+            if skip_runtime && root && !RootEntry::classify(&entry.file_name()).persistent() {
                 continue;
             }
             let kind = entry.file_type()?;

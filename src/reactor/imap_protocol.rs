@@ -144,6 +144,60 @@ pub(super) fn line(
         } => imap_status::queue(
             session, parsed.tag, mailbox, attributes, slot, generation, worker, owners, request_id,
         )?,
+        imap::Command::GetMetadata { mailbox, entries } => imap_metadata::queue_get(
+            session,
+            parsed.tag,
+            match mailbox {
+                imap::MailboxName::Inbox => "INBOX".to_owned(),
+                imap::MailboxName::Named(name) => name,
+            },
+            entries,
+            slot,
+            generation,
+            worker,
+            owners,
+            request_id,
+        )?,
+        imap::Command::SetMetadata { mailbox, changes } => imap_metadata::queue_set(
+            session,
+            parsed.tag,
+            match mailbox {
+                imap::MailboxName::Inbox => "INBOX".to_owned(),
+                imap::MailboxName::Named(name) => name,
+            },
+            changes,
+            slot,
+            generation,
+            worker,
+            owners,
+            request_id,
+        )?,
+        imap::Command::GetQuotaRoot { mailbox } => imap_quota::queue(
+            session,
+            parsed.tag,
+            Some(match mailbox {
+                imap::MailboxName::Inbox => "INBOX".to_owned(),
+                imap::MailboxName::Named(name) => name,
+            }),
+            slot,
+            generation,
+            worker,
+            owners,
+            request_id,
+        )?,
+        imap::Command::GetQuota { root } => match root.is_empty() {
+            true => imap_quota::queue(
+                session, parsed.tag, None, slot, generation, worker, owners, request_id,
+            )?,
+            false => session.push(
+                format!(
+                    "{} NO [NONEXISTENT] quota root does not exist\r\n",
+                    parsed.tag
+                )
+                .as_bytes(),
+            )?,
+        },
+        imap::Command::SetQuota { .. } => imap_quota::refused(session, &parsed.tag)?,
         imap::Command::Expunge => imap_expunge::queue(
             session, parsed.tag, slot, generation, worker, owners, request_id, false, None,
         )?,

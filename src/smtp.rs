@@ -113,6 +113,11 @@ impl Transaction {
         self.sender.is_some()
     }
 
+    /// Возвращает принятый reverse-path для контекста фильтра.
+    pub fn sender(&self) -> Option<&str> {
+        self.sender.as_deref()
+    }
+
     /// Разрешает DATA/BDAT только после MAIL и хотя бы одного принятого RCPT.
     pub fn can_start_data(&self) -> bool {
         matches!(

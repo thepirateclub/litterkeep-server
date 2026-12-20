@@ -6,6 +6,9 @@ pub(crate) fn initialize() -> ExitCode {
     let Some(data) = data_directory() else {
         return invalid();
     };
+    if !super::prepare_data(&data) {
+        return ExitCode::FAILURE;
+    }
     match litterkeep_server::bootstrap::initialize(data) {
         Ok(report) => {
             println!(
@@ -28,6 +31,9 @@ pub(crate) fn initialize_smtp_utf8_test() -> ExitCode {
     let Some(data) = data_directory() else {
         return invalid();
     };
+    if !super::prepare_data(&data) {
+        return ExitCode::FAILURE;
+    }
     match litterkeep_server::bootstrap::initialize_smtp_utf8_test(data) {
         Ok(report) => {
             println!(

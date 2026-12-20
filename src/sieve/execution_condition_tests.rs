@@ -38,7 +38,9 @@ fn successful_header_matches_replace_match_variables() {
             &header_match(),
             &context(&headers),
             &store(),
-            &mut variables
+            &mut variables,
+            &crate::sieve::FlagSet::default(),
+            &mut |_name| false
         )
         .expect("within budget")
     );
@@ -55,7 +57,15 @@ fn anyof_does_not_evaluate_or_capture_from_skipped_tests() {
     let mut variables = MatchVariables::default();
 
     assert!(
-        matches(&condition, &context(&headers), &store(), &mut variables).expect("within budget")
+        matches(
+            &condition,
+            &context(&headers),
+            &store(),
+            &mut variables,
+            &crate::sieve::FlagSet::default(),
+            &mut |_name| false
+        )
+        .expect("within budget")
     );
     assert_eq!(variables.get(0), None);
 }
@@ -69,7 +79,9 @@ fn failed_match_does_not_replace_previous_captures() {
             &header_match(),
             &context(&headers),
             &store(),
-            &mut variables
+            &mut variables,
+            &crate::sieve::FlagSet::default(),
+            &mut |_name| false
         )
         .expect("within budget")
     );
@@ -84,7 +96,15 @@ fn failed_match_does_not_replace_previous_captures() {
     };
 
     assert!(
-        !matches(&failed, &context(&headers), &store(), &mut variables).expect("within budget")
+        !matches(
+            &failed,
+            &context(&headers),
+            &store(),
+            &mut variables,
+            &crate::sieve::FlagSet::default(),
+            &mut |_name| false
+        )
+        .expect("within budget")
     );
     assert_eq!(variables.get(1), previous.as_deref());
 }

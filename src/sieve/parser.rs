@@ -8,7 +8,7 @@ use super::ast::{
 use super::keywords::{CapabilityWord, CommandWord, ComparatorWord, MatchTag, TestWord};
 use super::lexer::Token;
 use super::parser_values::{
-    atom, expect, octet_string_list, one_string, string_list, terminated_strings,
+    atom, expect, octet_string_list, one_octet_string, one_string, string_list, terminated_strings,
 };
 #[path = "parser_actions.rs"]
 mod actions;
@@ -51,6 +51,8 @@ fn capability(value: String) -> Capability {
         CapabilityWord::VacationSeconds => Capability::VacationSeconds,
         CapabilityWord::Variables => Capability::Variables,
         CapabilityWord::EncodedCharacter => Capability::EncodedCharacter,
+        CapabilityWord::Mailbox => Capability::Mailbox,
+        CapabilityWord::Imap4Flags => Capability::Imap4Flags,
         _ => Capability::Unsupported(value),
     }
 }
@@ -102,10 +104,13 @@ fn action(
     output: &mut Vec<Command>,
 ) -> Result<(), &'static str> {
     let action = match word {
-        CommandWord::Keep => Action::Keep,
+        CommandWord::Keep => actions::keep(input)?,
         CommandWord::Discard => Action::Discard,
         CommandWord::Stop => Action::Stop,
         CommandWord::FileInto => actions::fileinto(input)?,
+        CommandWord::SetFlag => actions::flag_action(input, Action::SetFlag)?,
+        CommandWord::AddFlag => actions::flag_action(input, Action::AddFlag)?,
+        CommandWord::RemoveFlag => actions::flag_action(input, Action::RemoveFlag)?,
         CommandWord::Redirect => actions::redirect(input)?,
         CommandWord::Vacation => actions::vacation(input)?,
         CommandWord::Set => actions::set(input)?,
@@ -133,11 +138,46 @@ fn condition(input: &mut VecDeque<Token>) -> Result<Condition, &'static str> {
         }),
         TestWord::Size => size_parser::parse(input),
         TestWord::String => string_test_parser::parse(input),
+        TestWord::HasFlag => has_flag(input),
+        TestWord::MailboxExists => Ok(Condition::MailboxExists(one_octet_string(input)?)),
         TestWord::Not => Ok(Condition::Not(Box::new(condition(input)?))),
         TestWord::AllOf => conditions(input, Condition::AllOf),
         TestWord::AnyOf => conditions(input, Condition::AnyOf),
         _ => Err("unsupported sieve test"),
     }
+}
+
+/// RFC 5232 `hasflag` принимает только match-type теги без comparator.
+fn has_flag(input: &mut VecDeque<Token>) -> Result<Condition, &'static str> {
+    let mut match_type = MatchType::Is;
+    let mut has_kind = false;
+    while let Some(Token::Atom(tag)) = input.front() {
+        match (MatchTag::parse(tag), has_kind) {
+            (MatchTag::Is, false) => {
+                let _ = input.pop_front();
+                match_type = MatchType::Is;
+                has_kind = true;
+            }
+            (MatchTag::Contains, false) => {
+                let _ = input.pop_front();
+                match_type = MatchType::Contains;
+                has_kind = true;
+            }
+            (MatchTag::Matches, false) => {
+                let _ = input.pop_front();
+                match_type = MatchType::Matches;
+                has_kind = true;
+            }
+            (MatchTag::Unknown, _) if tag.starts_with(':') => {
+                return Err("unsupported sieve hasflag tag");
+            }
+            _ => break,
+        }
+    }
+    Ok(Condition::HasFlag {
+        match_type,
+        flags: octet_string_list(input)?,
+    })
 }
 
 fn header(input: &mut VecDeque<Token>) -> Result<Condition, &'static str> {

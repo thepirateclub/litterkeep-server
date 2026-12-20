@@ -138,7 +138,7 @@ fn prepare_wire_output(session: &mut Session) -> io::Result<()> {
     }
     let encrypted = tls.take_encrypted()?;
     let next_size = session.wire_output.len().saturating_add(encrypted.len());
-    if next_size > MAX_OUTPUT {
+    if next_size > max_output() {
         return Err(io::Error::other("TLS output limit"));
     }
     session.wire_output.extend_from_slice(&encrypted);

@@ -62,6 +62,11 @@ impl Store {
         self.finish_folder_operation(result)
     }
 
+    /// Проверяет существование папки тем же каноническим поиском, что и resolve.
+    pub fn folder_exists(&mut self, account: &str, name: &str) -> bool {
+        self.folders.resolve(account, name).is_ok()
+    }
+
     /// Разрешает имя и читает snapshot одним последовательным действием writer-а.
     pub fn snapshot_folder(&mut self, account: &str, name: &str) -> io::Result<ResolvedMailbox> {
         let key = self.resolve_folder(account, name)?;

@@ -15,9 +15,12 @@ pub(super) fn has_string_selector(condition: &Condition) -> bool {
         Condition::AllOf(values) | Condition::AnyOf(values) => {
             values.iter().any(has_string_selector)
         }
-        Condition::True | Condition::False | Condition::Exists { .. } | Condition::Size { .. } => {
-            false
-        }
+        Condition::True
+        | Condition::False
+        | Condition::Exists { .. }
+        | Condition::Size { .. }
+        | Condition::MailboxExists(_)
+        | Condition::HasFlag { .. } => false,
     }
 }
 

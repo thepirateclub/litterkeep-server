@@ -1,6 +1,14 @@
 //! Асинхронная SMTP AUTH PLAIN политика и передача проверки владельцу Store.
 use super::*;
 
+/// Отклоняет парольный обмен вне TLS транспорта: учётные данные не идут открытым текстом.
+pub(super) fn require_encryption(session: &mut Session) -> Option<io::Result<()>> {
+    if session.tls.is_none() {
+        return Some(session.push(b"538 5.7.11 encryption required\r\n"));
+    }
+    None
+}
+
 /// Проверяет ограничения AUTH и передаёт учётные данные storage worker-у.
 pub(super) fn authenticate(
     session: &mut Session,
@@ -11,8 +19,8 @@ pub(super) fn authenticate(
     owners: &mut HashMap<u64, (usize, u64, Pending)>,
     request_id: &mut u64,
 ) -> io::Result<()> {
-    if session.tls.is_none() {
-        return session.push(b"538 5.7.11 encryption required\r\n");
+    if let Some(reply) = require_encryption(session) {
+        return reply;
     }
     if session.authenticated_account.is_some() {
         return session.push(b"503 5.5.1 already authenticated\r\n");

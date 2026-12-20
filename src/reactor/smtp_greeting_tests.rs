@@ -96,12 +96,97 @@ fn binarymime_mail_is_accepted_after_ehlo() {
     assert!(matches!(session.smtp, SmtpState::Command(_)));
 }
 
+/// Входящий MX не рекламирует AUTH и отклоняет команду AUTH.
+#[test]
+fn inbound_mx_does_not_offer_authentication() {
+    let mut session = smtp_session();
+    session.inbound = true;
+    session.output.clear();
+    ehlo(&mut session).expect("EHLO reply");
+    assert!(!session.output.windows(10).any(|part| part == b"AUTH PLAIN"));
+    let command = smtp::parse("AUTH PLAIN AGFsaWNlAHNlY3JldA==\r\n").expect("AUTH syntax");
+    let reply = requirement(&mut session, &command).expect("rejection");
+    reply.expect("push reply");
+    assert!(session.output.windows(3).any(|part| part == b"502"));
+}
+
+/// Submission по неявному TLS рекламирует AUTH PLAIN.
+#[test]
+fn submission_still_advertises_authentication() {
+    let mut session = smtp_session_with(Some(test_tls_config()), None);
+    session.inbound = false;
+    session.output.clear();
+    ehlo(&mut session).expect("EHLO reply");
+    assert!(session.output.windows(10).any(|part| part == b"AUTH PLAIN"));
+}
+
+/// Plaintext submission без TLS не рекламирует AUTH и не принимает его.
+#[test]
+fn plaintext_submission_never_offers_authentication() {
+    let mut session = smtp_session();
+    session.inbound = false;
+    session.output.clear();
+    ehlo(&mut session).expect("EHLO reply");
+    assert!(!session.output.windows(10).any(|part| part == b"AUTH PLAIN"));
+    let command = smtp::parse("AUTH PLAIN AGFsaWNlAHNlY3JldA==\r\n").expect("AUTH syntax");
+    assert!(requirement(&mut session, &command).is_none());
+    super::super::smtp_auth::require_encryption(&mut session)
+        .expect("encryption gate")
+        .expect("push reply");
+    assert!(session.output.windows(3).any(|part| part == b"538"));
+}
+
+/// Plaintext submission со STARTTLS рекламирует только upgrade, не AUTH.
+#[test]
+fn starttls_submission_offers_upgrade_without_authentication() {
+    let mut session = smtp_session_with(None, Some(test_tls_config()));
+    session.inbound = false;
+    session.output.clear();
+    ehlo(&mut session).expect("EHLO reply");
+    assert!(session.output.windows(8).any(|part| part == b"STARTTLS"));
+    assert!(!session.output.windows(10).any(|part| part == b"AUTH PLAIN"));
+}
+
+/// Greeting не рекламируется, пока не получен вердикт хука на приёме соединения.
+#[test]
+fn greeting_waits_for_the_connect_hook_verdict() {
+    let mut session = smtp_session();
+    session.pending = Some(Pending::HookConnect);
+    session.send_greeting_if_ready().expect("deferred greeting");
+    assert!(session.output.is_empty());
+    session.pending = None;
+    session.send_greeting_if_ready().expect("greeting");
+    assert!(session.output.starts_with(b"220 "));
+}
+
 /// Создаёт реальный неблокирующий socket для владельца SMTP session.
 fn smtp_session() -> Session {
+    smtp_session_with(None, None)
+}
+
+/// Создаёт SMTP session с выбранными TLS режимами транспорта.
+fn smtp_session_with(
+    tls_config: Option<std::sync::Arc<rustls::ServerConfig>>,
+    starttls_config: Option<std::sync::Arc<rustls::ServerConfig>>,
+) -> Session {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind test socket");
     let client = std::net::TcpStream::connect(listener.local_addr().expect("local address"))
         .expect("connect test socket");
     let (server, _) = listener.accept().expect("accept test socket");
     drop(client);
-    Session::new(Kind::Smtp, server, 1, None, None).expect("create SMTP session")
+    Session::new(Kind::Smtp, server, 1, tls_config, starttls_config).expect("create SMTP session")
+}
+
+/// Готовит настоящий rustls ServerConfig с самоподписанным сертификатом.
+fn test_tls_config() -> std::sync::Arc<rustls::ServerConfig> {
+    let certificate = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()])
+        .expect("self-signed TLS test certificate");
+    let key = rustls::pki_types::PrivateKeyDer::Pkcs8(rustls::pki_types::PrivatePkcs8KeyDer::from(
+        certificate.signing_key.serialize_der(),
+    ));
+    let config = rustls::ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(vec![certificate.cert.der().clone()], key)
+        .expect("TLS server config");
+    std::sync::Arc::new(config)
 }
