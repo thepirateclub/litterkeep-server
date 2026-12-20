@@ -418,8 +418,14 @@ unavailable.
 
 Verified by unit tests in `src/hooks/tests.rs` (frame codec, field parsing,
 verdict normalisation, quarantine only at `data_end`, the failure breaker) and
-by reactor tests of the SMTP answer strings. A live run against an external
-filter process was not recorded.
+by reactor tests of the SMTP answer strings. A live run of 2026-12-20 drove the
+running server with an external filter process (`tests/blackbox/hook_filter.py`)
+and an independent client (`tests/blackbox/hook_live_acceptance.py`): 15 checks
+passed, covering `reject` and `tempfail` at `rcpt_to` and `data_end`, quarantine
+into `Junk` at `data_end`, quarantine normalised to `accept` at `rcpt_to`,
+`451 4.7.1 filter unavailable` for a broken filter and exactly 5 filter
+connections before the circuit opened. Sieve non-execution during quarantine and
+the `outbound` point were not exercised.
 ## systemd
 
 `deploy/litterkeep-server.service` uses `Type=notify`; the process signals
