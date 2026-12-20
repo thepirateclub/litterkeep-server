@@ -8,5 +8,6 @@ pub mod config;
 pub mod imap;
 pub mod mime_view;
 pub mod net;
+pub mod session;
 pub mod sieve;
 pub mod smtp;
