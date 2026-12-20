@@ -4,4 +4,5 @@
 
 pub mod api;
 pub mod config;
+pub mod imap;
 pub mod net;
