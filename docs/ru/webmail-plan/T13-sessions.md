@@ -8,7 +8,7 @@
 
 **Интерфейсы:**
 - Использует: `imap::Client` из T4; `ring` (`SystemRandom`) уже есть в `webmail/Cargo.toml` с T1.
-- Предоставляет: `session::{SessionId, Session, SessionStore}` как в общем контракте; `SessionId::generate() -> io::Result<SessionId>`, `SessionId::parse(&str) -> Option<SessionId>`, `SessionId::as_str(&self) -> &str`.
+- Предоставляет: `session::{SessionId, Session, SessionStore}` как в общем контракте; `SessionId::generate() -> io::Result<SessionId>`, `SessionId::parse(&str) -> Option<SessionId>`, `SessionId::as_str(&self) -> &str`; `SessionStore::insert` возвращает `io::Result<SessionId>` и сообщает о сбое источника случайных чисел, а не зацикливается.
 
 `Arc<Session>` разделяется с обработчиками, поэтому `touch` хранит скользящий срок жизни в записи хранилища, а не в `Session.expires_at`.
 
@@ -31,7 +31,7 @@ fn expired_entry(deadline: Instant) -> Entry {
 #[test]
 fn session_insert_get_and_remove_round_trip() {
     let store = SessionStore::new(Duration::from_secs(60));
-    let id = store.insert("alice@litterkeep.test".to_owned(), b"secret".to_vec());
+    let id = store.insert("alice@litterkeep.test".to_owned(), b"secret".to_vec()).expect("session id");
     assert_eq!(id.as_str().len(), 64);
     assert_eq!(SessionId::parse(id.as_str()), Some(id.clone()));
     let session = store.get(&id).expect("session");
@@ -136,20 +136,14 @@ pub struct SessionStore { ttl: Duration, entries: Mutex<HashMap<SessionId, Entry
 impl SessionStore {
     /// Создает пустое хранилище с заданным сроком жизни сессии.
     pub fn new(ttl: Duration) -> Self { Self { ttl, entries: Mutex::new(HashMap::new()) } }
-    /// Создает сессию и возвращает ее идентификатор.
-    pub fn insert(&self, account: String, password: Vec<u8>) -> SessionId {
+    /// Создает сессию и возвращает ее идентификатор; отказ источника случайности возвращается наружу.
+    pub fn insert(&self, account: String, password: Vec<u8>) -> io::Result<SessionId> {
         let deadline = Instant::now() + self.ttl;
-        // Слабый идентификатор не выдается: повторяем, пока источник не ответит.
-        let id = loop {
-            match SessionId::generate() {
-                Ok(id) => break id,
-                Err(_) => {}
-            }
-        };
+        let id = SessionId::generate()?;
         let session = Session { account, password, expires_at: deadline, imap: Mutex::new(None) };
         let mut entries = self.lock();
         entries.insert(id.clone(), Entry { session: Arc::new(session), expires_at: deadline });
-        id
+        Ok(id)
     }
     /// Возвращает живую сессию; просроченную удаляет.
     pub fn get(&self, id: &SessionId) -> Option<Arc<Session>> {

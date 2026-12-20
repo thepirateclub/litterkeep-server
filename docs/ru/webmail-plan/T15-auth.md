@@ -43,7 +43,7 @@ fn cookies_and_errors_follow_the_contract() {
 #[tokio::test]
 async fn extractor_and_session_endpoints_follow_the_session_state() {
     let state = test_state(PathBuf::new(), std::time::Duration::from_secs(60));
-    let id = state.sessions.insert("alice@litterkeep.test".to_owned(), b"secret".to_vec());
+    let id = state.sessions.insert("alice@litterkeep.test".to_owned(), b"secret".to_vec()).expect("session id");
     let cookie = format!("lk_session={}", id.as_str());
     let (mut parts, _) = request("GET", "/", Some(&cookie)).into_parts();
     let Auth(account) = Auth::from_request_parts(&mut parts, &state).await.expect("auth");
@@ -56,7 +56,7 @@ async fn extractor_and_session_endpoints_follow_the_session_state() {
     assert_eq!(cleared, "lk_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0");
     assert!(state.sessions.get(&id).is_none());
     let expired = test_state(PathBuf::new(), std::time::Duration::ZERO);
-    let id = expired.sessions.insert("alice@litterkeep.test".to_owned(), b"secret".to_vec());
+    let id = expired.sessions.insert("alice@litterkeep.test".to_owned(), b"secret".to_vec()).expect("session id");
     let (mut parts, _) = request("GET", "/", Some(&format!("lk_session={}", id.as_str()))).into_parts();
     assert_eq!(Auth::from_request_parts(&mut parts, &expired).await.err(), Some(ApiError::Unauthorized));
     let task = tokio::spawn(std::future::pending::<()>()); task.abort(); let failed = task.await.expect_err("cancelled"); assert!(matches!(blocking_failed(failed), ApiError::BadGateway(_)));
@@ -190,7 +190,7 @@ async fn create_session(
         client.login(&login_account, &attempt)?;
         Ok(client)
     }).await.map_err(blocking_failed)?.map_err(|_| ApiError::Unauthorized)?;
-    let id = state.sessions.insert(account.clone(), password);
+    let id = state.sessions.insert(account.clone(), password).map_err(|_| ApiError::BadGateway("session id generation failed".to_owned()))?;
     let Some(session) = state.sessions.get(&id) else { return Err(ApiError::Unauthorized); };
     let mut slot = session.imap.lock().unwrap_or_else(PoisonError::into_inner);
     *slot = Some(client);

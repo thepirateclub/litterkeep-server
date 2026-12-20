@@ -7,7 +7,7 @@ Part of the webmail implementation plan. Read [README.md](README.md) first: it h
 - Modify: `webmail/src/api/mod.rs`
 **Interfaces:**
 - Consumes: `api::auth::Auth` and `api::upstream::with_client` from T15, `mime_view::{Attachment, MessageView, build}` from T11, `Client::{fetch_message, fetch_part, fetch_summaries}` from T7.
-- Produces: `api::messages::{routes, build_message_detail, parse_uid, parse_section, content_disposition, attachment_headers}`; the handlers use the T15 rule for the IMAP work.
+- Produces: `api::messages::{routes, build_message_detail, parse_uid, parse_section, content_disposition, attachment_headers}`; the handlers use the T15 rule for the IMAP work. Typed DTOs with `#[derive(Serialize)]` are allowed instead of `serde_json::Value` in the handlers of this task, as long as the JSON shape stays the same as in the README section and the tests of this task pass unchanged.
 - [ ] **Step 1: Write the failing tests**
 Create `webmail/src/api/messages_tests.rs`:
 ```rust

@@ -7,7 +7,7 @@
 - Изменить: `webmail/src/api/mod.rs`
 **Интерфейсы:**
 - Использует: `api::auth::Auth` и `api::upstream::with_client` из T15, `mime_view::{Attachment, MessageView, build}` из T11, `Client::{fetch_message, fetch_part, fetch_summaries}` из T7.
-- Предоставляет: `api::messages::{routes, build_message_detail, parse_uid, parse_section, content_disposition, attachment_headers}`; обработчики используют правило T15 для работы с IMAP.
+- Предоставляет: `api::messages::{routes, build_message_detail, parse_uid, parse_section, content_disposition, attachment_headers}`; обработчики используют правило T15 для работы с IMAP. В обработчиках этой задачи вместо `serde_json::Value` разрешены типизированные DTO с `#[derive(Serialize)]`, если форма JSON остаётся такой же, как в разделе README, а тесты этой задачи проходят без изменений.
 - [ ] **Шаг 1: Написать падающие тесты**
 Создайте `webmail/src/api/messages_tests.rs`:
 ```rust

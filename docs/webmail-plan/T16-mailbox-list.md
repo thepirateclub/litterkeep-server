@@ -7,7 +7,7 @@ Part of the webmail implementation plan. Read [README.md](README.md) first: it h
 - Modify: `webmail/src/api/mod.rs`
 **Interfaces:**
 - Consumes: `api::auth::Auth` and `api::upstream::with_client` from T15, `imap::mailbox::Mailbox` from T6, `imap::fetch::{Address, MessageSummary}` from T5, `Client::{select_readonly, search_uids, fetch_summaries}` from T6 and T7.
-- Produces: `api::mailboxes::{routes, PAGE_SIZE, ListParams, ParsedList, parse_list_params, page_window, search_criteria, build_message_list}`. `page_window(page) -> (skip, count)` with `skip = (page - 1) * PAGE_SIZE`; `search_uids(criteria, skip, count)` returns `SearchPage { uids, total }` with ascending UIDs and `total` from the ESEARCH COUNT; `build_message_list` sorts messages by UID descending; `Path<String>` already percent-decodes the folder name.
+- Produces: `api::mailboxes::{routes, PAGE_SIZE, ListParams, ParsedList, parse_list_params, page_window, search_criteria, build_message_list}`. `page_window(page) -> (skip, count)` with `skip = (page - 1) * PAGE_SIZE`; `search_uids(criteria, skip, count)` returns `SearchPage { uids, total }` with ascending UIDs and `total` from the ESEARCH COUNT; `build_message_list` sorts messages by UID descending; `Path<String>` already percent-decodes the folder name. Typed DTOs with `#[derive(Serialize)]` are allowed instead of `serde_json::Value` in the handlers of this task, as long as the JSON shape stays the same as in the README section and the tests of this task pass unchanged.
 - [ ] **Step 1: Write the failing tests**
 Create `webmail/src/api/mailboxes_tests.rs`:
 ```rust

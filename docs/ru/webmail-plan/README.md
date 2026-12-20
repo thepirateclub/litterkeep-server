@@ -230,7 +230,7 @@ pub struct Session { pub account: String, pub password: Vec<u8>, pub expires_at:
 pub struct SessionStore { /* Mutex<HashMap<SessionId, Entry>>, Entry { session: Arc<Session>, expires_at: Instant } */ }
 impl SessionStore {
     pub fn new(ttl: Duration) -> Self;
-    pub fn insert(&self, account: String, password: Vec<u8>) -> SessionId;
+    pub fn insert(&self, account: String, password: Vec<u8>) -> io::Result<SessionId>;
     pub fn get(&self, id: &SessionId) -> Option<Arc<Session>>;
     pub fn remove(&self, id: &SessionId);
     pub fn touch(&self, id: &SessionId);

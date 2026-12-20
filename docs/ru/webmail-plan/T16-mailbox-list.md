@@ -7,7 +7,7 @@
 - Изменить: `webmail/src/api/mod.rs`
 **Интерфейсы:**
 - Использует: `api::auth::Auth` и `api::upstream::with_client` из T15, `imap::mailbox::Mailbox` из T6, `imap::fetch::{Address, MessageSummary}` из T5, `Client::{select_readonly, search_uids, fetch_summaries}` из T6 и T7.
-- Предоставляет: `api::mailboxes::{routes, PAGE_SIZE, ListParams, ParsedList, parse_list_params, page_window, search_criteria, build_message_list}`. `page_window(page) -> (skip, count)` при `skip = (page - 1) * PAGE_SIZE`; `search_uids(criteria, skip, count)` возвращает `SearchPage { uids, total }` с UID по возрастанию и `total` из ESEARCH COUNT; `build_message_list` сортирует письма по UID по убыванию; `Path<String>` уже декодирует имя папки из percent-кодирования.
+- Предоставляет: `api::mailboxes::{routes, PAGE_SIZE, ListParams, ParsedList, parse_list_params, page_window, search_criteria, build_message_list}`. `page_window(page) -> (skip, count)` при `skip = (page - 1) * PAGE_SIZE`; `search_uids(criteria, skip, count)` возвращает `SearchPage { uids, total }` с UID по возрастанию и `total` из ESEARCH COUNT; `build_message_list` сортирует письма по UID по убыванию; `Path<String>` уже декодирует имя папки из percent-кодирования. В обработчиках этой задачи вместо `serde_json::Value` разрешены типизированные DTO с `#[derive(Serialize)]`, если форма JSON остаётся такой же, как в разделе README, а тесты этой задачи проходят без изменений.
 - [ ] **Шаг 1: Написать падающие тесты**
 Создайте `webmail/src/api/mailboxes_tests.rs`:
 ```rust
