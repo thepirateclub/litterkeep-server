@@ -7,7 +7,7 @@
 ## The matrix format
 
 The full acceptance is in [`acceptance.tsv`](acceptance.tsv) - it is a TSV
-without escaping, 463 data rows plus the column header:
+without escaping, 464 data rows plus the column header:
 
 | Column | Value |
 |---|---|
@@ -21,7 +21,7 @@ The `status` values and their actual count in the current matrix:
 | Status | Count | Value |
 |---|---:|---|
 | `PASS` | 354 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 98 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
+| `PARTIAL` | 99 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
@@ -318,6 +318,40 @@ independent ManageSieve wire run with a variables or encoded-character script
 and raw octets, a third-party client and a formal RFC 5228 conformance corpus
 were not exercised; the blackbox Python capability expectations were updated
 but not executed.
+
+## Sieve body, T472
+
+Step 4 of the operations plan added the RFC 5173 `body` test to the internal
+Sieve profile and the ManageSieve advertisement. The parser accepts the match
+tags and the transform tags in any order with `:raw`, `:text` and `:content`
+and rejects a repeated transform, an unknown tag and an empty content type
+list. `:raw` searches the undecoded octets after the first empty line, found
+without a strict CRLF header parser; `:text` is the `:content "text"` subset,
+and `:content` filters the MIME parts by type or type/subtype with `variables`
+expansion in keys, content types and comparator. Matches never cross a part
+boundary; a multipart part is searched by prologue and epilogue, a
+`message/rfc822` or `message/global` part by the nested header, and the other
+leaves by the transfer-decoded bytes with UTF-8 conversion for `text/*` (a part
+that cannot be decoded falls back to its bytes locally). Wildcards do not set
+match variables. The MIME tree is cached per execution with the bounds of 16
+levels and 256 parts; each execution has a scan budget of 8 message sizes
+clamped to 16-256 MiB and 16 million shared glob steps, and exceeding it ends
+the script with `matcher-work-limit` and an implicit keep. The advertised
+`SIEVE` capability is now
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body`.
+
+Covered by `src/sieve/body_tests.rs` (10 tests), the parser tests
+`body_requires_capability_and_valid_transform_tags` and
+`body_validates_variable_namespaces_and_dynamic_comparator`, the shared glob
+budget test in `src/sieve/matching.rs`, the Store delivery test in
+`src/store/sieve_body_tests.rs`, the updated ManageSieve capability test and
+the blackbox Python capability expectations. The 2026-12-20 gate ran
+`cargo fmt --check`, strict
+`cargo clippy --locked --all-targets -- -D warnings` and the full library suite
+on Windows Rust 1.97.0: 1361 passed, 4 ignored. T472 stays PARTIAL: an
+independent ManageSieve wire run with a body script, a third-party client and a
+formal RFC 5173 conformance corpus were not exercised; the blackbox Python
+capability expectations were updated but not executed.
 ---
 
 [Documentation navigation](README.md) · [Project status](../STATUS.md) · [README](../README.md)

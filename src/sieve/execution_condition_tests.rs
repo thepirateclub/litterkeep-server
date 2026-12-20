@@ -9,6 +9,8 @@ fn context<'a>(headers: &'a [(String, String)]) -> MessageContext<'a> {
         size: 0,
         envelope_from: "",
         envelope_to: "",
+        raw: None,
+        body: BodyContext::new(0),
         variables_enabled: false,
     }
 }

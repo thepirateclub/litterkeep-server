@@ -9,6 +9,7 @@ pub(super) fn has_string_selector(condition: &Condition) -> bool {
         | Condition::Address { matcher, .. }
         | Condition::String { matcher, .. } => dynamic_comparator(&matcher.comparator),
         Condition::Metadata { matcher, .. } => dynamic_comparator(&matcher.comparator),
+        Condition::Body { matcher, .. } => dynamic_comparator(&matcher.comparator),
         Condition::Envelope { parts, matcher, .. } => {
             dynamic_comparator(&matcher.comparator) || parts.iter().any(dynamic_envelope_part)
         }

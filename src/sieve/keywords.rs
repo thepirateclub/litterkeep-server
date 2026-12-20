@@ -54,6 +54,7 @@ pub(super) enum TestWord {
     Exists,
     Size,
     String,
+    Body,
     Not,
     AllOf,
     AnyOf,
@@ -77,6 +78,7 @@ impl TestWord {
             "exists" => Self::Exists,
             "size" => Self::Size,
             "string" => Self::String,
+            "body" => Self::Body,
             "not" => Self::Not,
             "allof" => Self::AllOf,
             "anyof" => Self::AnyOf,
@@ -132,6 +134,7 @@ pub(super) enum CapabilityWord {
     Imap4Flags,
     MboxMetadata,
     SpecialUse,
+    Body,
     Unknown,
 }
 
@@ -152,6 +155,7 @@ impl CapabilityWord {
             "imap4flags" => Self::Imap4Flags,
             "mboxmetadata" => Self::MboxMetadata,
             "special-use" => Self::SpecialUse,
+            "body" => Self::Body,
             _ => Self::Unknown,
         }
     }
@@ -165,6 +169,27 @@ pub(super) enum MatchTag {
     Matches,
     Comparator,
     Unknown,
+}
+
+/// Tagged arguments RFC 5173 body transform.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum BodyTag {
+    Raw,
+    Text,
+    Content,
+    Unknown,
+}
+
+impl BodyTag {
+    /// Sieve tags нечувствительны к ASCII-регистру.
+    pub(super) fn parse(value: &str) -> Self {
+        match value.to_ascii_lowercase().as_str() {
+            ":raw" => Self::Raw,
+            ":text" => Self::Text,
+            ":content" => Self::Content,
+            _ => Self::Unknown,
+        }
+    }
 }
 
 /// Tagged argument RFC 3894 :copy для delivery actions.

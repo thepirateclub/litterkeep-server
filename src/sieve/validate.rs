@@ -1,6 +1,6 @@
 //! Статическая policy validation до атомарной публикации script версии.
 
-use super::ast::{Action, AddressPart, Capability, Command, Condition, Script};
+use super::ast::{Action, AddressPart, BodyTransform, Capability, Command, Condition, Script};
 #[path = "validate_dynamic.rs"]
 mod dynamic;
 #[path = "validate_namespace.rs"]
@@ -61,6 +61,10 @@ pub(super) fn script(script: &Script) -> Result<(), &'static str> {
         .requires
         .iter()
         .any(|value| matches!(value, Capability::SpecialUse));
+    let body = script
+        .requires
+        .iter()
+        .any(|value| matches!(value, Capability::Body));
     let policy = ValidationPolicy {
         fileinto,
         copy,
@@ -71,6 +75,7 @@ pub(super) fn script(script: &Script) -> Result<(), &'static str> {
         imap4flags,
         mboxmetadata,
         special_use,
+        body,
     };
     commands(&script.commands, 0, &mut count, policy)?;
     vacation_validation::actions(&script.commands, vacation, vacation_seconds, variables)
@@ -93,6 +98,7 @@ struct ValidationPolicy {
     imap4flags: bool,
     mboxmetadata: bool,
     special_use: bool,
+    body: bool,
 }
 
 fn commands(
@@ -307,6 +313,17 @@ fn condition_valid(
             ..
         } if !policy.subaddress => Err("subaddress extension must be required"),
         Condition::Address { names, matcher, .. } => string_match_valid(names.len(), matcher),
+        Condition::Body { transform, matcher } => {
+            if !policy.body {
+                return Err("body extension must be required");
+            }
+            if let BodyTransform::Content(types) = transform
+                && types.is_empty()
+            {
+                return Err("empty sieve body content type list");
+            }
+            matcher_keys_valid(matcher)
+        }
         Condition::Envelope { .. } if !policy.envelope => {
             Err("envelope extension must be required")
         }

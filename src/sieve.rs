@@ -19,6 +19,9 @@ mod auto_submitted;
 #[path = "sieve/auto_submitted_tests.rs"]
 mod auto_submitted_tests;
 #[cfg(test)]
+#[path = "sieve/body_tests.rs"]
+mod body_tests;
+#[cfg(test)]
 #[path = "sieve/copy_tests.rs"]
 mod copy_tests;
 #[path = "sieve/encoded_character.rs"]

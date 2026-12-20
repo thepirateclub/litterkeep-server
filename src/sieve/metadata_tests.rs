@@ -5,7 +5,7 @@ use super::*;
 
 fn run_condition(script: &str, queries: &mut StubMailboxQueries) -> DeliveryPlan {
     let parsed = parse(script).expect("valid script");
-    execute_with_context(&parsed, &[], 0, "", "", queries).expect("execute")
+    execute_with_context(&parsed, &[], 0, "", "", None, queries).expect("execute")
 }
 
 #[test]
@@ -140,7 +140,7 @@ fn metadata_runtime_rejects_invalid_expanded_annotation_and_skips_unsafe_mailbox
     )
     .expect("valid script");
     assert_eq!(
-        execute_with_context(&invalid_annotation, &[], 0, "", "", &mut catalog).map(|_| ()),
+        execute_with_context(&invalid_annotation, &[], 0, "", "", None, &mut catalog).map(|_| ()),
         Err(ExecutionError::VariableRuntime)
     );
 
@@ -149,6 +149,6 @@ fn metadata_runtime_rejects_invalid_expanded_annotation_and_skips_unsafe_mailbox
     )
     .expect("valid script");
     let plan =
-        execute_with_context(&unsafe_mailbox, &[], 0, "", "", &mut catalog).expect("execute");
+        execute_with_context(&unsafe_mailbox, &[], 0, "", "", None, &mut catalog).expect("execute");
     assert!(plan.keep);
 }

@@ -1,6 +1,6 @@
 //! Обходит string arguments AST для compile-time Sieve namespace checks.
 
-use super::super::ast::{Action, Condition};
+use super::super::ast::{Action, BodyTransform, Condition};
 
 /// Проверяет все динамические strings у одного action.
 pub(super) fn action(action: &Action) -> Result<(), &'static str> {
@@ -68,6 +68,13 @@ pub(super) fn condition(value: &Condition) -> Result<(), &'static str> {
         }
         Condition::String { sources, matcher } => {
             octets(sources)?;
+            octets(&matcher.keys)?;
+            comparator(&matcher.comparator)
+        }
+        Condition::Body { transform, matcher } => {
+            if let BodyTransform::Content(types) = transform {
+                octets(types)?;
+            }
             octets(&matcher.keys)?;
             comparator(&matcher.comparator)
         }

@@ -110,7 +110,7 @@ impl Store {
                 self,
                 account,
                 &headers,
-                raw.len(),
+                raw,
                 envelope_sender,
                 envelope_to,
             )?;

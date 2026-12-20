@@ -7,7 +7,7 @@
 ## Формат матрицы
 
 Полная приёмка лежит в [`acceptance.tsv`](../acceptance.tsv) - это TSV без
-экранирования, 463 строки данных плюс заголовок колонок:
+экранирования, 464 строки данных плюс заголовок колонок:
 
 | Колонка | Значение |
 |---|---|
@@ -21,7 +21,7 @@
 | Статус | Сколько | Значение |
 |---|---:|---|
 | `PASS` | 354 | Проверка выполнена и подтверждена независимым наблюдением |
-| `PARTIAL` | 98 | Подтверждена только часть границы, остальное названо явно в `evidence` |
+| `PARTIAL` | 99 | Подтверждена только часть границы, остальное названо явно в `evidence` |
 | `SUPERSEDED` | 7 | Ранняя контрольная точка, заменена более поздней проверкой |
 | `BLOCKED` | 1 | Проверка не могла быть выполнена по внешней причине |
 | `FAIL` | 1 | Проверка выполнена и не прошла |
@@ -310,6 +310,40 @@ Python. Проверочный прогон 2026-12-20 выполнил `cargo f
 encoded-character и сырыми октетами, сторонний клиент и формальный
 conformance corpus RFC 5228 не выполнялись; blackbox-ожидания capability на
 Python обновлены, но не исполнялись.
+
+## body в Sieve, T472
+
+Шаг 4 плана работ добавил тест RFC 5173 `body` во внутренний профиль Sieve и
+его рекламу в ManageSieve. Парсер принимает match-tags и transform-tags в любом
+порядке с `:raw`, `:text` и `:content` и отвергает повторный transform,
+неизвестный тег и пустой список content types. `:raw` ищет в необработанных
+октетах после первой пустой строки, найденной без строгого CRLF-парсера
+заголовков; `:text` - подмножество `:content "text"`, а `:content` фильтрует
+MIME-части по типу или паре type/subtype с раскрытием `variables` в ключах,
+content types и comparator. Совпадения не переходят границу части;
+multipart-часть ищется в prologue и epilogue, `message/rfc822` или
+`message/global` - в заголовке вложенного письма, а остальные leaf-части - в
+декодированных по transfer encoding байтах с приведением `text/*` к UTF-8
+(недекодируемая часть локально откатывается на свои байты). Wildcard-ы не
+обновляют match variables. MIME-дерево кэшируется на одно исполнение и
+ограничено 16 уровнями и 256 частями; у исполнения есть бюджет сканирования в 8
+размеров письма с границами 16-256 MiB и 16 миллионов общих glob-шагов, а его
+исчерпание завершает скрипт ошибкой `matcher-work-limit` и implicit keep.
+Рекламируемая capability `SIEVE` теперь равна
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body`.
+
+Покрыто `src/sieve/body_tests.rs` (10 тестов), parser-тестами
+`body_requires_capability_and_valid_transform_tags` и
+`body_validates_variable_namespaces_and_dynamic_comparator`, тестом общего
+glob-бюджета в `src/sieve/matching.rs`, Store delivery-тестом в
+`src/store/sieve_body_tests.rs`, обновлённым тестом capability ManageSieve и
+blackbox-ожиданиями capability на Python. Проверочный прогон 2026-12-20
+выполнил `cargo fmt --check`, строгий
+`cargo clippy --locked --all-targets -- -D warnings` и полный библиотечный
+набор на Windows Rust 1.97.0: 1361 passed, 4 ignored. T472 остаётся PARTIAL:
+независимый ManageSieve wire-прогон со скриптом body, сторонний клиент и
+формальный conformance corpus RFC 5173 не выполнялись; blackbox-ожидания
+capability на Python обновлены, но не исполнялись.
 ---
 
 [Навигация по документации](README.md) · [Статус проекта](./STATUS.md) · [README](../../README.md)

@@ -12,6 +12,8 @@ use super::parser_values::{
 };
 #[path = "parser_actions.rs"]
 mod actions;
+#[path = "parser_body.rs"]
+mod body_parser;
 #[path = "parser_size.rs"]
 mod size_parser;
 #[path = "parser_string_test.rs"]
@@ -55,6 +57,7 @@ fn capability(value: String) -> Capability {
         CapabilityWord::Imap4Flags => Capability::Imap4Flags,
         CapabilityWord::MboxMetadata => Capability::MboxMetadata,
         CapabilityWord::SpecialUse => Capability::SpecialUse,
+        CapabilityWord::Body => Capability::Body,
         _ => Capability::Unsupported(value),
     }
 }
@@ -140,6 +143,7 @@ fn condition(input: &mut VecDeque<Token>) -> Result<Condition, &'static str> {
         }),
         TestWord::Size => size_parser::parse(input),
         TestWord::String => string_test_parser::parse(input),
+        TestWord::Body => body_parser::parse(input),
         TestWord::HasFlag => has_flag(input),
         TestWord::MailboxExists => Ok(Condition::MailboxExists(one_octet_string(input)?)),
         TestWord::Metadata => metadata(input),
@@ -280,45 +284,78 @@ fn envelope_part_selector(value: String) -> Result<EnvelopePartSelector, &'stati
     }
 }
 
+/// Состояние разобранных match-tags, общее для строковых tests.
+pub(super) struct MatchOptions {
+    kind: MatchType,
+    comparator: Comparator,
+    has_kind: bool,
+    has_comparator: bool,
+}
+
+impl MatchOptions {
+    /// Начинает разбор с RFC 5228 defaults :is и i;ascii-casemap.
+    pub(super) fn new() -> Self {
+        Self {
+            kind: MatchType::Is,
+            comparator: Comparator::AsciiCasemap,
+            has_kind: false,
+            has_comparator: false,
+        }
+    }
+
+    /// Поглощает текущий atom, только когда это поддерживаемый match-tag.
+    ///
+    /// false оставляет atom на месте: вызывающий разбор решает, его ли это
+    /// extension-tag или ошибка грамматики.
+    pub(super) fn parse_tag(&mut self, input: &mut VecDeque<Token>) -> Result<bool, &'static str> {
+        let Some(Token::Atom(tag)) = input.front() else {
+            return Ok(false);
+        };
+        let parsed = MatchTag::parse(tag);
+        let unknown_tag = matches!(parsed, MatchTag::Unknown) && tag.starts_with(':');
+        match (parsed, self.has_kind, self.has_comparator) {
+            (MatchTag::Is, false, _) => {
+                let _ = input.pop_front();
+                self.kind = MatchType::Is;
+                self.has_kind = true;
+                Ok(true)
+            }
+            (MatchTag::Contains, false, _) => {
+                let _ = input.pop_front();
+                self.kind = MatchType::Contains;
+                self.has_kind = true;
+                Ok(true)
+            }
+            (MatchTag::Matches, false, _) => {
+                let _ = input.pop_front();
+                self.kind = MatchType::Matches;
+                self.has_kind = true;
+                Ok(true)
+            }
+            (MatchTag::Comparator, _, false) => {
+                let _ = input.pop_front();
+                self.comparator = parse_comparator(&one_string(input)?)?;
+                self.has_comparator = true;
+                Ok(true)
+            }
+            (MatchTag::Unknown, _, _) if unknown_tag => Err("unsupported sieve match tag"),
+            _ => Ok(false),
+        }
+    }
+
+    /// Возвращает выбранные match-type и comparator.
+    pub(super) fn finish(self) -> (MatchType, Comparator) {
+        (self.kind, self.comparator)
+    }
+}
+
 /// Разбирает разрешённые match-tags без смешивания с аргументами test-а.
 pub(super) fn match_options(
     input: &mut VecDeque<Token>,
 ) -> Result<(MatchType, Comparator), &'static str> {
-    let mut kind = MatchType::Is;
-    let mut selected_comparator = Comparator::AsciiCasemap;
-    let mut has_kind = false;
-    let mut has_comparator = false;
-    loop {
-        let Some(Token::Atom(tag)) = input.front() else {
-            return Ok((kind, selected_comparator));
-        };
-        match (MatchTag::parse(tag), has_kind, has_comparator) {
-            (MatchTag::Is, false, _) => {
-                let _ = input.pop_front();
-                kind = MatchType::Is;
-                has_kind = true;
-            }
-            (MatchTag::Contains, false, _) => {
-                let _ = input.pop_front();
-                kind = MatchType::Contains;
-                has_kind = true;
-            }
-            (MatchTag::Matches, false, _) => {
-                let _ = input.pop_front();
-                kind = MatchType::Matches;
-                has_kind = true;
-            }
-            (MatchTag::Comparator, _, false) => {
-                let _ = input.pop_front();
-                selected_comparator = parse_comparator(&one_string(input)?)?;
-                has_comparator = true;
-            }
-            (MatchTag::Unknown, _, _) if tag.starts_with(':') => {
-                return Err("unsupported sieve match tag");
-            }
-            _ => return Ok((kind, selected_comparator)),
-        }
-    }
+    let mut options = MatchOptions::new();
+    while options.parse_tag(input)? {}
+    Ok(options.finish())
 }
 
 fn parse_comparator(value: &str) -> Result<Comparator, &'static str> {

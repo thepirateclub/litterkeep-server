@@ -5,12 +5,15 @@ use crate::sieve::address;
 use crate::sieve::ast::{AddressPart, Condition, EnvelopePart, SizeRelation, StringMatch};
 use crate::sieve::matching::{self, MatchOutcome};
 use crate::sieve::variables::VariableStore;
+#[path = "execution_condition_body.rs"]
+mod body_test;
 #[path = "execution_condition_metadata.rs"]
 mod metadata;
 #[path = "execution_condition_special_use.rs"]
 mod special_use;
 #[path = "execution_condition_variables.rs"]
 mod variable_arguments;
+pub(super) use body_test::BodyContext;
 
 /// Неизменяемый контекст одного сообщения и его SMTP envelope.
 pub(super) struct MessageContext<'a> {
@@ -18,6 +21,8 @@ pub(super) struct MessageContext<'a> {
     pub(super) size: usize,
     pub(super) envelope_from: &'a str,
     pub(super) envelope_to: &'a str,
+    pub(super) raw: Option<&'a [u8]>,
+    pub(super) body: BodyContext,
     pub(super) variables_enabled: bool,
 }
 
@@ -135,6 +140,9 @@ pub(super) fn matches(
         }
         Condition::String { sources, matcher } => {
             string_matches(sources, matcher, store, variables)
+        }
+        Condition::Body { transform, matcher } => {
+            body_test::matches(transform, matcher, context, store, variables)
         }
         Condition::Exists { names } => {
             let names = variable_arguments::expand_strings(
@@ -321,10 +329,7 @@ fn match_octets(
     matcher: &StringMatch,
     variables: &mut MatchVariables,
 ) -> Result<bool, ExecutionError> {
-    let outcome = matching::evaluate_octets(value, matcher).map_err(|error| match error {
-        matching::MatchError::WorkLimit => ExecutionError::MatcherLimit,
-        matching::MatchError::UnresolvedComparator => ExecutionError::VariableRuntime,
-    })?;
+    let outcome = matching::evaluate_octets(value, matcher).map_err(map_match_error)?;
     match outcome {
         MatchOutcome::NoMatch => Ok(false),
         MatchOutcome::Match => Ok(true),
@@ -332,6 +337,14 @@ fn match_octets(
             variables.replace(value, captures);
             Ok(true)
         }
+    }
+}
+
+/// Переводит bounded matcher error в стабильный runtime код Sieve.
+fn map_match_error(error: matching::MatchError) -> ExecutionError {
+    match error {
+        matching::MatchError::WorkLimit => ExecutionError::MatcherLimit,
+        matching::MatchError::UnresolvedComparator => ExecutionError::VariableRuntime,
     }
 }
 

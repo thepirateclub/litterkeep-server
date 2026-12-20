@@ -93,14 +93,14 @@ fn mailboxexists_uses_the_supplied_resolver() {
     .expect("valid mailboxexists script");
 
     let mut existing_catalog = StubMailboxQueries::default().with_folder("Archive");
-    let existing = execute_with_context(&script, &[], 0, "", "", &mut existing_catalog)
+    let existing = execute_with_context(&script, &[], 0, "", "", None, &mut existing_catalog)
         .expect("execute existing");
     assert_eq!(existing.folder_names(), vec!["Archive"]);
     assert!(!existing.keep);
 
     let mut empty_catalog = StubMailboxQueries::default();
-    let missing =
-        execute_with_context(&script, &[], 0, "", "", &mut empty_catalog).expect("execute missing");
+    let missing = execute_with_context(&script, &[], 0, "", "", None, &mut empty_catalog)
+        .expect("execute missing");
     assert!(missing.folders.is_empty());
     assert!(missing.discard);
 }

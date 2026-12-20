@@ -42,14 +42,14 @@
 ### Sieve
 
 Рекламируемые расширения строго ограничены:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body`.
 
 RFC 5229 `variables` и RFC 5228 `encoded-character` рекламируются: `set` с
-шестью modifier-ами, проверка `string`, область видимости скрипта, captures и
-раскрытие переменных во время выполнения в условиях, действиях, селекторах,
-metadata и special-use атрибутах. Октеты сохраняются через лексер, переменные,
-сопоставление и действия; строгий UTF-8 нужен только на текстовых границах
-выполнения. `${hex:...}` и `${unicode:...}` декодируются до раскрытия.
+шестью modifier-ами, `string`, область скрипта, captures и раскрытие
+переменных в условиях, действиях, селекторах, metadata и special-use; октеты
+сохраняются через лексер и сопоставление, строгий UTF-8 только на текстовых
+границах; `${hex:...}` и `${unicode:...}` декодируются до раскрытия.
+RFC 5173 `body` рекламируется с `:raw`, `:content` и `:text`.
 
 ### Хранилище и доставка
 

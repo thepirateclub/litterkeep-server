@@ -24,6 +24,31 @@ pub(super) fn evaluate_octets(
     value: &[u8],
     matcher: &StringMatch,
 ) -> Result<MatchOutcome, MatchError> {
+    evaluate_with(value, matcher, |value, key, comparator| {
+        glob::captures(value, key, comparator)
+    })
+}
+
+/// Сравнивает с общим бюджетом glob-шагов, расходуемым между вызовами.
+pub(super) fn evaluate_octets_shared_glob(
+    value: &[u8],
+    matcher: &StringMatch,
+    remaining_steps: &mut usize,
+) -> Result<MatchOutcome, MatchError> {
+    evaluate_with(value, matcher, |value, key, comparator| {
+        glob::captures_with_budget(value, key, comparator, remaining_steps)
+    })
+}
+
+/// Общий проход по keys с подставляемой стратегией glob-сопоставления.
+fn evaluate_with<F>(
+    value: &[u8],
+    matcher: &StringMatch,
+    mut glob_captures: F,
+) -> Result<MatchOutcome, MatchError>
+where
+    F: FnMut(&[u8], &[u8], &Comparator) -> Result<Option<Vec<Vec<u8>>>, glob::GlobError>,
+{
     if matches!(matcher.comparator, Comparator::Variable(_)) {
         return Err(MatchError::UnresolvedComparator);
     }
@@ -37,7 +62,7 @@ pub(super) fn evaluate_octets(
                 true => MatchOutcome::Match,
                 false => MatchOutcome::NoMatch,
             },
-            MatchType::Matches => match glob::captures(value, key, &matcher.comparator) {
+            MatchType::Matches => match glob_captures(value, key, &matcher.comparator) {
                 Ok(Some(captures)) => MatchOutcome::Captured(captures),
                 Ok(None) => MatchOutcome::NoMatch,
                 Err(glob::GlobError::WorkLimit) => return Err(MatchError::WorkLimit),
@@ -217,6 +242,20 @@ mod tests {
             true
         ));
         assert!(contains_folded("École".as_bytes(), "Éco".as_bytes(), true));
+    }
+
+    #[test]
+    fn shared_glob_budget_stops_work_across_evaluations() {
+        let matcher = StringMatch {
+            match_type: MatchType::Matches,
+            comparator: Comparator::Octet,
+            keys: vec![b"*x*".to_vec()],
+        };
+        let mut remaining = 0_usize;
+        assert!(matches!(
+            evaluate_octets_shared_glob(b"abcx", &matcher, &mut remaining),
+            Err(MatchError::WorkLimit)
+        ));
     }
 
     #[test]

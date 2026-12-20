@@ -9,7 +9,7 @@ pub(super) fn delivery_plan(
     store: &mut Store,
     account: &str,
     headers: &[(String, String)],
-    message_size: usize,
+    raw: &[u8],
     envelope_from: &str,
     envelope_to: &str,
 ) -> io::Result<(
@@ -24,9 +24,10 @@ pub(super) fn delivery_plan(
     match sieve::execute_with_context(
         &script,
         headers,
-        message_size,
+        raw.len(),
         envelope_from,
         envelope_to,
+        Some(raw),
         &mut queries,
     ) {
         Ok(mut plan) => match apply_redirect_policy(&mut plan, headers) {

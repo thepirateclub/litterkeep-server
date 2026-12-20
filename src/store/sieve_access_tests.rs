@@ -384,3 +384,7 @@ mod metadata_tests;
 #[cfg(test)]
 #[path = "sieve_special_use_tests.rs"]
 mod special_use_tests;
+
+#[cfg(test)]
+#[path = "sieve_body_tests.rs"]
+mod body_tests;

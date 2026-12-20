@@ -11,7 +11,7 @@ fn catalog() -> StubMailboxQueries {
 
 fn run(script: &str, queries: &mut StubMailboxQueries) -> DeliveryPlan {
     let parsed = parse(script).expect("valid script");
-    execute_with_context(&parsed, &[], 0, "", "", queries).expect("execute")
+    execute_with_context(&parsed, &[], 0, "", "", None, queries).expect("execute")
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn specialuse_exists_expands_variables_and_rejects_invalid_results() {
     )
     .expect("valid script");
     assert_eq!(
-        execute_with_context(&invalid, &[], 0, "", "", &mut queries).map(|_| ()),
+        execute_with_context(&invalid, &[], 0, "", "", None, &mut queries).map(|_| ()),
         Err(ExecutionError::VariableRuntime)
     );
 }
@@ -182,7 +182,7 @@ fn fileinto_special_use_falls_back_to_default_and_validates_variables() {
     )
     .expect("valid script");
     assert_eq!(
-        execute_with_context(&invalid_attribute, &[], 0, "", "", &mut queries).map(|_| ()),
+        execute_with_context(&invalid_attribute, &[], 0, "", "", None, &mut queries).map(|_| ()),
         Err(ExecutionError::VariableRuntime)
     );
 
@@ -191,7 +191,7 @@ fn fileinto_special_use_falls_back_to_default_and_validates_variables() {
     )
     .expect("valid script");
     assert_eq!(
-        execute_with_context(&invalid_default, &[], 0, "", "", &mut queries).map(|_| ()),
+        execute_with_context(&invalid_default, &[], 0, "", "", None, &mut queries).map(|_| ()),
         Err(ExecutionError::VariableRuntime)
     );
 }

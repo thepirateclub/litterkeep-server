@@ -31,11 +31,7 @@ fn invalid_script_does_not_become_a_delivery_plan() {
 /// Неизвестные или ещё не реализованные расширения не принимаются молча.
 #[test]
 fn selected_unimplemented_extension_requirements_fail_closed() {
-    for source in [
-        "require \"body\"; keep;",
-        "require \"reject\"; keep;",
-        "require \"mailboxid\"; keep;",
-    ] {
+    for source in ["require \"reject\"; keep;", "require \"mailboxid\"; keep;"] {
         assert!(
             parse(source).is_err(),
             "accepted unsupported extension: {source}"
@@ -174,4 +170,61 @@ fn address_tags_and_comparator_names_ignore_ascii_case() {
     let script = parse(source).expect("case-insensitive address options");
     let plan = execute_with_envelope(&script, &[], 0, "", "Alice@example.test");
     assert!(plan.expect("execute address test").keep);
+}
+
+/// RFC 5173: body требует capability и не допускает неоднозначные теги.
+#[test]
+fn body_requires_capability_and_valid_transform_tags() {
+    assert!(parse("if body :raw :contains \"x\" { keep; }").is_err());
+    assert!(parse("require \"body\"; keep;").is_ok());
+    assert!(parse("require \"body\"; if body \"x\" { keep; }").is_ok());
+    assert!(parse("require \"body\"; if body :raw :contains \"x\" { keep; }").is_ok());
+    assert!(parse("require \"body\"; if body :text :is \"x\" { keep; }").is_ok());
+    assert!(
+        parse("require \"body\"; if BODY :CONTENT [\"text\"] :MATCHES :COMPARATOR \"I;OCTET\" \"x\" { keep; }")
+            .is_ok()
+    );
+    assert!(
+        parse("require \"body\"; if body :contains :comparator \"i;octet\" :raw \"x\" { keep; }")
+            .is_ok()
+    );
+    for source in [
+        "require \"body\"; if body :raw :text \"x\" { keep; }",
+        "require \"body\"; if body :raw :raw \"x\" { keep; }",
+        "require \"body\"; if body :content \"text\" :raw \"x\" { keep; }",
+        "require \"body\"; if body :content \"text\" :content \"text/html\" \"x\" { keep; }",
+        "require \"body\"; if body :bogus \"x\" { keep; }",
+        "require \"body\"; if body :content :contains \"x\" { keep; }",
+        "require \"body\"; if body :raw :contains { keep; }",
+        "require \"body\"; if body :comparator \"i;octet\" :comparator \"i;octet\" \"x\" { keep; }",
+    ] {
+        assert!(
+            parse(source).is_err(),
+            "accepted invalid body script: {source}"
+        );
+    }
+}
+
+/// RFC 5173 §6: body использует variables в strings, но требует Variables для dynamic comparator.
+#[test]
+fn body_validates_variable_namespaces_and_dynamic_comparator() {
+    assert!(parse("require \"body\"; if body :comparator \"${cmp}\" \"x\" { keep; }").is_err());
+    assert!(
+        parse("require [\"body\", \"variables\"]; if body :comparator \"${cmp}\" \"x\" { keep; }")
+            .is_ok()
+    );
+    assert!(
+        parse("require [\"body\", \"variables\"]; if body :content \"${kind}\" :contains \"${key}\" { keep; }")
+            .is_ok()
+    );
+    for source in [
+        "require [\"body\", \"variables\"]; if body :content \"${env.kind}\" :contains \"x\" { keep; }",
+        "require [\"body\", \"variables\"]; if body :contains \"${env.key}\" { keep; }",
+        "require [\"body\", \"variables\"]; if body :comparator \"${env.cmp}\" \"x\" { keep; }",
+    ] {
+        assert!(
+            parse(source).is_err(),
+            "accepted invalid body namespace: {source}"
+        );
+    }
 }

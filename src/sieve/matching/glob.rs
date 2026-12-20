@@ -12,18 +12,25 @@ pub(super) fn captures(
     pattern: &[u8],
     comparator: &Comparator,
 ) -> Result<Option<Vec<Vec<u8>>>, GlobError> {
+    let mut remaining = MAX_GLOB_STEPS;
+    captures_with_budget(value, pattern, comparator, &mut remaining)
+}
+
+/// Сопоставляет с общим бюджетом шагов, разделяемым между вызовами.
+pub(super) fn captures_with_budget(
+    value: &[u8],
+    pattern: &[u8],
+    comparator: &Comparator,
+    remaining: &mut usize,
+) -> Result<Option<Vec<Vec<u8>>>, GlobError> {
     let (tokens, capture_count) = tokens(pattern);
     let mut capture_ranges = vec![None; capture_count];
     let mut choices = Vec::new();
     let mut value_position = 0_usize;
     let mut pattern_position = 0_usize;
-    let mut steps = 0_usize;
 
     loop {
-        steps = steps.saturating_add(1);
-        if steps > MAX_GLOB_STEPS {
-            return Err(GlobError::WorkLimit);
-        }
+        charge(remaining)?;
         match tokens.get(pattern_position).copied() {
             None if value_position == value.len() => {
                 return Ok(materialize(value, capture_ranges));
@@ -34,7 +41,7 @@ pub(super) fn captures(
                     &mut capture_ranges,
                     &mut value_position,
                     value.len(),
-                    &mut steps,
+                    remaining,
                 )?
                 else {
                     return Ok(None);
@@ -72,7 +79,7 @@ pub(super) fn captures(
                         &mut capture_ranges,
                         &mut value_position,
                         value.len(),
-                        &mut steps,
+                        remaining,
                     )?
                     else {
                         return Ok(None);
@@ -91,7 +98,7 @@ pub(super) fn captures(
                         &mut capture_ranges,
                         &mut value_position,
                         value.len(),
-                        &mut steps,
+                        remaining,
                     )?
                     else {
                         return Ok(None);
@@ -109,13 +116,10 @@ fn retry(
     captures: &mut [Option<Range<usize>>],
     value_position: &mut usize,
     value_length: usize,
-    steps: &mut usize,
+    remaining: &mut usize,
 ) -> Result<Option<usize>, GlobError> {
     loop {
-        *steps = steps.saturating_add(1);
-        if *steps > MAX_GLOB_STEPS {
-            return Err(GlobError::WorkLimit);
-        }
+        charge(remaining)?;
         let Some(choice) = choices.last_mut() else {
             return Ok(None);
         };
@@ -131,6 +135,17 @@ fn retry(
             return Ok(None);
         };
         return Ok(Some(choice.next_pattern));
+    }
+}
+
+/// Списывает один шаг glob-сопоставления из общего остатка.
+fn charge(remaining: &mut usize) -> Result<(), GlobError> {
+    match remaining.checked_sub(1) {
+        Some(value) => {
+            *remaining = value;
+            Ok(())
+        }
+        None => Err(GlobError::WorkLimit),
     }
 }
 

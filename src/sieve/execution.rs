@@ -144,6 +144,7 @@ pub fn execute_with_envelope(
         message_size,
         envelope_from,
         envelope_to,
+        None,
         &mut queries,
     )
 }
@@ -155,6 +156,7 @@ pub fn execute_with_context(
     message_size: usize,
     envelope_from: &str,
     envelope_to: &str,
+    raw: Option<&[u8]>,
     queries: &mut dyn MailboxQueries,
 ) -> Result<DeliveryPlan, ExecutionError> {
     execute_state_with_context(
@@ -163,6 +165,7 @@ pub fn execute_with_context(
         message_size,
         envelope_from,
         envelope_to,
+        raw,
         queries,
     )
     .map(|(plan, _)| plan)
@@ -184,6 +187,7 @@ fn execute_state(
         message_size,
         envelope_from,
         envelope_to,
+        None,
         &mut queries,
     )
 }
@@ -195,6 +199,7 @@ fn execute_state_with_context(
     message_size: usize,
     envelope_from: &str,
     envelope_to: &str,
+    raw: Option<&[u8]>,
     queries: &mut dyn MailboxQueries,
 ) -> Result<(DeliveryPlan, VariableStore), ExecutionError> {
     let mut state = ExecutionState {
@@ -223,6 +228,8 @@ fn execute_state_with_context(
         size: message_size,
         envelope_from,
         envelope_to,
+        raw,
+        body: condition::BodyContext::new(message_size),
         variables_enabled: script
             .requires
             .iter()

@@ -206,10 +206,10 @@ fn capability_advertises_supported_sieve_extensions() {
     assert!(
         response
             .windows(
-                b"\"SIEVE\" \"fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character\"".len()
+                b"\"SIEVE\" \"fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body\"".len()
             )
             .any(|part| part
-                == b"\"SIEVE\" \"fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character\"")
+                == b"\"SIEVE\" \"fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body\"")
     );
     assert!(
         response

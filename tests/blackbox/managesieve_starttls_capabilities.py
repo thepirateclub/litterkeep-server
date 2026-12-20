@@ -35,7 +35,7 @@ def require_capabilities(
     require_line(block, b'"SASL" "' + sasl + b'"\r\n')
     require_line(
         block,
-        b'"SIEVE" "fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character"\r\n',
+        b'"SIEVE" "fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body"\r\n',
     )
     require_line(block, b'"MAXREDIRECTS" "16"\r\n')
     require_line(block, b'"UNAUTHENTICATE"\r\n')

@@ -11,6 +11,7 @@
 - [Позиция сервера и история реализации](#позиция-сервера-и-история-реализации)
 - [RFC 5229 Variables: byte-exact профиль](#rfc-5229-variables-byte-exact-профиль)
 - [RFC 5228 encoded-character: byte-exact профиль](#rfc-5228-encoded-character-byte-exact-профиль)
+- [RFC 5173 body: ограниченный профиль](#rfc-5173-body-ограниченный-профиль)
 - [Историческая запись T421-T429](#историческая-запись-t421-t429)
 - [Развитие VariableStore и matcher backtracking](#развитие-variablestore-и-matcher-backtracking)
 - [Базовый RFC 5228: адресные списки](#базовый-rfc-5228-адресные-списки)
@@ -22,7 +23,7 @@
 IANA registry и не заменяет отдельные acceptance для каждого расширения.
 
 Реальный `SIEVE` capability из `src/managesieve/session.rs`:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body`.
 Проверка capability unit-тестом подтверждает именно этот список. Расширение
 считается поддержанным только когда оно рекламируется и имеет parser,
 валидацию, typed execution semantics и профильные тесты.
@@ -31,6 +32,13 @@ IANA registry и не заменяет отдельные acceptance для ка
 октетные границы AST/runtime вместо текстового `VariableStore` рекламируются
 и `variables`, и `encoded-character`. Остающаяся граница - живой ManageSieve
 wire-прогон с сырыми октетами и сторонний клиент; реклама этого не заявляет.
+
+Решение от 2026-12-20 (T472): `body` рекламируется после добавления
+ограниченного профиля RFC 5173 с `:raw`, `:content` и `:text`, MIME-aware
+обходом частей, запретом обновления match captures и бюджетами сканирования и
+glob на исполнение. Остающаяся граница - живой ManageSieve wire-прогон со
+скриптом body, сторонний клиент и формальный conformance corpus; реклама
+этого не заявляет.
 
 ### Статус расширений и следующие необходимые границы
 
@@ -42,7 +50,7 @@ wire-прогон с сырыми октетами и сторонний кли�
 | `vacation-seconds` | RFC 6131 | Реализовано, рекламируется | Остальные границы vacation и взаимодействие с расширениями требуют отдельного профиля. |
 | `variables` | [RFC 5229](https://www.rfc-editor.org/rfc/rfc5229.html) | Реализовано, рекламируется: `set` со всеми шестью modifier-ами, тест `string`, область видимости скрипта, match captures и раскрытие во время выполнения в строках условий и действий, целях `fileinto`/`redirect`, строках `vacation`, metadata и special-use атрибутах, comparator и envelope-part селекторах; значения и captures хранятся как октеты, строгий UTF-8 только на текстовых границах выполнения; `:length` считает валидные UTF-8 scalar values и каждый некорректный октет за один символ; decimal-ссылка на capture, переполняющая машинный индекс, отвергается при загрузке | Живой ManageSieve wire-прогон со скриптом variables и сторонний клиент остаются за пределами профиля; у namespace `variables.*` нет записываемых членов. |
 | `encoded-character` | [RFC 5228 §2.4.2.4](https://www.rfc-editor.org/rfc/rfc5228.html#section-2.4.2.4) | Реализовано, рекламируется: регистрозависимый `require "encoded-character"` декодирует `${hex:...}` в произвольные октеты и `${unicode:...}` в UTF-8 scalar values в строковых token-ах после quoted escape и dot-unstuffing, до раскрытия переменных; malformed-последовательности остаются буквальными, нескалярное Unicode-значение и раскодированное не-UTF-8 значение в текстовом поле дают parse error | Живой ManageSieve wire-прогон с сырыми октетами и сторонний клиент остаются за пределами профиля; полный RFC conformance corpus не формализован. |
-| `body` | [RFC 5173](https://www.rfc-editor.org/rfc/rfc5173.html) | Не реализовано, не рекламируется | MIME-aware `:raw`, `:content`, `:text`; не допускать совпадений через границы частей и ограничить CPU/память. |
+| `body` | [RFC 5173](https://www.rfc-editor.org/rfc/rfc5173.html) | Реализовано, рекламируется: `:raw` ищет в необработанном теле после первой пустой строки; `:text` - подмножество `:content "text"`; `:content` фильтрует MIME-части по типу или паре type/subtype с раскрытием `variables` в ключах и content types; совпадения не переходят границы частей, multipart-часть ищется в prologue и epilogue, `message/rfc822` и `message/global` в заголовке вложенного письма, остальные leaf-части в декодированных по transfer encoding байтах с приведением `text/*` к UTF-8 и локальным откатом на сырые байты; wildcard-ы не обновляют match variables; лимиты MIME 16 уровней и 256 частей, бюджет сканирования 8 размеров письма с границами 16-256 MiB и 16 миллионов общих glob-шагов | Живой ManageSieve wire-прогон со скриптом body и сторонний клиент остаются за пределами профиля; полный RFC conformance corpus не формализован; часть, которую не удалось декодировать, локально остаётся сырыми байтами вместо преобразованной строки. |
 | `reject`, `ereject` | [RFC 5429](https://www.rfc-editor.org/rfc/rfc5429.html) | Не реализовано, не рекламируется | Нужна Sieve evaluation до SMTP принятия DATA для protocol-level refusal; post-accept DSN не эквивалентен `ereject`. |
 | `imap4flags` | [RFC 5232](https://www.rfc-editor.org/rfc/rfc5232.html) | Реализовано, рекламируется: `setflag`, `addflag`, `removeflag`, `hasflag`, `keep :flags` и `fileinto :flags` пишут durable флаги и keywords mailbox link | Независимая клиентская совместимость и семантика флагов уже доставленного сообщения остаются за пределами профиля. |
 | IMAP events | [RFC 6785](https://www.rfc-editor.org/rfc/rfc6785.html) | Не реализовано, не рекламируется | Требуется определённый event context для Sieve execution; сами IMAP-флаги уже даёт рекламируемое расширение `imap4flags`. |
@@ -125,6 +133,49 @@ parse error, что покрыто тестом
 runtime применяется только там, где границе нужен текст. Векторы покрыты `src/sieve/encoded_character_tests.rs` и
 затронутыми наборами action, vacation и variables; живой ManageSieve-прогон с
 сырыми октетами и сторонний клиент остаются за пределами профиля.
+
+### RFC 5173 body: ограниченный профиль
+
+**Состояние после T472.** `body` рекламируется. Тест `body` принимает
+match-tags и transform-tags в любом порядке: `:raw`, `:text` и `:content` со
+списком content types, причём `:text` является transform по умолчанию.
+Повторный transform даёт parse error, неизвестный тег - ошибку, а пустой
+список content types - ошибку валидации; ключи, content types и comparator
+раскрываются под `variables` во время выполнения.
+
+`:raw` ищет в необработанных октетах после первой пустой строки, которую
+находит сканер, считающий пустой строкой строку без содержимого или только с
+CR, поэтому сообщение с синтаксически повреждённым header-блоком всё равно
+ищется (RFC 5173 §5.1). У письма из одних заголовков тела нет, и совпадения
+нет даже с пустым ключом. `:text` - подмножество `:content "text"`. `:content`
+использует MIME-дерево сообщения: пустой spec совпадает с любой частью, spec с
+одним слешем - с парой type/subtype, spec без слеша - с типом, а spec с
+несколькими слешами или слешем в начале либо в конце не совпадает ни с чем;
+сравнение типов регистронезависимо для ASCII. Совпадения не переходят границу
+части. Multipart-часть ищется в prologue и epilogue, `message/rfc822` или
+`message/global` - в заголовке вложенного письма, остальные leaf-части - в
+декодированных по transfer encoding байтах. Leaf-часть `text/*` приводится к
+UTF-8 через свой charset (по умолчанию `us-ascii`); часть с неизвестным
+charset или ошибкой декодирования локально откатывается на декодированные или
+сырые байты вместо преобразованной строки. Обходятся все дочерние части, а
+wildcard-ы не обновляют match variables (RFC 5173 §6).
+
+MIME-дерево строится один раз на исполнение и ограничено 16 уровнями и 256
+частями. У исполнения есть бюджет сканирования в 8 размеров письма с границами
+16-256 MiB и общий бюджет glob-шагов 16 000 000 шагов на все оценки одного
+скрипта; исчерпание любого из них завершает исполнение typed ошибкой
+`matcher-work-limit`, которую delivery planner превращает в implicit keep и
+diagnostic.
+
+Покрыто `src/sieve/body_tests.rs` (10 тестов), parser-тестами
+`body_requires_capability_and_valid_transform_tags` и
+`body_validates_variable_namespaces_and_dynamic_comparator`, тестом общего
+glob-бюджета в `src/sieve/matching.rs`, Store delivery-тестом в
+`src/store/sieve_body_tests.rs`, обновлённым тестом capability ManageSieve и
+blackbox-ожиданиями capability на Python. **Граница:** живой ManageSieve
+wire-прогон со скриптом body, сторонний клиент и формальный conformance corpus
+RFC 5173 остаются за пределами профиля.
+
 ### Историческая запись T421-T429
 
 Историческая запись T421-T429 ниже описывает состояние на даты тех этапов;

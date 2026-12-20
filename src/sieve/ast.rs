@@ -24,6 +24,8 @@ pub enum Capability {
     MboxMetadata,
     /// RFC 8579 special-use mailbox test and fileinto argument.
     SpecialUse,
+    /// RFC 5173 body test.
+    Body,
     Unsupported(String),
 }
 
@@ -143,6 +145,11 @@ pub enum Condition {
         sources: Vec<Vec<u8>>,
         matcher: StringMatch,
     },
+    /// RFC 5173 body test с выбранной проекцией тела письма.
+    Body {
+        transform: BodyTransform,
+        matcher: StringMatch,
+    },
     Exists {
         names: Vec<String>,
     },
@@ -193,6 +200,14 @@ pub enum Comparator {
     Octet,
     /// RFC 5229 string-argument comparator, раскрываемый при оценке test-а.
     Variable(String),
+}
+
+/// Проекция RFC 5173 тела письма до сравнения с key-list.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum BodyTransform {
+    Raw,
+    Content(Vec<Vec<u8>>),
+    Text,
 }
 
 /// Одна typed match-спецификация с ограниченным набором ключей.

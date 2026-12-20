@@ -11,6 +11,7 @@
 - [Server position and implementation history](#server-position-and-implementation-history)
 - [RFC 5229 Variables: byte-exact profile](#rfc-5229-variables-byte-exact-profile)
 - [RFC 5228 encoded-character: byte-exact profile](#rfc-5228-encoded-character-byte-exact-profile)
+- [RFC 5173 body: bounded profile](#rfc-5173-body-bounded-profile)
 - [Historical record T421-T429](#historical-record-t421-t429)
 - [Evolution of VariableStore and matcher backtracking](#evolution-of-variablestore-and-matcher-backtracking)
 - [Base RFC 5228: address lists](#base-rfc-5228-address-lists)
@@ -22,7 +23,7 @@ the compatibility with the modern Sieve clients. It is not a complete list of th
 IANA registry and does not replace the separate acceptance for each extension.
 
 The real `SIEVE` capability from `src/managesieve/session.rs`:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body`.
 A unit test of the capability confirms exactly this list. An extension is
 considered supported only when it is advertised and has a parser,
 the validation, the typed execution semantics and the profile tests.
@@ -32,6 +33,13 @@ octet AST/runtime boundaries replaced the textual `VariableStore`, both
 `variables` and `encoded-character` are advertised. The remaining boundary is a
 live ManageSieve wire run with raw octets and a third-party client; the
 advertisement does not claim those.
+
+Decision of 2026-12-20 (T472): `body` is advertised after the bounded RFC 5173
+profile was added with `:raw`, `:content` and `:text`, MIME-aware part
+traversal, no match captures and per-execution scan and glob work budgets. The
+remaining boundary is a live ManageSieve wire run with a body script, a
+third-party client and a formal conformance corpus; the advertisement does not
+claim those.
 
 ### Status of the extensions and the next necessary boundaries
 
@@ -43,7 +51,7 @@ advertisement does not claim those.
 | `vacation-seconds` | RFC 6131 | Implemented, advertised | The remaining vacation boundaries and the interaction with the extensions require a separate profile. |
 | `variables` | [RFC 5229](https://www.rfc-editor.org/rfc/rfc5229.html) | Implemented, advertised: `set` with all six modifiers, the `string` test, per-script scope, match captures and execution-time expansion in condition and action strings, `fileinto`/`redirect` targets, vacation strings, metadata and special-use attributes, comparator and envelope-part selectors; values and captures stay octets, strict UTF-8 only at textual runtime boundaries; `:length` counts valid UTF-8 scalar values and each invalid octet as one character; a decimal capture reference that overflows the machine index type is rejected at load | A live ManageSieve wire run with a variables script and a third-party client remain outside this profile; the `variables.*` namespace has no writable members. |
 | `encoded-character` | [RFC 5228 §2.4.2.4](https://www.rfc-editor.org/rfc/rfc5228.html#section-2.4.2.4) | Implemented, advertised: a case-sensitive `require "encoded-character"` decodes `${hex:...}` to arbitrary octets and `${unicode:...}` to UTF-8 scalar values in string tokens after the quoted escape and dot-unstuffing, before the variable expansion; malformed sequences stay literal and a non-scalar Unicode value is a parse error; a decoded non-UTF-8 value in a text-only field is a parse error | A live ManageSieve wire run with raw octets and a third-party client remain outside this profile; the full RFC conformance corpus is not formalized. |
-| `body` | [RFC 5173](https://www.rfc-editor.org/rfc/rfc5173.html) | Not implemented, not advertised | The MIME-aware `:raw`, `:content`, `:text`; do not allow the matches across the part boundaries and limit the CPU/memory. |
+| `body` | [RFC 5173](https://www.rfc-editor.org/rfc/rfc5173.html) | Implemented, advertised: `:raw` searches the undecoded body after the first empty line; `:text` is the `:content "text"` subset; `:content` filters MIME parts by type or type/subtype with `variables` expansion in keys and content types; matches never cross part boundaries, multipart parts are searched by prologue and epilogue, `message/rfc822` and `message/global` by the nested header, other leaves by the transfer-decoded bytes with UTF-8 conversion for `text/*` and a local raw byte fallback; wildcards do not set match variables; MIME bounds of 16 levels and 256 parts, scan budget of 8 message sizes clamped to 16-256 MiB and 16 million shared glob steps | A live ManageSieve wire run with a body script and a third-party client remain outside this profile; the full RFC conformance corpus is not formalized; a part that cannot be decoded uses a local byte fallback rather than a converted string. |
 | `reject`, `ereject` | [RFC 5429](https://www.rfc-editor.org/rfc/rfc5429.html) | Not implemented, not advertised | A Sieve evaluation before the SMTP acceptance of DATA is needed for the protocol-level refusal; a post-accept DSN is not equivalent to the `ereject`. |
 | `imap4flags` | [RFC 5232](https://www.rfc-editor.org/rfc/rfc5232.html) | Implemented, advertised: `setflag`, `addflag`, `removeflag`, `hasflag`, `keep :flags` and `fileinto :flags` write the durable mailbox link flags and keywords | The independent client interoperability and the flag semantics of an already delivered message remain outside this profile. |
 | IMAP events | [RFC 6785](https://www.rfc-editor.org/rfc/rfc6785.html) | Not implemented, not advertised | A defined event context for the Sieve execution is required; the IMAP flags themselves are provided by the already advertised `imap4flags` extension. |
@@ -125,6 +133,49 @@ runtime is applied only where a boundary needs text. The vectors are covered by
 `src/sieve/encoded_character_tests.rs` and the affected action, vacation and
 variables suites; a live ManageSieve run with raw octets and a third-party
 client remain outside this profile.
+
+### RFC 5173 body: bounded profile
+
+**State after T472.** `body` is advertised. The `body` test accepts the match
+tags and the transform tags in any order: `:raw`, `:text` and `:content` with a
+string-list of content types, with `:text` as the default transform. A repeated
+transform is a parse error, an unknown tag is an error, and an empty content
+type list is a validation error; keys, content types and the comparator are
+expanded under `variables` at execution time.
+
+`:raw` searches the undecoded octets after the first empty line, found by a
+scanner that treats an empty line, or a line with only CR, as the terminator,
+so a message whose header block is not a valid CRLF header is still searchable
+(RFC 5173 §5.1). A header-only message has no body and never matches, even
+against an empty key. `:text` is the `:content "text"` subset. `:content` uses
+the MIME tree of the message: an empty spec matches every part, a spec with one
+slash matches a type/subtype pair, a spec without a slash matches the type, and
+a spec with more than one slash or a leading or trailing slash matches nothing;
+type comparison is ASCII case-insensitive. Matches never cross a part boundary.
+A multipart part is searched by its prologue and epilogue, a `message/rfc822`
+or `message/global` part by the header of the nested message, and every other
+leaf by its transfer-decoded bytes. A `text/*` leaf is converted to UTF-8
+through its charset (default `us-ascii`); a part whose charset is unknown or
+whose decoding fails falls back to its decoded or raw bytes locally instead of
+a converted string. Every child is visited, and the wildcards never update the
+match variables (RFC 5173 §6).
+
+The MIME tree is built once per execution and is limited to 16 levels and
+256 parts. Each execution has a scan budget of 8 message sizes clamped to
+16-256 MiB and a shared glob step budget of 16 000 000 steps across the
+evaluations of one script; exceeding either budget ends the execution with the
+typed `matcher-work-limit` error, which the delivery planner turns into an
+implicit keep and a diagnostic.
+
+Covered by `src/sieve/body_tests.rs` (10 tests), the parser tests
+`body_requires_capability_and_valid_transform_tags` and
+`body_validates_variable_namespaces_and_dynamic_comparator`, the shared glob
+budget test in `src/sieve/matching.rs`, the Store delivery test in
+`src/store/sieve_body_tests.rs`, the updated ManageSieve capability test and
+the blackbox Python capability expectations. **Boundary:** a live ManageSieve
+wire run with a body script, a third-party client and a formal RFC 5173
+conformance corpus remain outside this profile.
+
 ### Historical record T421-T429
 
 The historical record T421-T429 below describes the state at the dates of those stages;
