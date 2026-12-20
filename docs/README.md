@@ -54,6 +54,7 @@ question and links to the others; you do not have to read them in order.
 | [webmail.md](webmail.md) | Roundcube webmail service: compose deployment, TLS and ManageSieve settings, folder subscriptions, live verification and boundaries |
 | [webmail-design.md](webmail-design.md) | Approved design of the project's own webmail: scope, architecture, components, data flows, errors, testing and stand |
 | [webmail-open-questions.md](webmail-open-questions.md) | Open technical questions of the webmail: HTTP stack, concurrency, session credentials, frontend, TLS, SMTP port |
+| [webmail-plan/README.md](webmail-plan/README.md) | Implementation plan of the first webmail version: global constraints, shared contract, JSON shapes, server facts and one file per task T1-T21 and F1-F6 |
 | [operations.md](operations.md) | Configuration, anti-abuse policy, control commands, metrics and alerts, TLS rotation, structured log, online backup and restore, deployment checklist and systemd units |
 
 ### Development journal
