@@ -18,6 +18,14 @@ the command line or through `tls_certificate` and `tls_key` in `server.conf`. An
 unknown CA or an invalid SAN is rejected. Rotation through `runtime tls-reload`
 affects new sessions only.
 
+Connection admission and failed-login blocking apply to every client address on
+SMTP, IMAP, POP3 and ManageSieve: global and per-address session limits, a
+connection rate window, and an authentication block after repeated failures. The
+tracking table is capped at 131072 peers. Control socket connections and the
+separate POPPASSD service are not counted, and login attempts from a blocked
+address receive only a temporary-unavailable answer that does not disclose
+account state.
+
 Every external account login is canonicalised through the local-domain enum
 policy. A full external-domain address never becomes a credential path or a Store
 owner. Mailbox, script and message operations always take the owner from the
@@ -33,7 +41,14 @@ all bounded. A stalled stage has a deadline; a slow reader loses only its own
 session lease.
 
 Server logs and the runtime control surface never contain passwords, TLS keys or
-mail bodies. The hook protocol carries envelope fields and, at `data_end` and
+mail bodies. The runtime control socket carries only lifecycle state and
+counters; it is created in the process temporary directory as
+`$TMPDIR/litterkeep-control-<pid>.sock` with mode 0600 and its path is stored in
+`<data-dir>/runtime.control` with mode 0600. The main systemd unit runs without
+`PrivateTmp=`, with `ReadWritePaths=/var/lib/litterkeep /tmp`,
+`NoNewPrivileges=true`, `ProtectSystem=strict`, `ProtectHome=true` and only
+`CAP_NET_BIND_SERVICE`; the POPPASSD unit keeps `PrivateTmp=true` and needs no
+capability. The hook protocol carries envelope fields and, at `data_end` and
 `outbound` that is after the DATA terminator and before an outgoing delivery, the
 raw message body to the configured filter socket: that socket is a trusted
 external process, and its `reason` string is sanitized to printable ASCII and

@@ -7,7 +7,7 @@
 ## The matrix format
 
 The full acceptance is in [`acceptance.tsv`](acceptance.tsv) - it is a TSV
-without escaping, 454 data rows plus the column header:
+without escaping, 458 data rows plus the column header:
 
 | Column | Value |
 |---|---|
@@ -20,8 +20,8 @@ The `status` values and their actual count in the current matrix:
 
 | Status | Count | Value |
 |---|---:|---|
-| `PASS` | 349 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 94 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
+| `PASS` | 354 | The check was performed and confirmed by an independent observation |
+| `PARTIAL` | 93 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
@@ -177,6 +177,32 @@ IMAP QUOTA, IMAP METADATA, Sieve `imap4flags` with `fileinto :create`, and the
 recorded decision not to advertise Sieve `variables`. Every row is `PARTIAL`:
 the behaviour is covered by unit and reactor tests and by the wave 6 gate, and
 the boundary that was not observed independently is named in `evidence`.
+
+## Operational readiness on a clean systemd host, T453-T454 and T463-T466
+
+Step 2 of the operations plan closed the operational boundary on a clean Fedora
+Linux 44 podman machine with systemd and a local CA, with four independent
+Python clients recorded in `tests/blackbox/operations_tls_acceptance.py` (61
+checks), `operations_abuse_acceptance.py` (36),
+`operations_lifecycle_acceptance.py` (42) and
+`operations_backup_acceptance.py` (46), 185 checks in total and 0 failures. T453
+and T454 became PASS: rotation under four concurrent TLS probe threads with an
+established SMTP TLS session kept the old certificate on the existing session
+and served the new leaf to new handshakes, and the systemd unit started,
+reloaded, restarted after SIGKILL and shut down gracefully with active SMTP,
+IMAP and ManageSieve sessions. T463 records the public TLS front-end and the
+anti-abuse policy (connection admission, per-IP session limits, connection rate
+and failed-login blocks) plus 12 unit tests in `src/abuse_tests.rs`; T465
+records the metrics exposition and the recommended alert thresholds, with the
+Alertmanager deployment explicitly not part of the run; T466 records online
+backup and restore of 303 message links with content verification. T464 stays
+PARTIAL: the systemd lifecycle was verified, but an actual reboot was avoided
+because the shared podman machine runs a foreign container, so autostart is
+confirmed only by `systemctl enable`, `is-enabled` and the `multi-user.target`
+wants symlink. The host was offline, so a local CA from
+`tests/blackbox/operations_pki.py` was used and no public CA or third-party mail
+client was involved. The deployment checklist is in
+[`operations.md`](operations.md#deployment-checklist).
 
 ---
 

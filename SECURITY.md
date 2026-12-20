@@ -48,9 +48,21 @@ undisclosed bugs:
   body. That socket is a trusted component of the deployment.
 - DKIM signing uses a PEM RSA private key named by `server.conf`;
   `must_change_password` accounts are refused until the password is changed.
+- Connection admission and failed-login blocks are enforced in the reactor with
+  configurable defaults, but they are not a substitute for a host firewall,
+  network filtering or an upstream anti-abuse service.
+- The runtime control socket is local only: it is created with mode 0600 in the
+  service temporary directory, its locator has mode 0600 in the data directory,
+  and it exposes lifecycle state and counters only.
 
 ## Deployment guidance
 
-Do not expose this server to the public internet. Bind it to loopback or to a
-private network, and put a reverse proxy with TLS termination and real
-anti-abuse policy in front of it before any external exposure.
+The server has native TLS listeners, a connection and failed-login anti-abuse
+policy, versioned systemd units with a single capability and local-only metrics;
+these were verified on a clean Fedora Linux 44 podman machine with a local CA
+(see `docs/operations.md`). It is still a research-grade implementation and is
+not claimed to be a hardened internet-facing product. Before any public
+exposure: install a CA-issued certificate, open only the required ports and
+restrict POPPASSD, deploy monitoring and alerting for the documented metrics and
+thresholds, schedule backups with restore drills, harden the host OS, test
+autostart across a reboot, and check interoperability with the intended clients.

@@ -1,9 +1,11 @@
 # Operations
 
-Day-to-day operation of a running server: control commands, TLS rotation,
-structured logs, backup and restore. Every claim below names the check that
-confirmed it; the live run is a `docker.io/library/rust:1.97-bookworm` container
-with `serve-mx` on `127.0.0.1`.
+Day-to-day operation of a running server: configuration, anti-abuse policy,
+control commands, metrics and alerts, TLS rotation, structured logs, backup and
+restore, and deployment as systemd units. Every claim below names the check that
+confirmed it. The operational acceptance run of 2026-12-20 used a clean
+`Fedora Linux 44` podman machine with systemd and a local test CA; earlier wire
+runs used `docker.io/library/rust:1.97-bookworm`.
 
 ## Configuration file
 
@@ -27,10 +29,79 @@ or relative to the data directory.
 | `log_level` | `info` | `error`, `warn`, `info` or `debug` |
 | `log_max_size` | 16 MiB | Rotation threshold |
 | `log_keep` | 5 | Kept generations, 1..100 |
+| `max_sessions` | 256 | Concurrent client sessions, 1..65536 |
+| `max_sessions_per_ip` | 64 | Concurrent sessions from one address, 1..65536 |
+| `connection_rate_limit` | 120 | Connection attempts per address inside one window, 1..1000000 |
+| `connection_rate_window_seconds` | 60 | Connection rate window, 1..86400 |
+| `auth_failure_limit` | 10 | Failed logins per address inside one window before a block, 1..10000 |
+| `auth_failure_window_seconds` | 300 | Failure counting window, 1..86400 |
+| `auth_block_seconds` | 300 | Authentication block duration, 1..604800 |
 
 Byte sizes accept an optional binary suffix `k`, `m` or `g` (case does not
 matter). Zero is rejected for `blob_quota`, and an inconsistent pair such as
-`max_message_size` above `blob_quota` is rejected at start-up.
+`max_message_size` above `blob_quota` is rejected at start-up. Every anti-abuse
+value is validated the same way: zero and values above the cap are rejected.
+
+## Anti-abuse policy
+
+The reactor applies connection admission and a failed-login block to every
+client address on the SMTP, IMAP, POP3 and ManageSieve listeners. Control socket
+connections and the separate POPPASSD service are not counted.
+
+Admission runs before a protocol greeting is sent:
+
+- The address table holds at most 131072 peers. Idle entries are pruned first;
+  when the table is still full a new address is refused with reason
+  `tracking_limit`.
+- Each address may make `connection_rate_limit` connection attempts in a fixed
+  window of `connection_rate_window_seconds`; further attempts are refused with
+  reason `connection_rate`. The attempt is counted before the session limits are
+  checked, so an attempt later refused by `max_sessions` or `max_sessions_per_ip`
+  still consumes the rate budget.
+- At most `max_sessions` sessions may be active across all listeners; a refusal
+  uses reason `max_sessions`.
+- At most `max_sessions_per_ip` sessions may be active from one address; a
+  refusal uses reason `max_sessions_per_ip`.
+
+A refused connection is closed immediately without a greeting. The permit of an
+accepted session is released when the session ends.
+
+Failed logins from one address are counted inside `auth_failure_window_seconds`.
+Reaching `auth_failure_limit` blocks authentication from that address for
+`auth_block_seconds` and clears the failure window. A blocked address can still
+open connections and use non-authentication commands, but every login attempt is
+answered with the protocol temporary-unavailable text:
+`454 4.7.0 authentication temporarily unavailable` for SMTP,
+`NO authentication temporarily unavailable` for IMAP,
+`-ERR authentication temporarily unavailable` for POP3 and
+`NO "authentication temporarily unavailable"` (quoted on the wire) for
+ManageSieve. Attempts during a block are not counted as new
+failures and do not extend the block. A successful login clears the failure
+window but does not lift an active block.
+
+Verified by `tests/blackbox/operations_abuse_acceptance.py` on the clean host (36
+checks, 0 failures) while restarting the systemd unit with three configurations:
+
+- `auth_failure_limit = 3`, `auth_block_seconds = 6`: three SMTP failures gave
+  535 each, then `auth_failures_total` grew by 3, `auth_blocks_total` by 1 and
+  `auth_blocked_ips` became 1; SMTP AUTH, IMAP LOGIN and POP3 PASS were refused
+  with the temporary-unavailable text; attempts during the block added no
+  failures; after expiry AUTH succeeded, `auth_blocked_ips` returned to 0 and
+  the block counter stayed 1.
+- `max_sessions = 4`, `max_sessions_per_ip = 2`: the second session from
+  127.0.0.1 was accepted and the third was closed without a greeting with
+  `max_sessions_per_ip` +1; sessions from 127.0.0.2 and 127.0.0.3 filled the
+  global limit and the next one was closed with `max_sessions` +1; the active
+  gauge was 4, a release allowed a replacement and the accepted total grew by 5.
+- `connection_rate_limit = 5`, `connection_rate_window_seconds = 5`: five
+  sessions from 127.0.0.5 were accepted, the sixth was closed with
+  `connection_rate` +1, and after the window a new connection was accepted, for
+  an accepted total of 6.
+
+Unit coverage: `src/abuse_tests.rs` (12 tests) covers defaults, range checks,
+all four rejection reasons including the tracking cap, block expiry, window
+reset and `server.conf` parsing. The default policy was also active during
+`operations_tls_acceptance.py`.
 
 ## Accounts, domains and aliases
 
@@ -119,9 +190,71 @@ reactor flushes pending control responses, so `runtime shutdown` prints
 `SHUTDOWN accepted` and only then the process ends. An empty answer is treated
 by the CLI as a failure.
 
-Verified: `health` printed `HEALTH ok sessions=0 tls=plain`, `metrics` printed the
-Prometheus exposition, `shutdown` printed `SHUTDOWN accepted` and the process
-exited with code 0.
+The socket itself is created in the process temporary directory as
+`$TMPDIR/litterkeep-control-<pid>.sock` with mode 0600; `<data-dir>/runtime.control`
+(mode 0600) stores its path. The main systemd unit therefore does not set
+`PrivateTmp=`: with a private `/tmp` the CLI cannot reach the socket and every
+command fails with `runtime control connection error`. The unit uses
+`ReadWritePaths=/var/lib/litterkeep /tmp` instead.
+
+Verified: earlier `health` printed `HEALTH ok sessions=0 tls=plain`, `metrics`
+printed the Prometheus exposition, `shutdown` printed `SHUTDOWN accepted` and the
+process exited with code 0. On the systemd host of 2026-12-20 `health` printed
+`HEALTH ok sessions=0 tls=starttls`, and `tls-reload`, `shutdown`, `backup` and
+`metrics` were exercised through the same socket from `ExecReload`, `ExecStop`
+and the acceptance scripts.
+
+## Metrics and alerts
+
+`runtime metrics` returns Prometheus text exposition through the control socket;
+there is no network HTTP endpoint. Expected collection is a local timer that runs
+the CLI as root and writes the output for a node exporter textfile collector, or
+an equivalent local probe. Every series carries `# HELP` and `# TYPE` lines; the
+live run checked this shape and the presence of the expected series names,
+including all four rejection labels.
+
+| Metric | Type | Meaning |
+|---|---|---|
+| `litterkeep_uptime_seconds` | gauge | Seconds since the reactor started serving (fractional) |
+| `litterkeep_sessions_active` | gauge | Client sessions currently owned by the reactor |
+| `litterkeep_sessions_limit` | gauge | Configured `max_sessions` |
+| `litterkeep_connections_accepted_total` | counter | Accepted client connections |
+| `litterkeep_connection_rejections_total{reason}` | counter | Rejections by `max_sessions`, `max_sessions_per_ip`, `connection_rate`, `tracking_limit` |
+| `litterkeep_auth_failures_total` | counter | Failed authentication attempts |
+| `litterkeep_auth_blocks_total` | counter | Authentication blocks started |
+| `litterkeep_auth_blocked_ips` | gauge | Peer addresses blocked at scrape time |
+| `litterkeep_tasks{state}` | gauge | Tasks by `ready`, `waiting`, `cancelling`, `completed`, `failed` |
+| `litterkeep_resources{state}` | gauge | Resources by `available`, `leased`, `quarantined`, `closed` |
+| `litterkeep_ready_queue_depth` | gauge | Ready tasks waiting for a resource |
+| `litterkeep_wait_registrations` | gauge | Versioned waits currently registered |
+| `litterkeep_tracked_events` | gauge | Events retained for wakeup generations |
+
+Suggested starting thresholds, to tune for the workload. The server does not
+enforce them and an Alertmanager deployment is not part of the recorded run:
+
+| Signal | Warning | Critical | Meaning |
+|---|---|---|---|
+| `sessions_active / sessions_limit` | > 0.8 for 5m | > 0.95 for 1m | Session capacity is being exhausted |
+| `increase(connection_rejections_total{reason="max_sessions"}[5m])` | > 0 | > 100 | Global limit reached; raise capacity or stop abuse |
+| `increase(connection_rejections_total{reason="max_sessions_per_ip"}[5m])` | > 0 | > 100 | One address holds too many sessions |
+| `increase(connection_rejections_total{reason="connection_rate"}[5m])` | > 0 | > 100 | Connection flood from one address |
+| `increase(connection_rejections_total{reason="tracking_limit"}[5m])` | > 0 | sustained | Address table is full; distributed source or idle churn |
+| `increase(auth_failures_total[5m])` | > 20 | > 100 | Password guessing or a broken client |
+| `increase(auth_blocks_total[5m])` | > 0 | > 5 | Blocks are starting |
+| `auth_blocked_ips` | > 0 for 5m | > 10 | Many addresses blocked at once |
+| `runtime health` probe or unit state | 1 failed probe | 3 consecutive failures | Process down or not answering |
+| `increase(tasks{state="failed"}[15m])` | > 0 | > 10 | Reactor task failures |
+| `ready_queue_depth` | > 0 for 15m | > 100 for 5m | Resource starvation |
+| `wait_registrations` | > 0 for 15m | unbounded growth | Stale waits |
+
+Disk space, TLS certificate expiry and host load are not part of `metrics` and
+must be monitored separately. The live acceptance run verified the exposition
+shape, the expected series names including all four rejection labels,
+`sessions_limit` = 64, the accepted connections counter, the auth failure counter
+and the absence of blocks after a successful login
+(`tests/blackbox/operations_tls_acceptance.py`), and the live rejection, block
+and active-session counters in each anti-abuse phase; `tracking_limit` is
+unit-tested only and appears as a zero-valued series.
 
 ## TLS material and rotation
 
@@ -140,6 +273,30 @@ Verified: a listener without TLS material answers
 `ERROR tls reload failed: tls material paths are not configured`. On a STARTTLS
 listener the SHA-256 fingerprint of the served certificate changed from
 `4b89b839...` to `88072b2d...` after `tls-reload`, without restarting.
+
+Public TLS front-end verified on the clean host by
+`tests/blackbox/operations_tls_acceptance.py` (61 checks, 0 failures) with the
+standard Python `ssl` client in strict mode (`CERT_REQUIRED` and
+`check_hostname`): SMTP 25, IMAP 143, POP3 110 and ManageSieve 4190 serve the
+leaf from `/etc/litterkeep/tls/cert.pem`, and a wrong hostname is rejected by
+the client. Before STARTTLS the SMTP EHLO hides `AUTH` and advertises
+`STARTTLS`; after STARTTLS it advertises `AUTH PLAIN`. Inbound mail is accepted
+without AUTH over TLS and over plaintext, authenticated submission accepts the
+own address and refuses a spoofed sender with 550, a wrong password answers 535
+and the correct one 235. POP3 STLS, ManageSieve STARTTLS with SASL PLAIN, IMAP
+STARTTLS and the delivered bodies read back over IMAP passed in the same run.
+The host is offline, so a local CA generated by
+`tests/blackbox/operations_pki.py` was used instead of a public CA; no
+third-party mail client was involved.
+
+Rotation under load was verified on the same host by
+`tests/blackbox/operations_lifecycle_acceptance.py`: with four concurrent TLS
+probe threads and an established SMTP TLS session on leaf1, leaf2 was installed
+and `runtime tls-reload` answered `TLS reload ok`. New handshakes observed
+leaf2, while the established session answered NOOP 250 and kept the leaf1
+fingerprint; 117 handshakes completed with 0 errors and the log recorded
+`material reloaded for new sessions`. Leaf1 was then restored with a second
+reload.
 
 ## Structured log
 
@@ -177,14 +334,31 @@ Two ways to take the same consistent copy of the data directory:
 
 Both skip `writer.lock` and `runtime.control`, refuse a destination inside the
 source or an existing destination, copy without following symlinks, sync every
-file and directory, and run `check` on the copy before answering. The online
-form never blocks the reactor: sessions keep being served while the owner
-copies, and only one backup runs at a time.
+file and directory, and run `check` on the copy before answering. The lock file
+that `check` creates in the copy is removed afterwards, so a backup contains
+neither lock nor control file. The online form never blocks the reactor:
+sessions keep being served while the owner copies, and only one backup runs at
+a time.
 
-Verified: with a delivered message in the mailbox, `runtime backup` answered
-`BACKUP ok files=13 bytes=1608 referenced_blobs=1 orphan_blobs=0` while the
-listener kept serving. A second backup to the same destination answered
-`ERROR backup failed: backup destination already exists`.
+Verified on the clean host of 2026-12-20 by
+`tests/blackbox/operations_backup_acceptance.py` (46 checks, 0 failures): alice
+held 3 earlier messages plus 250 appended messages of 12532 bytes and bob held
+50 appended messages of 6384 bytes, giving 303 message links and 3517256 bytes
+in the data directory. While the service kept serving, `runtime backup`
+answered
+`BACKUP ok files=324 bytes=3517319 referenced_blobs=303 orphan_blobs=0` in
+0.01 s, the copy had no `runtime.control` or `writer.lock`, and a second backup
+to the same destination answered
+`ERROR backup failed: backup destination already exists`. After the snapshot a
+new message was delivered to alice (253 -> 254 messages). The unit was stopped,
+the old directory renamed aside, `restore` printed
+`RESTORE ok mailboxes=2 message_links=303 referenced_blobs=303 orphan_blobs=0 pending_deliveries=0`,
+`check` printed
+`CHECK ok mailboxes=2 message_links=303 referenced_blobs=303 orphan_blobs=0 pending_deliveries=0`,
+and after `chown -R litterkeep:litterkeep` the unit started. Over IMAP the restored
+mailboxes had 253 and 50 messages with UIDVALIDITY 1, identical SHA-256 and
+length for control UIDs 0, 123, 249 of alice and 0, 49 of bob, and the
+post-backup message was absent.
 
 ## Restore
 
@@ -196,12 +370,19 @@ Restore is an explicit command, never an implicit overwrite:
    refused with `restore destination is not empty`.
 3. The command copies the backup and runs `check` on the result, printing
    `RESTORE ok mailboxes=<n> message_links=<n> ...`.
-4. Start the server on the restored data directory.
+4. If the command ran as root, give the restored tree to the service account:
+   `chown -R litterkeep:litterkeep <data-dir>`. When `check` is run separately
+   as root before the start, run the chown again afterwards: `check` creates
+   `<data-dir>/writer.lock` as the invoking user, and a root-owned lock stops
+   the `litterkeep` unit from opening the Store.
+5. Start the server on the restored data directory.
 
-Verified: the copy taken online passed `check` with
-`mailboxes=1 message_links=1 referenced_blobs=1 orphan_blobs=0`, and the
-profile test `restore_rebuilds_a_working_store_from_a_backup` confirms that UID
-and exact message bytes survive a full restore.
+Verified: the live online copy created from 303 message links passed `check`
+with
+`mailboxes=2 message_links=303 referenced_blobs=303 orphan_blobs=0 pending_deliveries=0`,
+and the profile test `restore_rebuilds_a_working_store_from_a_backup` confirms
+that UID and exact message bytes survive a full restore and that neither the
+copy nor the restored directory keeps the verification lock.
 
 ## Maildir import and mailcow migration
 
@@ -343,7 +524,14 @@ Rules:
 
 Verified by unit tests: the whole dialogue, the failure limit, the bounds and
 the rotation through the Admin layer against a real data directory. A live wire
-run against a running service was not performed.
+run with an independent Python TLS client
+(`tests/blackbox/poppassd_password_change.py`, 19 checks, matrix T450) covered
+the full `USER`/`PASS`/`NEWPASS` change and the refusal rules. The systemd unit
+was exercised on the clean host by `operations_lifecycle_acceptance.py`: the
+unit is enabled and active, serves its implicit TLS certificate, answers
+`+OK poppassd ready`, `+OK send PASS` and `+OK send NEWPASS`, restarts after
+`SIGKILL` with a new PID and the same certificate, stops cleanly and leaves
+IMAP working. Not verified: a third-party POPPASSD client.
 
 ## Incoming MX and MX routing
 
@@ -498,3 +686,156 @@ readiness and stopping through `NOTIFY_SOCKET`. `ExecReload` calls
 shutdown go through the same control socket as manual operation. OS signal
 handling is not used: it would require `unsafe` or a new dependency, and both
 are forbidden in this project.
+
+Unit properties that matter in operation:
+
+- `User=litterkeep`, `Group=litterkeep`, `StateDirectory=litterkeep`.
+- `ExecStart` binds ports 25, 143, 110 and 4190, all below 1024. The unit grants
+  only `CAP_NET_BIND_SERVICE` through `AmbientCapabilities=` and
+  `CapabilityBoundingSet=`; no other capability is kept.
+- `NoNewPrivileges=true`, `ProtectSystem=strict`, `ProtectHome=true` and
+  `ReadWritePaths=/var/lib/litterkeep /tmp`. `PrivateTmp=true` is deliberately
+  absent because the control socket path in `runtime.control` points into
+  `/tmp` (see "Control socket").
+- `Restart=on-failure`, `RestartSec=5` and `LimitNOFILE=65536`.
+- `deploy/litterkeep-server-poppassd.service` is `Type=simple`, runs as the same
+  account and has no control socket, so it keeps `PrivateTmp=true`; port 1996 is
+  above 1024 and needs no capability.
+
+Verified on the clean host of 2026-12-20 by
+`tests/blackbox/operations_lifecycle_acceptance.py` (42 checks, 0 failures):
+both units reported `is-enabled` = `enabled`; `systemctl start` reached `active`
+and `runtime health` answered; `systemctl reload` exited 0 and logged
+`material reloaded for new sessions`; `SIGKILL` of the main PID was followed by
+a new PID in `active` state (51923 -> 51974 in that run); `runtime shutdown`
+with an open SMTP transaction, a TLS SMTP connection, an IMAP session and a
+ManageSieve session returned `SHUTDOWN accepted`, the unit became `inactive`
+with `Result=success`, the log recorded `shutdown requested` and
+`shutdown completed`, all four peers observed a closed socket, and
+`systemctl start` brought the unit back; the POPPASSD unit served its implicit TLS dialogue,
+survived `SIGKILL` with a new PID (52017 -> 52064) and stopped cleanly without
+disturbing IMAP.
+
+Not verified: an actual reboot of the host. The shared podman machine runs a
+foreign container, so a reboot was avoided; autostart is confirmed by
+`systemctl enable` and `is-enabled` and by the standard `multi-user.target`
+wants symlink, not by a boot observation. A bare-metal host was not available;
+the clean environment is a Fedora Linux 44 podman machine.
+
+### Deployment checklist
+
+This is the order executed on the clean podman machine before the four
+acceptance runs. Run as root on Linux with systemd and use a CA-issued
+certificate in production.
+
+1. Install the binary, the service account and the directories.
+
+```sh
+install -m 0755 target/release/litterkeep-server /usr/local/bin/litterkeep-server
+useradd --system --home-dir /var/lib/litterkeep --shell /sbin/nologin --user-group litterkeep
+install -d -m 0755 /etc/litterkeep /etc/litterkeep/tls
+install -d -m 0750 -o litterkeep -g litterkeep /var/lib/litterkeep
+```
+
+2. Install the CA, certificate chain and key. The certificate must cover every
+   client-facing DNS name and IP in its SAN; the service needs read access to
+   the key and clients need the issuing CA.
+
+```sh
+install -m 0644 -o root -g root ca.pem /etc/litterkeep/tls/ca.pem
+install -m 0644 -o root -g litterkeep cert.pem /etc/litterkeep/tls/cert.pem
+install -m 0640 -o root -g litterkeep key.pem /etc/litterkeep/tls/key.pem
+```
+
+For the offline acceptance run only, the local CA and two leaves were generated
+with
+`python3 tests/blackbox/operations_pki.py --out /etc/litterkeep/tls/pki --name mail.litterkeep.test`,
+the PKI directory was set to mode 0700, leaf 1 was installed as `cert.pem` and
+`key.pem`, and `mail.litterkeep.test` resolved to 127.0.0.1 through
+`/etc/hosts` for the duration of the run.
+
+3. Create accounts from password files outside the repository. The file holds
+   one password line; it is never passed in argv or printed. For the acceptance
+   scripts create `alice@litterkeep.test`, `bob@litterkeep.test` and
+   `changer@litterkeep.test`.
+
+```sh
+umask 077
+mkdir -p /root/litterkeep-secrets
+python3 -c "import secrets; print(secrets.token_hex(16))" > /root/litterkeep-secrets/alice.pw
+litterkeep-server user add alice@litterkeep.test --data-dir /var/lib/litterkeep --password-file /root/litterkeep-secrets/alice.pw
+```
+
+Use 8 to 40 characters when POP3 is used: RFC 1939 limits the `USER` and
+`PASS` arguments to 40 characters, and a longer `PASS` is treated as an invalid
+command with `-ERR invalid command for state`.
+
+4. Write `server.conf` and give the data directory to the service account.
+   The explicit values below are the ones used by the acceptance run; without
+   the file the defaults from the configuration table apply, and
+   `operations_tls_acceptance.py` expects `litterkeep_sessions_limit` = 64.
+
+```sh
+cat > /var/lib/litterkeep/server.conf <<'EOF'
+log_file = logs/server.log
+log_level = info
+max_sessions = 64
+max_sessions_per_ip = 16
+connection_rate_limit = 1000
+connection_rate_window_seconds = 60
+auth_failure_limit = 10
+auth_failure_window_seconds = 300
+auth_block_seconds = 10
+EOF
+chown -R litterkeep:litterkeep /var/lib/litterkeep
+chmod 0640 /var/lib/litterkeep/server.conf
+```
+
+5. Install and enable the units, start the main service and check readiness.
+
+```sh
+install -m 0644 deploy/litterkeep-server.service deploy/litterkeep-server-poppassd.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable litterkeep-server litterkeep-server-poppassd
+systemctl start litterkeep-server
+systemctl is-active litterkeep-server
+litterkeep-server runtime health --data-dir /var/lib/litterkeep
+```
+
+Expected: `active` and `HEALTH ok sessions=0 tls=starttls`. Open only the
+required ports in the firewall (25, 143, 110, 4190) and restrict 1996 to trusted
+networks or loopback; the shipped unit binds `0.0.0.0` for all listeners.
+
+6. Check reload, metrics and a maintenance stop.
+
+```sh
+systemctl reload litterkeep-server
+systemctl show -p Result --value litterkeep-server
+litterkeep-server runtime metrics --data-dir /var/lib/litterkeep
+litterkeep-server runtime shutdown --data-dir /var/lib/litterkeep
+systemctl start litterkeep-server
+```
+
+`reload` exits 0 and logs `material reloaded for new sessions`; `metrics`
+prints the Prometheus exposition; `shutdown` answers `SHUTDOWN accepted` and
+the unit reaches `inactive` with `Result=success`; `systemctl start` brings it
+back. A crash can be simulated with
+`kill -9 $(systemctl show -p MainPID --value litterkeep-server)`; systemd
+restarts the unit after `RestartSec=5` with a new PID.
+
+7. The acceptance scripts used in the recorded run (they need the accounts and
+   config above):
+
+```sh
+python3 tests/blackbox/operations_tls_acceptance.py --alice-password-file /root/litterkeep-secrets/alice.pw
+python3 tests/blackbox/operations_abuse_acceptance.py --alice-password-file /root/litterkeep-secrets/alice.pw
+python3 tests/blackbox/operations_lifecycle_acceptance.py --changer-password-file /root/litterkeep-secrets/changer.pw --alice-password-file /root/litterkeep-secrets/alice.pw
+python3 tests/blackbox/operations_backup_acceptance.py --alice-password-file /root/litterkeep-secrets/alice.pw --bob-password-file /root/litterkeep-secrets/bob.pw
+```
+
+They passed 61, 36, 42 and 46 checks with 0 failures. The abuse script and the
+other scripts rewrite `server.conf` and restart the unit during the run; after
+running them, restore the intended `server.conf` and restart the unit. The
+backup check appends 300 messages to the alice and bob mailboxes, stops the
+unit, renames the data directory aside, restores it and removes its temporary
+directories; run it only on an acceptance host.

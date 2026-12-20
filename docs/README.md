@@ -49,7 +49,7 @@ question and links to the others; you do not have to read them in order.
 | [acceptance.md](acceptance.md) | Final acceptance per task: what was confirmed and how |
 | [acceptance.tsv](acceptance.tsv) | Machine-readable acceptance matrix |
 | [client-setup.md](client-setup.md) | Connecting a mail client, the verified profile and the actual result on a device |
-| [operations.md](operations.md) | Control commands, TLS rotation, structured log, online backup and restore, systemd unit |
+| [operations.md](operations.md) | Configuration, anti-abuse policy, control commands, metrics and alerts, TLS rotation, structured log, online backup and restore, deployment checklist and systemd units |
 
 ### Development journal
 

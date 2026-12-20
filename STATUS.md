@@ -44,23 +44,24 @@ Review date: **2026-12-20**. Sources: `README.md`, `docs/imap-profile.md`,
 | Outgoing MX routing | **PARTIAL** | MX resolver and route selection: `/etc/resolv.conf` nameservers and options, MX sort by preference, CNAME chain, A/AAAA fallback, null MX, failover only on a connection error, at most 8 route pools. Covered by unit tests and a live run against a local stub resolver and a local stub MX (`tests/blackbox/mx_outbound_acceptance.py`, 5 checks, preference order and failover after a refused connection); delivery to a real remote MX was not tested | [operations](docs/operations.md#incoming-mx-and-mx-routing) |
 | Incoming MX listener | **PARTIAL** | `serve-mx` and `serve-mx-starttls`: SMTP without `AUTH`, without relay, local recipients only. Reactor tests and a live wire run from an independent client (`tests/blackbox/mx_inbound_acceptance.py`, 8 checks, message read back over IMAP after a restart); `serve-mx-starttls` on the wire and a real DNSBL or rate limit front-end were not exercised | [operations](docs/operations.md#incoming-mx-and-mx-routing) |
 | Registry and offline administration | **PARTIAL** | Versioned checksummed registry, built-in test profile replaced by the first explicit domain, `user`/`domain`/`alias`, `must_change_password` gate, account quotas, aliases up to 8 hops. Covered by `src/admin_tests.rs` and `src/registry/tests.rs` and by a live three-phase run (`tests/blackbox/registry_cli_acceptance.py`, 23 checks): listings and `check`, must_change login refused, alias delivery, second Store writer refused, CLI write invisible to the running snapshot and visible after a restart; registry writes from several CLI processes at the same time were not exercised | [operations](docs/operations.md#accounts-domains-and-aliases) |
-| Configuration file | **PARTIAL** | Strict `server.conf` parser for limits, log, TLS material, DKIM and hooks, covered by unit tests; start-up effects were confirmed for limits, log and TLS rotation in the container run | [operations](docs/operations.md#configuration-file) |
+| Configuration file | **PARTIAL** | Strict `server.conf` parser for limits, anti-abuse policy, log, TLS material, DKIM and hooks, covered by unit tests; start-up effects were confirmed live for limits, anti-abuse policy (three restarted configurations), log and TLS rotation | [operations](docs/operations.md#configuration-file) |
 | DKIM signing | **PARTIAL** | RSA-2048 PKCS#1 v1.5 SHA-256 with relaxed/relaxed canonicalisation, `dkim-record` and `dkim-sign`; `src/dkim/tests.rs` and a live delivery whose signature was checked by an independent verifier (`tests/blackbox/dkim_live_acceptance.py`). Key rotation and validation by a real receiving MTA were not exercised | [operations](docs/operations.md#dkim) |
 | Filter hooks | **PARTIAL** | Hook protocol v1 over a Unix-domain socket, verdict normalisation, quarantine only at `data_end`, 5-failure breaker; `src/hooks/tests.rs`, reactor tests and a live run with an external filter process (15 checks, `tests/blackbox/hook_live_acceptance.py`). Sieve non-execution during quarantine and the `outbound` point were not exercised | [operations](docs/operations.md#hooks) |
 | IMAP QUOTA (RFC 9208) | **PARTIAL** | `GETQUOTAROOT`, `GETQUOTA` and the `STORAGE` resource in 1024-octet units; `SETQUOTA` is always refused; wire tests and a live network run (`tests/blackbox/imap_quota_metadata_acceptance.py`, APPEND within and beyond the quota, usage unchanged after a refusal) | [imap-profile](docs/imap-profile.md) |
 | IMAP METADATA (RFC 5464) | **PARTIAL** | `GETMETADATA`/`SETMETADATA` over a durable `LKMD` v1 journal with entry, value and count limits; wire tests and a live network run with the limits and a restart; a value sent as a literal is refused with `BAD invalid command syntax` | [imap-profile](docs/imap-profile.md) |
-| Operational tooling | **PARTIAL** | `init`, `seed`, `check` and `backup` have independent runs; `user`/`domain`/`alias` and `import-mailcow` have live runs (`tests/blackbox/registry_cli_acceptance.py`, `tests/blackbox/mailcow_import_acceptance.py`, matrix T449, T451); `restore`, `import-maildir`, `sieve-errors` and the `runtime` control commands are covered by tests only (matrix T448, T454) | [operations](docs/operations.md) |
-| POPPASSD | **PARTIAL** | Separate implicit-TLS service, POP3-like dialogue, rotation through the Admin layer; covered by tests and by a live wire run with an independent Python TLS client (19 checks, `tests/blackbox/poppassd_password_change.py`); a third-party client and the systemd unit were not exercised | [operations](docs/operations.md#poppassd) |
+| Operational tooling | **PARTIAL** | `init`, `seed`, `check` and `backup` have independent runs; `user`/`domain`/`alias`, `import-mailcow`, `backup`, `restore` and the `runtime` control commands have live runs (`tests/blackbox/registry_cli_acceptance.py`, `mailcow_import_acceptance.py`, `operations_backup_acceptance.py`, `operations_lifecycle_acceptance.py`, matrix T449, T451, T453, T454, T466); `import-maildir` and `sieve-errors` are covered by tests only (matrix T448) | [operations](docs/operations.md) |
+| POPPASSD | **PARTIAL** | Separate implicit-TLS service, POP3-like dialogue, rotation through the Admin layer; covered by tests and by a live wire run with an independent Python TLS client (19 checks, `tests/blackbox/poppassd_password_change.py`); a third-party client was not exercised; the systemd unit was verified in the lifecycle run (T464) | [operations](docs/operations.md#poppassd) |
+| Deployment on a systemd host | **PARTIAL** | Native TLS front-end, anti-abuse policy, metrics exposition with documented alert thresholds, online backup and restore at volume, and systemd unit lifecycle verified on a clean Fedora Linux 44 podman machine with a local CA (`tests/blackbox/operations_*_acceptance.py`, 185 checks in four scripts, matrix T453, T454, T463-T466). Not verified: an actual reboot (shared podman machine with a foreign container), a public CA-issued certificate, a bare-metal host and an Alertmanager deployment | [operations](docs/operations.md#deployment-checklist) |
 | Maildir import and mailcow migration | **PARTIAL** | Offline Maildir++ import through the single Store owner with a resumable journal, mailcow vmail layout, aliases from an export, Sieve scripts; `import-mailcow` recognises mail_crypt and Dovecot-LZ4 files and restores CRLF line endings. Live run of 2026-12-20 against mailcow dovecot 2.3.21.1-6 in podman (`tests/blackbox/mailcow_import_acceptance.py`): dry-run counted the encrypted store, a dovecot plaintext export migrated 1 account, 2 aliases, 2 messages in INBOX and Junk and the active Sieve script, read back over IMAP and ManageSieve. A raw encrypted store is not decrypted by the importer; mailcow SQL state, password hashes and per-account quotas were not transferred | [operations](docs/operations.md#maildir-import-and-mailcow-migration) |
 
 ## Acceptance in numbers
 
-The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 454 checks:
+The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 458 checks:
 
 | Status | Count | Meaning |
 |---|---:|---|
-| `PASS` | 349 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 94 | Only part of the boundary is confirmed, the rest is named explicitly |
+| `PASS` | 354 | The check was performed and confirmed by an independent observation |
+| `PARTIAL` | 93 | Only part of the boundary is confirmed, the rest is named explicitly |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
@@ -184,11 +185,28 @@ owner.
 `import-mailcow` import mail offline through the single Store owner; `restore`
 rebuilds a store from a backup; `dkim-record` and `dkim-sign` work with the DKIM
 key; `serve-poppassd-tls` changes passwords over implicit TLS. `server.conf` (or
-`LITTERKEEP_CONFIG`) sets limits, log policy, TLS material, DKIM and hooks.
+`LITTERKEEP_CONFIG`) sets limits, anti-abuse policy, log policy, TLS material,
+DKIM and hooks. The systemd units under `deploy/` were exercised on a clean
+Fedora Linux 44 podman machine: start, reload, restart after `SIGKILL`, graceful
+shutdown with active connections and the POPPASSD unit
+(`tests/blackbox/operations_lifecycle_acceptance.py`, 42 checks).
+
+Connection admission (`max_sessions`, `max_sessions_per_ip`,
+`connection_rate_limit`) and failed-login blocks (`auth_failure_limit`,
+`auth_block_seconds`) apply to every client address on SMTP, IMAP, POP3 and
+ManageSieve; the policy is verified by `src/abuse_tests.rs` (12 tests) and
+`tests/blackbox/operations_abuse_acceptance.py` (36 checks). `runtime metrics`
+exposes Prometheus text through the local control socket; recommended warning
+and critical thresholds are in
+[`docs/operations.md`](docs/operations.md#metrics-and-alerts). `runtime backup`
+and `restore` were verified on 303 message links
+(`tests/blackbox/operations_backup_acceptance.py`, 46 checks).
 
 The runtime control socket returns only lifecycle metadata: task state,
 generation-protected IDs and held resources. Message bodies, passwords and TLS
-keys are neither returned nor logged.
+keys are neither returned nor logged. The socket is created as
+`$TMPDIR/litterkeep-control-<pid>.sock` with mode 0600 and its path is stored in
+`<data-dir>/runtime.control` with mode 0600.
 
 ### Registry, administration and configuration
 
@@ -261,8 +279,12 @@ These are not defects and not tasks; they are recorded boundaries of the
 project.
 
 - **Not intended for the public internet.** It is considered a research-grade
-  implementation. Before any external exposure it needs a front-end with real
-  TLS and an anti-abuse policy.
+  implementation. Native TLS listeners, an anti-abuse policy, systemd units,
+  metrics exposition and backup/restore are implemented and were verified on a
+  clean Linux host with a local CA, but before any public exposure it still needs
+  a CA-issued certificate, host firewall and OS hardening, a monitoring and
+  alerting deployment, scheduled backups, a boot test of autostart and
+  interoperability checks with real mail clients.
 - **One Store owner.** A second parallel writer is rejected: `check`, `backup`,
   `restore`, `sieve-errors` and the import commands work offline and therefore
   must not run in parallel with the server. `user`, `domain` and `alias` edit the
@@ -329,5 +351,5 @@ machine-readable matrix of the checks that were actually performed is
 | [`docs/unicode-data.md`](docs/unicode-data.md) | Pinned Unicode data version |
 | [`docs/acceptance.md`](docs/acceptance.md) | Final acceptance per task |
 | [`docs/acceptance.tsv`](docs/acceptance.tsv) | Machine-readable acceptance matrix |
-| [`docs/operations.md`](docs/operations.md) | Control commands, TLS rotation, log, backup and restore, registry CLI, DKIM, hooks, MX |
+| [`docs/operations.md`](docs/operations.md) | Configuration, anti-abuse policy, control commands, metrics and alerts, TLS rotation, log, backup and restore, registry CLI, DKIM, hooks, MX, systemd deployment checklist |
 | [`GOAL.md`](GOAL.md) | Index of the development journal; parts in [docs/journal/](docs/journal/) |

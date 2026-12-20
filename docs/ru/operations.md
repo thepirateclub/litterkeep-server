@@ -1,9 +1,12 @@
 # Эксплуатация
 
-Повседневная работа с запущенным сервером: команды управления, ротация TLS,
-структурные логи, бэкап и восстановление. Каждое утверждение ниже называет
-проверку, которая его подтвердила; живой прогон выполнялся в контейнере
-`docker.io/library/rust:1.97-bookworm` с `serve-mx` на `127.0.0.1`.
+Повседневная работа с запущенным сервером: конфигурация, антиабуз-политика,
+команды управления, метрики и алерты, ротация TLS, структурные логи, бэкап и
+восстановление, развёртывание в виде systemd-юнитов. Каждое утверждение ниже
+называет проверку, которая его подтвердила. Эксплуатационная приёмка 2026-12-20
+выполнялась на чистой podman-машине `Fedora Linux 44` с systemd и локальным
+тестовым CA; более ранние сетевые прогоны шли в
+`docker.io/library/rust:1.97-bookworm`.
 
 ## Файл конфигурации
 
@@ -27,10 +30,79 @@
 | `log_level` | `info` | `error`, `warn`, `info` или `debug` |
 | `log_max_size` | 16 MiB | Порог ротации |
 | `log_keep` | 5 | Хранимые поколения, 1..100 |
+| `max_sessions` | 256 | Одновременные клиентские сессии, 1..65536 |
+| `max_sessions_per_ip` | 64 | Одновременные сессии с одного адреса, 1..65536 |
+| `connection_rate_limit` | 120 | Попытки подключения с одного адреса за окно, 1..1000000 |
+| `connection_rate_window_seconds` | 60 | Окно частоты подключений, 1..86400 |
+| `auth_failure_limit` | 10 | Неудачные входы с одного адреса за окно до блокировки, 1..10000 |
+| `auth_failure_window_seconds` | 300 | Окно подсчёта неудач, 1..86400 |
+| `auth_block_seconds` | 300 | Длительность блокировки аутентификации, 1..604800 |
 
 Размеры принимают необязательный двоичный суффикс `k`, `m` или `g` (регистр не
 важен). Нулевое значение для `blob_quota` отвергается, как и несогласованная
-пара, где `max_message_size` больше `blob_quota`.
+пара, где `max_message_size` больше `blob_quota`. Каждое значение
+антиабуз-политики проверяется так же: ноль и значения выше предела отвергаются.
+
+## Антиабуз-политика
+
+Реактор применяет допуск соединений и блокировку неудачных входов к каждому
+клиентскому адресу на слушателях SMTP, IMAP, POP3 и ManageSieve. Соединения
+control socket и отдельный сервис POPPASSD не считаются.
+
+Допуск выполняется до отправки приветствия протокола:
+
+- Таблица адресов хранит не больше 131072 записей. Сначала удаляются
+  простаивающие записи; если таблица всё ещё заполнена, новый адрес получает
+  отказ с причиной `tracking_limit`.
+- Каждый адрес может сделать `connection_rate_limit` попыток подключения в
+  фиксированном окне `connection_rate_window_seconds`; дальнейшие попытки
+  отклоняются с причиной `connection_rate`. Попытка считается до проверки
+  лимитов сессий, поэтому попытка, позже отклонённая по `max_sessions` или
+  `max_sessions_per_ip`, всё равно расходует бюджет частоты.
+- Одновременно может быть активно не больше `max_sessions` сессий по всем
+  слушателям; отказ использует причину `max_sessions`.
+- Одновременно с одного адреса может быть активно не больше
+  `max_sessions_per_ip` сессий; отказ использует причину
+  `max_sessions_per_ip`.
+
+Отклонённое соединение закрывается сразу, без приветствия. Разрешение принятой
+сессии освобождается при её завершении.
+
+Неудачные входы с одного адреса считаются внутри `auth_failure_window_seconds`.
+Достижение `auth_failure_limit` блокирует аутентификацию с этого адреса на
+`auth_block_seconds` и очищает окно неудач. Заблокированный адрес всё ещё может
+открывать соединения и выполнять команды без аутентификации, но на каждую
+попытку входа отвечается текстом временной недоступности протокола:
+`454 4.7.0 authentication temporarily unavailable` для SMTP,
+`NO authentication temporarily unavailable` для IMAP,
+`-ERR authentication temporarily unavailable` для POP3 и
+`NO "authentication temporarily unavailable"` (в кавычках по проводу) для
+ManageSieve. Попытки во время блокировки не засчитываются как новые неудачи и
+не продлевают блокировку. Успешный вход очищает окно неудач, но не снимает
+активную блокировку.
+
+Проверено `tests/blackbox/operations_abuse_acceptance.py` на чистом хосте (36
+проверок, 0 отказов) при перезапуске systemd-юнита с тремя конфигурациями:
+
+- `auth_failure_limit = 3`, `auth_block_seconds = 6`: три неудачи SMTP дали
+  535 каждая, затем `auth_failures_total` вырос на 3, `auth_blocks_total` на 1,
+  а `auth_blocked_ips` стал 1; SMTP AUTH, IMAP LOGIN и POP3 PASS получили отказ
+  с текстом временной недоступности; попытки во время блокировки не добавили
+  неудач; после истечения AUTH прошёл, `auth_blocked_ips` вернулся к 0, а
+  счётчик блокировок остался 1.
+- `max_sessions = 4`, `max_sessions_per_ip = 2`: вторая сессия с 127.0.0.1 была
+  принята, третья закрыта без приветствия с `max_sessions_per_ip` +1; сессии с
+  127.0.0.2 и 127.0.0.3 заполнили общий предел, и следующая закрылась с
+  `max_sessions` +1; активный gauge был 4, освобождение позволило замену, а
+  общее число принятых выросло на 5.
+- `connection_rate_limit = 5`, `connection_rate_window_seconds = 5`: пять сессий
+  с 127.0.0.5 были приняты, шестая закрылась с `connection_rate` +1, а после
+  окончания окна новое соединение было принято, итого 6 принятых.
+
+Покрытие unit-тестами: `src/abuse_tests.rs` (12 тестов) проверяет значения по
+умолчанию, проверки диапазонов, все четыре причины отказа, включая предел
+таблицы, истечение блокировки, сброс окна и разбор `server.conf`. Политика по
+умолчанию действовала также во время `operations_tls_acceptance.py`.
 
 ## Учётные записи, домены и алиасы
 
@@ -117,9 +189,71 @@ litterkeep-server alias remove <address> --data-dir <d>
 `SHUTDOWN accepted` и только затем процесс завершается. Пустой ответ CLI
 считает ошибкой.
 
-Проверено: `health` напечатал `HEALTH ok sessions=0 tls=plain`, `metrics`
-напечатал экспозицию Prometheus, `shutdown` напечатал `SHUTDOWN accepted`,
-процесс завершился с кодом 0.
+Сам сокет создаётся во временном каталоге процесса как
+`$TMPDIR/litterkeep-control-<pid>.sock` с режимом 0600; `<data-dir>/runtime.control`
+(режим 0600) хранит путь к нему. Поэтому основной systemd-юнит не задаёт
+`PrivateTmp=`: при приватном `/tmp` CLI не может добраться до сокета, и каждая
+команда падает с `runtime control connection error`. Вместо этого юнит
+использует `ReadWritePaths=/var/lib/litterkeep /tmp`.
+
+Проверено: ранее `health` напечатал `HEALTH ok sessions=0 tls=plain`, `metrics`
+напечатал экспозицию Prometheus, `shutdown` напечатал `SHUTDOWN accepted`, а
+процесс завершился с кодом 0. На systemd-хосте 2026-12-20 `health` напечатал
+`HEALTH ok sessions=0 tls=starttls`, а `tls-reload`, `shutdown`, `backup` и
+`metrics` были задействованы через тот же сокет из `ExecReload`, `ExecStop` и
+приёмочных скриптов.
+
+## Метрики и алерты
+
+`runtime metrics` возвращает текстовую экспозицию Prometheus через control
+socket; сетевого HTTP-эндпоинта нет. Ожидаемый сбор - локальный таймер, который
+запускает CLI от root и записывает вывод для textfile collector node exporter
+либо эквивалентной локальной пробы. Каждая серия несёт строки `# HELP` и
+`# TYPE`; живой прогон проверил эту форму и наличие ожидаемых имён серий,
+включая все четыре метки причин отказа.
+
+| Метрика | Тип | Назначение |
+|---|---|---|
+| `litterkeep_uptime_seconds` | gauge | Секунды с момента начала обслуживания реактором (дробные) |
+| `litterkeep_sessions_active` | gauge | Клиентские сессии, которыми сейчас владеет реактор |
+| `litterkeep_sessions_limit` | gauge | Заданный `max_sessions` |
+| `litterkeep_connections_accepted_total` | counter | Принятые клиентские соединения |
+| `litterkeep_connection_rejections_total{reason}` | counter | Отказы по `max_sessions`, `max_sessions_per_ip`, `connection_rate`, `tracking_limit` |
+| `litterkeep_auth_failures_total` | counter | Неудачные попытки аутентификации |
+| `litterkeep_auth_blocks_total` | counter | Начатые блокировки аутентификации |
+| `litterkeep_auth_blocked_ips` | gauge | Адреса под блокировкой на момент снятия метрик |
+| `litterkeep_tasks{state}` | gauge | Задачи по `ready`, `waiting`, `cancelling`, `completed`, `failed` |
+| `litterkeep_resources{state}` | gauge | Ресурсы по `available`, `leased`, `quarantined`, `closed` |
+| `litterkeep_ready_queue_depth` | gauge | Готовые задачи, ожидающие ресурс |
+| `litterkeep_wait_registrations` | gauge | Зарегистрированные версионированные ожидания |
+| `litterkeep_tracked_events` | gauge | События, сохранённые для поколений пробуждения |
+
+Предлагаемые стартовые пороги, настраиваемые под нагрузку. Сервер их не
+проверяет, а развёртывание Alertmanager не входило в записанный прогон:
+
+| Сигнал | Warning | Critical | Назначение |
+|---|---|---|---|
+| `sessions_active / sessions_limit` | > 0.8 в течение 5m | > 0.95 в течение 1m | Ёмкость сессий исчерпывается |
+| `increase(connection_rejections_total{reason="max_sessions"}[5m])` | > 0 | > 100 | Достигнут общий предел; поднять ёмкость или остановить злоупотребление |
+| `increase(connection_rejections_total{reason="max_sessions_per_ip"}[5m])` | > 0 | > 100 | Один адрес держит слишком много сессий |
+| `increase(connection_rejections_total{reason="connection_rate"}[5m])` | > 0 | > 100 | Поток подключений с одного адреса |
+| `increase(connection_rejections_total{reason="tracking_limit"}[5m])` | > 0 | устойчиво | Таблица адресов заполнена; распределённый источник или частая смена простаивающих адресов |
+| `increase(auth_failures_total[5m])` | > 20 | > 100 | Подбор пароля или сломанный клиент |
+| `increase(auth_blocks_total[5m])` | > 0 | > 5 | Блокировки начинаются |
+| `auth_blocked_ips` | > 0 в течение 5m | > 10 | Много адресов заблокировано одновременно |
+| проба `runtime health` или состояние юнита | 1 неудачная проба | 3 последовательных отказа | Процесс остановлен или не отвечает |
+| `increase(tasks{state="failed"}[15m])` | > 0 | > 10 | Отказы задач реактора |
+| `ready_queue_depth` | > 0 в течение 15m | > 100 в течение 5m | Нехватка ресурсов |
+| `wait_registrations` | > 0 в течение 15m | неограниченный рост | Застарелые ожидания |
+
+Место на диске, срок действия сертификата TLS и нагрузка хоста не входят в
+`metrics` и должны контролироваться отдельно. Живая приёмка проверила форму
+экспозиции, ожидаемые имена серий, включая все четыре метки причин отказа,
+`sessions_limit` = 64, счётчик принятых соединений, счётчик неудач
+аутентификации и отсутствие блокировок после успешного входа
+(`tests/blackbox/operations_tls_acceptance.py`), а также живые счётчики
+отказов, блокировок и активных сессий в каждой фазе антиабуза; `tracking_limit`
+покрыт только unit-тестом и присутствует как серия со значением 0.
 
 ## Материал TLS и ротация
 
@@ -138,6 +272,29 @@ litterkeep-server alias remove <address> --data-dir <d>
 `ERROR tls reload failed: tls material paths are not configured`. На слушателе
 STARTTLS отпечаток SHA-256 выдаваемого сертификата изменился с `4b89b839...`
 на `88072b2d...` после `tls-reload`, без перезапуска.
+
+Публичный TLS-фронтенд проверен на чистом хосте
+`tests/blackbox/operations_tls_acceptance.py` (61 проверка, 0 отказов)
+стандартным Python-клиентом `ssl` в строгом режиме (`CERT_REQUIRED` и
+`check_hostname`): SMTP 25, IMAP 143, POP3 110 и ManageSieve 4190 отдают leaf из
+`/etc/litterkeep/tls/cert.pem`, а неверное имя хоста отвергается клиентом. До
+STARTTLS SMTP EHLO скрывает `AUTH` и рекламирует `STARTTLS`; после STARTTLS
+рекламирует `AUTH PLAIN`. Входящая почта принимается без AUTH по TLS и открытым
+текстом, аутентифицированная отправка принимает собственный адрес и отвергает
+подменённого отправителя кодом 550, неверный пароль отвечает 535, верный 235.
+POP3 STLS, ManageSieve STARTTLS с SASL PLAIN, IMAP STARTTLS и прочитанные через
+IMAP тела доставленных писем прошли в том же прогоне. Хост офлайн, поэтому
+использовался локальный CA, созданный `tests/blackbox/operations_pki.py`, вместо
+публичного CA; сторонний почтовый клиент не участвовал.
+
+Ротация под нагрузкой проверена на том же хосте
+`tests/blackbox/operations_lifecycle_acceptance.py`: при четырёх параллельных
+потоках TLS-проб и установленной SMTP TLS-сессии на leaf1 был установлен leaf2
+и `runtime tls-reload` ответил `TLS reload ok`. Новые handshake наблюдали leaf2,
+установленная сессия ответила на NOOP 250 и сохранила отпечаток leaf1; 117
+handshake завершились с 0 ошибок, а журнал записал
+`material reloaded for new sessions`. Затем leaf1 был восстановлен вторым
+reload.
 
 ## Структурный журнал
 
@@ -176,14 +333,30 @@ STARTTLS отпечаток SHA-256 выдаваемого сертификат�
 Обе формы пропускают `writer.lock` и `runtime.control`, отвергают назначение
 внутри источника и уже существующее назначение, копируют без следования по
 символическим ссылкам, синхронизируют каждый файл и каталог и выполняют
-`check` на копии до ответа. Онлайн-форма не блокирует реактор: сессии
-продолжают обслуживаться, пока владелец копирует; одновременно выполняется
-только один бэкап.
+`check` на копии до ответа. Файл блокировки, который `check` создаёт в копии,
+после проверки удаляется, поэтому бэкап не содержит ни lock-файла, ни
+control-файла. Онлайн-форма не блокирует реактор: сессии продолжают
+обслуживаться, пока владелец копирует; одновременно выполняется только один
+бэкап.
 
-Проверено: при доставленном письме в почтовом ящике `runtime backup` ответил
-`BACKUP ok files=13 bytes=1608 referenced_blobs=1 orphan_blobs=0`, слушатель
-продолжал работать. Повторный бэкап в то же назначение ответил
-`ERROR backup failed: backup destination already exists`.
+Проверено на чистом хосте 2026-12-20
+`tests/blackbox/operations_backup_acceptance.py` (46 проверок, 0 отказов): у
+alice было 3 более ранних письма и 250 добавленных писем по 12532 байта, у bob
+50 добавленных писем по 6384 байта, что дало 303 связи сообщений и 3517256 байт
+в каталоге данных. Пока сервис продолжал обслуживать, `runtime backup` ответил
+`BACKUP ok files=324 bytes=3517319 referenced_blobs=303 orphan_blobs=0` за
+0.01 с, в копии не было `runtime.control` и `writer.lock`, а повторный бэкап в
+то же назначение ответил
+`ERROR backup failed: backup destination already exists`. После снимка alice
+получила новое письмо (253 -> 254 письма). Юнит остановили, старый каталог
+переименовали в сторону, `restore` напечатал
+`RESTORE ok mailboxes=2 message_links=303 referenced_blobs=303 orphan_blobs=0 pending_deliveries=0`,
+`check` напечатал
+`CHECK ok mailboxes=2 message_links=303 referenced_blobs=303 orphan_blobs=0 pending_deliveries=0`,
+а после `chown -R litterkeep:litterkeep` юнит запустился. По IMAP в
+восстановленных ящиках было 253 и 50 писем с UIDVALIDITY 1, совпадающие SHA-256
+и длина для контрольных UID 0, 123, 249 у alice и 0, 49 у bob, а письма после
+снимка не было.
 
 ## Восстановление
 
@@ -196,12 +369,19 @@ STARTTLS отпечаток SHA-256 выдаваемого сертификат�
    отвергается с `restore destination is not empty`.
 3. Команда копирует бэкап и выполняет `check` на результате, печатая
    `RESTORE ok mailboxes=<n> message_links=<n> ...`.
-4. Запустить сервер на восстановленном каталоге данных.
+4. Если команда выполнялась от root, передать восстановленное дерево служебной
+   учётной записи: `chown -R litterkeep:litterkeep <data-dir>`. Если `check`
+   запускается отдельно от root перед стартом, выполнить chown ещё раз после
+   него: `check` создаёт `<data-dir>/writer.lock` от имени вызывающего
+   пользователя, и lock, принадлежащий root, не даёт юниту `litterkeep` открыть
+   Store.
+5. Запустить сервер на восстановленном каталоге данных.
 
-Проверено: копия, снятая онлайн, прошла `check` с
-`mailboxes=1 message_links=1 referenced_blobs=1 orphan_blobs=0`, а профильный
-тест `restore_rebuilds_a_working_store_from_a_backup` подтверждает, что UID и
-точные байты сообщения сохраняются при полном восстановлении.
+Проверено: живая онлайн-копия из 303 связей сообщений прошла `check` с
+`mailboxes=2 message_links=303 referenced_blobs=303 orphan_blobs=0 pending_deliveries=0`,
+а профильный тест `restore_rebuilds_a_working_store_from_a_backup` подтверждает,
+что UID и точные байты сообщения переживают полное восстановление и что ни
+копия, ни восстановленный каталог не сохраняют проверочный lock.
 
 ## Импорт Maildir и миграция с mailcow
 
@@ -344,8 +524,15 @@ plaintext-режима, ни STARTTLS, приветствие отправляе
   обслуживается не больше 16 соединений.
 
 Проверено unit-тестами: весь диалог, лимит отказов, границы и ротация через
-слой Admin на реальном каталоге данных. Живой прогон по сети против
-запущенного сервиса не выполнялся.
+слой Admin на реальном каталоге данных. Живой прогон по сети с независимым
+Python TLS-клиентом (`tests/blackbox/poppassd_password_change.py`, 19 проверок,
+матрица T450) покрыл полную смену `USER`/`PASS`/`NEWPASS` и правила отказа.
+Systemd-юнит был задействован на чистом хосте
+`operations_lifecycle_acceptance.py`: юнит включён и активен, отдаёт свой
+implicit TLS сертификат, отвечает `+OK poppassd ready`, `+OK send PASS` и
+`+OK send NEWPASS`, перезапускается после `SIGKILL` с новым PID и тем же
+сертификатом, останавливается чисто и оставляет IMAP работающим. Не
+проверялось: сторонний клиент POPPASSD.
 
 ## Входящий MX и MX-маршрутизация
 
@@ -436,8 +623,8 @@ litterkeep-server dkim-sign <key.pem> <selector> <domain> <message-file> <output
 `DKIM sign ok selector=<selector> domain=<domain>`.
 
 Проверено unit-тестами `src/dkim/tests.rs`: загрузка ключа, DNS-запись,
-канонизация заголовков и подпись. Проверка независимым верификатором и живая
-Живой прогон 2026-12-20 доставил письмо через активный Sieve `redirect` на
+канонизация заголовков и подпись. Живой прогон 2026-12-20 доставил письмо
+через активный Sieve `redirect` на
 локальный приёмник SMTP (`tests/blackbox/smtp_sink.py`) и проверил полученную
 подпись независимым верификатором (`tests/blackbox/dkim_verify.py`, RFC 6376
 relaxed/relaxed и публичный ключ из `dkim-record`): подпись верна, а изменённое
@@ -499,3 +686,156 @@ Unix-domain socket недоступен, поэтому любое обраще�
 и остановка идут через тот же control socket, что и ручные операции. Обработка
 сигналов ОС не используется: она потребовала бы `unsafe` или новой зависимости,
 а оба запрещены в этом проекте.
+
+Свойства юнита, важные в эксплуатации:
+
+- `User=litterkeep`, `Group=litterkeep`, `StateDirectory=litterkeep`.
+- `ExecStart` занимает порты 25, 143, 110 и 4190, все ниже 1024. Юнит даёт
+  только `CAP_NET_BIND_SERVICE` через `AmbientCapabilities=` и
+  `CapabilityBoundingSet=`; других capability не остаётся.
+- `NoNewPrivileges=true`, `ProtectSystem=strict`, `ProtectHome=true` и
+  `ReadWritePaths=/var/lib/litterkeep /tmp`. `PrivateTmp=true` намеренно
+  отсутствует, потому что путь control socket в `runtime.control` указывает в
+  `/tmp` (см. "Control socket").
+- `Restart=on-failure`, `RestartSec=5` и `LimitNOFILE=65536`.
+- `deploy/litterkeep-server-poppassd.service` имеет `Type=simple`, работает от
+  той же учётной записи и не имеет control socket, поэтому сохраняет
+  `PrivateTmp=true`; порт 1996 выше 1024 и capability не требует.
+
+Проверено на чистом хосте 2026-12-20
+`tests/blackbox/operations_lifecycle_acceptance.py` (42 проверки, 0 отказов):
+оба юнита показали `is-enabled` = `enabled`; `systemctl start` довёл до
+`active` и `runtime health` ответил; `systemctl reload` завершился с 0 и
+записал в журнал `material reloaded for new sessions`; после `SIGKILL`
+основного PID появился новый PID в состоянии `active` (51923 -> 51974 в том
+прогоне); `runtime shutdown` с открытой SMTP-транзакцией, TLS SMTP-соединением,
+сессией IMAP и сессией ManageSieve вернул `SHUTDOWN accepted`, юнит стал
+`inactive` с `Result=success`, журнал записал `shutdown requested` и
+`shutdown completed`, все четыре пира увидели закрытый сокет, а
+`systemctl start` вернул юнит в работу; юнит POPPASSD обслужил свой implicit TLS-диалог,
+пережил `SIGKILL` с новым PID (52017 -> 52064) и остановился чисто, не
+затронув IMAP.
+
+Не проверялось: фактическая перезагрузка хоста. Общая podman-машина запускает
+чужой контейнер, поэтому перезагрузку избегали; автозапуск подтверждён
+`systemctl enable` и `is-enabled`, а также стандартным симлинком `wants` в
+`multi-user.target`, но не наблюдением загрузки. Bare-metal хост был недоступен;
+чистая среда - podman-машина `Fedora Linux 44`.
+
+### Чек-лист развёртывания
+
+Это порядок, выполненный на чистой podman-машине перед четырьмя приёмочными
+прогонами. Выполнять от root на Linux с systemd, а в production использовать
+сертификат, выданный CA.
+
+1. Установить бинарник, служебную учётную запись и каталоги.
+
+```sh
+install -m 0755 target/release/litterkeep-server /usr/local/bin/litterkeep-server
+useradd --system --home-dir /var/lib/litterkeep --shell /sbin/nologin --user-group litterkeep
+install -d -m 0755 /etc/litterkeep /etc/litterkeep/tls
+install -d -m 0750 -o litterkeep -g litterkeep /var/lib/litterkeep
+```
+
+2. Установить CA, цепочку сертификата и ключ. Сертификат должен покрывать в
+   SAN все DNS-имена и IP, с которых подключаются клиенты; службе нужен доступ
+   на чтение ключа, а клиентам - выпустивший CA.
+
+```sh
+install -m 0644 -o root -g root ca.pem /etc/litterkeep/tls/ca.pem
+install -m 0644 -o root -g litterkeep cert.pem /etc/litterkeep/tls/cert.pem
+install -m 0640 -o root -g litterkeep key.pem /etc/litterkeep/tls/key.pem
+```
+
+Только для офлайн-приёмки локальный CA и два leaf-сертификата созданы командой
+`python3 tests/blackbox/operations_pki.py --out /etc/litterkeep/tls/pki --name mail.litterkeep.test`,
+каталогу PKI выставлен режим 0700, leaf 1 установлен как `cert.pem` и
+`key.pem`, а `mail.litterkeep.test` разрешался в 127.0.0.1 через `/etc/hosts` на
+время прогона.
+
+3. Создать учётные записи из файлов паролей вне репозитория. Файл содержит одну
+   строку пароля; он никогда не передаётся в argv и не печатается. Для
+   приёмочных скриптов создать `alice@litterkeep.test`, `bob@litterkeep.test` и
+   `changer@litterkeep.test`.
+
+```sh
+umask 077
+mkdir -p /root/litterkeep-secrets
+python3 -c "import secrets; print(secrets.token_hex(16))" > /root/litterkeep-secrets/alice.pw
+litterkeep-server user add alice@litterkeep.test --data-dir /var/lib/litterkeep --password-file /root/litterkeep-secrets/alice.pw
+```
+
+Используйте от 8 до 40 символов, если используется POP3: RFC 1939 ограничивает
+аргументы `USER` и `PASS` 40 символами, а более длинный `PASS` трактуется как
+неверная команда с `-ERR invalid command for state`.
+
+4. Записать `server.conf` и отдать каталог данных служебной учётной записи.
+   Явные значения ниже - те, что использовались приёмочным прогоном; без файла
+   действуют значения по умолчанию из таблицы конфигурации, а
+   `operations_tls_acceptance.py` ожидает `litterkeep_sessions_limit` = 64.
+
+```sh
+cat > /var/lib/litterkeep/server.conf <<'EOF'
+log_file = logs/server.log
+log_level = info
+max_sessions = 64
+max_sessions_per_ip = 16
+connection_rate_limit = 1000
+connection_rate_window_seconds = 60
+auth_failure_limit = 10
+auth_failure_window_seconds = 300
+auth_block_seconds = 10
+EOF
+chown -R litterkeep:litterkeep /var/lib/litterkeep
+chmod 0640 /var/lib/litterkeep/server.conf
+```
+
+5. Установить и включить юниты, запустить основной сервис и проверить
+   готовность.
+
+```sh
+install -m 0644 deploy/litterkeep-server.service deploy/litterkeep-server-poppassd.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable litterkeep-server litterkeep-server-poppassd
+systemctl start litterkeep-server
+systemctl is-active litterkeep-server
+litterkeep-server runtime health --data-dir /var/lib/litterkeep
+```
+
+Ожидается `active` и `HEALTH ok sessions=0 tls=starttls`. Открыть в фаерволе
+только нужные порты (25, 143, 110, 4190), а 1996 ограничить доверенными сетями
+или loopback; поставляемый юнит слушает `0.0.0.0` на всех слушателях.
+
+6. Проверить перезагрузку, метрики и обслуживающую остановку.
+
+```sh
+systemctl reload litterkeep-server
+systemctl show -p Result --value litterkeep-server
+litterkeep-server runtime metrics --data-dir /var/lib/litterkeep
+litterkeep-server runtime shutdown --data-dir /var/lib/litterkeep
+systemctl start litterkeep-server
+```
+
+`reload` завершается с 0 и пишет в журнал `material reloaded for new sessions`;
+`metrics` печатает экспозицию Prometheus; `shutdown` отвечает
+`SHUTDOWN accepted`, а юнит переходит в `inactive` с `Result=success`;
+`systemctl start` возвращает его в работу. Падение можно смоделировать через
+`kill -9 $(systemctl show -p MainPID --value litterkeep-server)`; systemd
+перезапустит юнит через `RestartSec=5` с новым PID.
+
+7. Приёмочные скрипты из записанного прогона (им нужны учётные записи и
+   конфигурация выше):
+
+```sh
+python3 tests/blackbox/operations_tls_acceptance.py --alice-password-file /root/litterkeep-secrets/alice.pw
+python3 tests/blackbox/operations_abuse_acceptance.py --alice-password-file /root/litterkeep-secrets/alice.pw
+python3 tests/blackbox/operations_lifecycle_acceptance.py --changer-password-file /root/litterkeep-secrets/changer.pw --alice-password-file /root/litterkeep-secrets/alice.pw
+python3 tests/blackbox/operations_backup_acceptance.py --alice-password-file /root/litterkeep-secrets/alice.pw --bob-password-file /root/litterkeep-secrets/bob.pw
+```
+
+Они прошли 61, 36, 42 и 46 проверок с 0 отказов. Скрипт антиабуза и остальные
+скрипты перезаписывают `server.conf` и перезапускают юнит во время работы; после
+их запуска верните нужный `server.conf` и перезапустите юнит. Проверка бэкапа
+дописывает 300 писем в ящики alice и bob, останавливает юнит, переименовывает
+каталог данных в сторону, восстанавливает его и удаляет свои временные каталоги;
+запускайте её только на приёмочном хосте.

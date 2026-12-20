@@ -44,23 +44,24 @@
 | Исходящая MX-маршрутизация | **PARTIAL** | MX-resolver и выбор маршрута: nameserver и options из `/etc/resolv.conf`, сортировка MX по preference, цепочка CNAME, откат на A/AAAA, null MX, перебор только при ошибке соединения, не больше 8 пулов маршрутов. Покрыто unit-тестами и живым прогоном на локальный подставной resolver и локальный подставной MX (`tests/blackbox/mx_outbound_acceptance.py`, 5 проверок, порядок приоритетов и переход после отказа соединения); доставка на реальный удалённый MX не проверялась | [operations](operations.md#входящий-mx-и-mx-маршрутизация) |
 | Входящий MX-слушатель | **PARTIAL** | `serve-mx` и `serve-mx-starttls`: SMTP без `AUTH`, без релея, только локальные получатели. Тесты реактора и живой wire-прогон независимым клиентом (`tests/blackbox/mx_inbound_acceptance.py`, 8 проверок, письмо прочитано через IMAP после перезапуска); `serve-mx-starttls` на проводе и реальный DNSBL или ограничитель скорости не проверялись | [operations](operations.md#входящий-mx-и-mx-маршрутизация) |
 | Реестр и офлайн-администрирование | **PARTIAL** | Версионированный реестр с контрольными суммами, встроенный тестовый профиль заменяется первым явным доменом, `user`/`domain`/`alias`, блокировка `must_change_password`, квоты учётных записей, алиасы до 8 переходов. Покрыто `src/admin_tests.rs` и `src/registry/tests.rs` и живым прогоном из трёх фаз (`tests/blackbox/registry_cli_acceptance.py`, 23 проверки): списки и `check`, отказ входа при must_change, доставка на алиас, отказ второго писателя Store, запись CLI не видна запущенному снимку и видна после перезапуска; одновременная запись реестра из нескольких процессов CLI не проверялась | [operations](operations.md#учётные-записи-домены-и-алиасы) |
-| Файл конфигурации | **PARTIAL** | Строгий парсер `server.conf` для лимитов, журнала, TLS-материала, DKIM и hooks покрыт unit-тестами; действие при старте подтверждено для лимитов, журнала и ротации TLS в контейнерном прогоне | [operations](operations.md#файл-конфигурации) |
+| Файл конфигурации | **PARTIAL** | Строгий парсер `server.conf` для лимитов, антиабуз-политики, журнала, TLS-материала, DKIM и hooks покрыт unit-тестами; действие при старте подтверждено живыми прогонами для лимитов, антиабуз-политики (три перезапущенные конфигурации), журнала и ротации TLS | [operations](operations.md#файл-конфигурации) |
 | Подпись DKIM | **PARTIAL** | RSA-2048 PKCS#1 v1.5 SHA-256 с канонизацией relaxed/relaxed, `dkim-record` и `dkim-sign`; `src/dkim/tests.rs` и живая доставка, подпись которой проверена независимым верификатором (`tests/blackbox/dkim_live_acceptance.py`). Ротация ключа и проверка на реальном принимающем MTA не выполнялись | [operations](operations.md#dkim) |
 | Hooks фильтра | **PARTIAL** | Протокол hooks v1 через Unix-domain socket, нормализация вердикта, карантин только в `data_end`, размыкание цепи после 5 отказов; `src/hooks/tests.rs`, тесты реактора и живой прогон с внешним процессом фильтра (15 проверок, `tests/blackbox/hook_live_acceptance.py`). Неисполнение Sieve при карантине и точка `outbound` не проверялись | [operations](operations.md#hooks) |
 | IMAP QUOTA (RFC 9208) | **PARTIAL** | `GETQUOTAROOT`, `GETQUOTA` и ресурс `STORAGE` в единицах по 1024 октета; `SETQUOTA` всегда отвергается; wire-тесты и живой сетевой прогон (`tests/blackbox/imap_quota_metadata_acceptance.py`, APPEND в пределах и сверх квоты, использование не меняется после отказа) | [imap-profile](imap-profile.md) |
 | IMAP METADATA (RFC 5464) | **PARTIAL** | `GETMETADATA`/`SETMETADATA` через durable журнал `LKMD` v1 с ограничениями имени, значения и числа entry; wire-тесты и живой сетевой прогон с лимитами и перезапуском; значение, отправленное литералом, отвергается с `BAD invalid command syntax` | [imap-profile](imap-profile.md) |
-| Эксплуатационный контур | **PARTIAL** | `init`, `seed`, `check` и `backup` имеют независимые прогоны; `user`/`domain`/`alias` и `import-mailcow` имеют живые прогоны (`tests/blackbox/registry_cli_acceptance.py`, `tests/blackbox/mailcow_import_acceptance.py`, матрица T449, T451); `restore`, `import-maildir`, `sieve-errors` и команды `runtime` покрыты только тестами (матрица T448, T454) | [operations](operations.md) |
-| POPPASSD | **PARTIAL** | Отдельный сервис на implicit TLS, POP3-подобный диалог, ротация через слой Admin; покрыто тестами и живым прогоном по сети с независимым Python TLS-клиентом (19 проверок, `tests/blackbox/poppassd_password_change.py`); сторонний клиент и systemd-юнит не проверялись | [operations](operations.md#poppassd) |
+| Эксплуатационный контур | **PARTIAL** | `init`, `seed`, `check` и `backup` имеют независимые прогоны; `user`/`domain`/`alias`, `import-mailcow`, `backup`, `restore` и команды `runtime` имеют живые прогоны (`tests/blackbox/registry_cli_acceptance.py`, `mailcow_import_acceptance.py`, `operations_backup_acceptance.py`, `operations_lifecycle_acceptance.py`, матрица T449, T451, T453, T454, T466); `import-maildir` и `sieve-errors` покрыты только тестами (матрица T448) | [operations](operations.md) |
+| POPPASSD | **PARTIAL** | Отдельный сервис на implicit TLS, POP3-подобный диалог, ротация через слой Admin; покрыто тестами и живым прогоном по сети с независимым Python TLS-клиентом (19 проверок, `tests/blackbox/poppassd_password_change.py`); сторонний клиент не проверялся; systemd-юнит подтверждён прогоном жизненного цикла (T464) | [operations](operations.md#poppassd) |
+| Развёртывание на systemd-хосте | **PARTIAL** | Настоящий TLS-фронтенд, антиабуз-политика, экспозиция метрик с документированными порогами алертов, онлайн-бэкап и восстановление на объёме и жизненный цикл systemd-юнитов проверены на чистой podman-машине Fedora Linux 44 с локальным CA (`tests/blackbox/operations_*_acceptance.py`, 185 проверок в четырёх скриптах, матрица T453, T454, T463-T466). Не проверялись: фактическая перезагрузка (общая podman-машина с чужим контейнером), сертификат публичного CA, bare-metal хост и развёртывание Alertmanager | [operations](operations.md#чек-лист-развёртывания) |
 | Импорт Maildir и миграция с mailcow | **PARTIAL** | Офлайн-импорт Maildir++ через единственного владельца Store с возобновляемым журналом, раскладка vmail mailcow, алиасы из выгрузки, Sieve-скрипты; `import-mailcow` распознаёт файлы mail_crypt и Dovecot-LZ4 и восстанавливает переводы строк CRLF. Живой прогон 2026-12-20 против dovecot 2.3.21.1-6 из mailcow в podman (`tests/blackbox/mailcow_import_acceptance.py`): dry-run насчитал шифрованное хранилище, расшифрованная выгрузка dovecot перенесла 1 учётную запись, 2 алиаса, 2 письма в INBOX и Junk и активный Sieve-скрипт, прочитанные через IMAP и ManageSieve. Сырое шифрованное хранилище импортёр не расшифровывает; состояние SQL mailcow, хэши паролей и персональные квоты не переносились | [operations](operations.md#импорт-maildir-и-миграция-с-mailcow) |
 
 ## Приёмка в цифрах
 
-Матрица [`docs/acceptance.tsv`](../acceptance.tsv) содержит 454 проверок:
+Матрица [`docs/acceptance.tsv`](../acceptance.tsv) содержит 458 проверок:
 
 | Статус | Сколько | Значение |
 |---|---:|---|
-| `PASS` | 349 | Проверка выполнена и подтверждена независимым наблюдением |
-| `PARTIAL` | 94 | Подтверждена только часть границы, остальное названо явно |
+| `PASS` | 354 | Проверка выполнена и подтверждена независимым наблюдением |
+| `PARTIAL` | 93 | Подтверждена только часть границы, остальное названо явно |
 | `SUPERSEDED` | 7 | Ранняя контрольная точка, заменена более поздней проверкой |
 | `BLOCKED` | 1 | Проверка не могла быть выполнена по внешней причине |
 | `FAIL` | 1 | Проверка выполнена и не прошла |
@@ -173,16 +174,32 @@ transaction. Автоматической миграции с ранних dev-�
 запуске. `check` берёт эксклюзивную блокировку Store, выполняет штатное
 восстановление и читает каждый blob, на который ссылается mailbox или ожидающая
 доставка; orphan blobs только подсчитываются. `backup` требует остановленного
-Store owner-а. `user`, `domain` и `alias` меняют офлайн-реестр; `import-maildir` и
-`import-mailcow` импортируют почту офлайн через единственного владельца Store;
+Store owner-а. `user`, `domain` и `alias` меняют офлайн-реестр; `import-maildir`
+и `import-mailcow` импортируют почту офлайн через единственного владельца Store;
 `restore` восстанавливает хранилище из бэкапа; `dkim-record` и `dkim-sign`
 работают с DKIM-ключом; `serve-poppassd-tls` меняет пароли по implicit TLS.
-`server.conf` (или `LITTERKEEP_CONFIG`) задаёт лимиты, политику журнала,
-TLS-материал, DKIM и hooks.
+`server.conf` (или `LITTERKEEP_CONFIG`) задаёт лимиты, антиабуз-политику,
+политику журнала, TLS-материал, DKIM и hooks. Systemd-юниты из `deploy/` были
+задействованы на чистой podman-машине Fedora Linux 44: запуск, перезагрузка,
+перезапуск после `SIGKILL`, корректная остановка при активных соединениях и
+юнит POPPASSD (`tests/blackbox/operations_lifecycle_acceptance.py`, 42 проверки).
+
+Допуск соединений (`max_sessions`, `max_sessions_per_ip`,
+`connection_rate_limit`) и блокировка неудачных входов (`auth_failure_limit`,
+`auth_block_seconds`) действуют для каждого клиентского адреса на SMTP, IMAP,
+POP3 и ManageSieve; политика проверена `src/abuse_tests.rs` (12 тестов) и
+`tests/blackbox/operations_abuse_acceptance.py` (36 проверок). `runtime metrics`
+отдаёт текст Prometheus через локальный control socket; рекомендуемые пороги
+warning и critical находятся в
+[`docs/ru/operations.md`](operations.md#метрики-и-алерты). `runtime backup` и
+`restore` проверены на 303 связях сообщений
+(`tests/blackbox/operations_backup_acceptance.py`, 46 проверок).
 
 Runtime control socket возвращает только метаданные жизненного цикла: состояние
 задачи, generation-protected ID и удерживаемые ресурсы. Тела писем, пароли и
-TLS-ключи не возвращаются и не логируются.
+TLS-ключи не возвращаются и не логируются. Сокет создаётся как
+`$TMPDIR/litterkeep-control-<pid>.sock` с режимом 0600, а его путь хранится в
+`<data-dir>/runtime.control` с режимом 0600.
 
 ### Реестр, администрирование и конфигурация
 
@@ -254,8 +271,12 @@ Unix-domain socket в точках `connect`, `mail_from`, `rcpt_to`, `data_end`
 Это не дефекты и не задачи, а зафиксированные границы проекта.
 
 - **Не предназначен для публичного интернета.** Считается исследовательской
-  реализацией. Перед внешним exposure требуется front-end с настоящим TLS и
-  политикой против спама.
+  реализацией. Настоящие TLS-слушатели, антиабуз-политика, systemd-юниты,
+  экспозиция метрик и бэкап/восстановление реализованы и проверены на чистом
+  Linux-хосте с локальным CA, но перед публичным exposure всё ещё нужны
+  сертификат публичного CA, фаервол хоста и усиление ОС, развёртывание
+  мониторинга и алертов, расписание бэкапов, проверка автозапуска перезагрузкой и
+  проверка совместимости с реальными почтовыми клиентами.
 - **Один владелец Store.** Параллельный второй writer отклоняется: `check`,
   `backup`, `restore`, `sieve-errors` и команды импорта работают офлайн и потому
   не должны идти параллельно с сервером. `user`, `domain` и `alias` меняют реестр
@@ -320,5 +341,5 @@ README показывает текущее состояние.
 | [`docs/ru/unicode-data.md`](unicode-data.md) | Закреплённая версия Unicode data |
 | [`docs/ru/acceptance.md`](acceptance.md) | Итоговая приёмка по задачам |
 | [`docs/acceptance.tsv`](../acceptance.tsv) | Машинно-читаемая матрица приёмки |
-| [`docs/ru/operations.md`](operations.md) | Команды управления, ротация TLS, журнал, бэкап и восстановление, реестр, DKIM, hooks, MX |
+| [`docs/ru/operations.md`](operations.md) | Конфигурация, антиабуз-политика, команды управления, метрики и алерты, ротация TLS, журнал, бэкап и восстановление, реестр, DKIM, hooks, MX, чек-лист развёртывания systemd |
 | [`GOAL.md`](../../GOAL.md) | Оглавление журнала разработки; части в [docs/journal/](../../docs/journal/) |
