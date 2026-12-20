@@ -7,7 +7,10 @@ use rustls::{ClientConnection, StreamOwned};
 use std::io::{self, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 
-/// Проверка сертификата и имя сервера для SNI.
+/// Данные проверки сервера: корневой сертификат и имя сервера для SNI.
+///
+/// Имя и CA разбираются при вызове `implicit` или `upgrade`, а сертификат
+/// сервера проверяется лениво, при первом чтении или записи через `Stream`.
 #[derive(Clone, Debug)]
 pub struct TlsConfig {
     pub ca_der: Vec<u8>,
@@ -64,7 +67,12 @@ pub fn connect(address: &str, timeouts: Timeouts) -> io::Result<TcpStream> {
         .unwrap_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "address does not resolve")))
 }
 
-/// Неявный TLS: рукопожатие сразу после подключения.
+/// Неявный TLS: разбирает имя сервера и CA и оборачивает соединение.
+///
+/// Рукопожатие TLS выполняется лениво, при первом чтении или записи через
+/// возвращённый `Stream`; тогда же проверяется сертификат сервера. Ошибка
+/// рукопожатия или проверки сертификата приходит как ошибка ввода-вывода из
+/// этого первого чтения или записи, а не из `implicit`.
 pub fn implicit(stream: TcpStream, tls: &TlsConfig) -> io::Result<Stream> {
     let name = ServerName::try_from(tls.server_name.clone())
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid TLS server name"))?;
@@ -73,7 +81,10 @@ pub fn implicit(stream: TcpStream, tls: &TlsConfig) -> io::Result<Stream> {
     Ok(Stream::Tls(Box::new(StreamOwned::new(connection, stream))))
 }
 
-/// TLS после команды STARTTLS протокола: транспорт тот же, что и неявный.
+/// TLS после команды STARTTLS протокола: транспорт тот же, что и у `implicit`.
+///
+/// Рукопожатие и проверка сертификата сервера также выполняются лениво, при
+/// первом чтении или записи через возвращённый `Stream`.
 pub fn upgrade(stream: TcpStream, tls: &TlsConfig) -> io::Result<Stream> {
     implicit(stream, tls)
 }
