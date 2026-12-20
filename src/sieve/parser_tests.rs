@@ -82,6 +82,9 @@ fn variable_namespace_references_are_checked_when_the_script_is_loaded() {
             .is_err()
     );
     assert!(parse("if header :is \"${environment.field}\" \"x\" { keep; }").is_ok());
+    assert!(parse("require \"variables\"; set \"name\" \"${999999999999999999999999}\";").is_err());
+    assert!(parse("require \"variables\"; set \"name\" \"${999999}\";").is_ok());
+    assert!(parse("if header :is \"Subject\" \"${999999999999999999999999}\" { keep; }").is_ok());
 }
 
 #[test]

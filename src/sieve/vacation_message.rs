@@ -17,9 +17,14 @@ pub(crate) fn build_response(
         "Date",
         &crate::smtp_trace::rfc5322_utc(now_epoch),
     );
-    let subject = response_subject(action, headers);
+    let subject = response_subject(action, headers)?;
     write_header(&mut output, "Subject", &encode_subject(&subject));
-    write_header(&mut output, "From", action.from.as_deref().unwrap_or(owner));
+    let from = match action.from.as_deref() {
+        Some(bytes) => std::str::from_utf8(bytes)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid vacation from"))?,
+        None => owner,
+    };
+    write_header(&mut output, "From", from);
     write_header(&mut output, "To", sender);
     write_header(&mut output, "Auto-Submitted", "auto-replied");
     append_reply_references(&mut output, headers);
@@ -30,13 +35,18 @@ pub(crate) fn build_response(
     Ok(output)
 }
 
-fn response_subject(action: &VacationAction, headers: &[(String, String)]) -> String {
+fn response_subject(action: &VacationAction, headers: &[(String, String)]) -> io::Result<String> {
     match action.subject.as_deref() {
-        Some(subject) => clean_header(subject),
-        None => match field(headers, "subject") {
+        Some(subject) => {
+            let text = std::str::from_utf8(subject).map_err(|_| {
+                io::Error::new(io::ErrorKind::InvalidData, "invalid vacation subject")
+            })?;
+            Ok(clean_header(text))
+        }
+        None => Ok(match field(headers, "subject") {
             Some(subject) => format!("Auto: {}", clean_header(subject)),
             None => "Automated reply".to_owned(),
-        },
+        }),
     }
 }
 

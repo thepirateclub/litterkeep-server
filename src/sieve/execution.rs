@@ -382,7 +382,7 @@ fn apply(action: &Action, state: &mut ExecutionState<'_>) -> Result<(), Executio
             let captures = state.match_variables.octets();
             state
                 .variables
-                .set_expanded_octets(&action.name, &action.value, captures, &action.modifiers)
+                .set_expanded(&action.name, &action.value, captures, &action.modifiers)
                 .map_err(variable_error)?;
         }
         Action::Stop => state.stopped = true,

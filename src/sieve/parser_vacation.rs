@@ -2,7 +2,7 @@
 
 use super::super::super::ast::{Action, VacationAction, VacationInterval};
 use super::super::super::lexer::Token;
-use super::super::super::parser_values::{atom, one_octet_string, one_string, string_list};
+use super::super::super::parser_values::{atom, octet_string_list, one_octet_string};
 use std::collections::{HashSet, VecDeque};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -59,11 +59,11 @@ pub(super) fn parse(input: &mut VecDeque<Token>) -> Result<Action, &'static str>
             Parameter::Seconds => {
                 action.interval = Some(parse_interval(Parameter::Seconds, input)?);
             }
-            Parameter::Subject => action.subject = Some(one_string(input)?),
-            Parameter::From => action.from = Some(one_string(input)?),
-            Parameter::Addresses => action.addresses = string_list(input)?,
+            Parameter::Subject => action.subject = Some(one_octet_string(input)?),
+            Parameter::From => action.from = Some(one_octet_string(input)?),
+            Parameter::Addresses => action.addresses = octet_string_list(input)?,
             Parameter::Mime => action.mime = true,
-            Parameter::Handle => action.handle = Some(one_string(input)?),
+            Parameter::Handle => action.handle = Some(one_octet_string(input)?),
         }
     }
     action.reason = one_octet_string(input)?;

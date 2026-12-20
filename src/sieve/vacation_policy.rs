@@ -71,7 +71,7 @@ pub(crate) fn may_respond(sender: &str, headers: &[(String, String)]) -> bool {
 /// Resent-To/Resent-Cc/Resent-Bcc; произвольные address-like headers не подходят.
 pub(crate) fn personal_message(
     envelope_recipient: &str,
-    extra_addresses: &[String],
+    extra_addresses: &[Vec<u8>],
     headers: &[(String, String)],
 ) -> bool {
     let Ok(envelope_addresses) = crate::mime::envelope_address::parse_value(envelope_recipient)
@@ -83,6 +83,7 @@ pub(crate) fn personal_message(
     };
     let supplemental = extra_addresses
         .iter()
+        .filter_map(|configured| std::str::from_utf8(configured).ok())
         .filter_map(|configured| crate::mime::envelope_address::parse_value(configured).ok())
         .flatten()
         .collect::<Vec<_>>();

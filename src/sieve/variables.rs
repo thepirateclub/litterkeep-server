@@ -1,4 +1,4 @@
-//! Ограниченное хранилище и однопроходное раскрытие Sieve Variables.
+//! Ограниченное octet-хранилище и однопроходное раскрытие Sieve Variables.
 
 use std::collections::HashMap;
 
@@ -24,14 +24,14 @@ pub enum VariableError {
     TooManyVariables,
     ExpansionLimit,
     UnsupportedNamespace,
+    InvalidIndex,
     InvalidModifiers,
-    CaptureEncoding,
 }
 
-/// Per-script именованные значения с ASCII-регистронезависимыми именами.
+/// Per-script именованные octet-значения с ASCII-регистронезависимыми именами.
 #[derive(Default)]
 pub struct VariableStore {
-    values: HashMap<String, String>,
+    values: HashMap<String, Vec<u8>>,
 }
 
 impl VariableStore {
@@ -50,18 +50,23 @@ impl VariableStore {
 
     /// Проверяет namespace references до публикации исполняемого script-а.
     pub fn validate_namespace_references(value: &str) -> Result<(), VariableError> {
+        namespace::validate_references(value.as_bytes())
+    }
+
+    /// Проверяет namespace references в произвольных octets без UTF-8 roundtrip.
+    pub fn validate_namespace_references_octets(value: &[u8]) -> Result<(), VariableError> {
         namespace::validate_references(value)
     }
 
-    /// Сохраняет значение, обрезая его по символам до RFC-минимума 4000.
-    pub fn set(&mut self, name: &str, value: &str) -> Result<(), VariableError> {
+    /// Сохраняет octet-значение, обрезая его по символам до RFC-минимума 4000.
+    pub fn set(&mut self, name: &str, value: &[u8]) -> Result<(), VariableError> {
         Self::validate_name(name)?;
         let key = name.to_ascii_lowercase();
         if !self.values.contains_key(&key) && self.values.len() >= MAX_VARIABLES {
             return Err(VariableError::TooManyVariables);
         }
-        let bounded = value.chars().take(MAX_VARIABLE_VALUE_CHARS).collect();
-        self.values.insert(key, bounded);
+        self.values
+            .insert(key, truncate_chars(value, MAX_VARIABLE_VALUE_CHARS));
         Ok(())
     }
 
@@ -69,7 +74,7 @@ impl VariableStore {
     pub fn set_modified(
         &mut self,
         name: &str,
-        value: &str,
+        value: &[u8],
         modifiers: &[VariableModifier],
     ) -> Result<(), VariableError> {
         let modified = modifier::apply(value, modifiers)?;
@@ -80,8 +85,8 @@ impl VariableStore {
     pub fn set_expanded(
         &mut self,
         name: &str,
-        source: &str,
-        captures: &[String],
+        source: &[u8],
+        captures: &[Vec<u8>],
         modifiers: &[VariableModifier],
     ) -> Result<(), VariableError> {
         Self::validate_name(name)?;
@@ -89,48 +94,57 @@ impl VariableStore {
         self.set_modified(name, &expanded, modifiers)
     }
 
-    /// Выполняет тот же порядок, сохраняя octet captures до нужной ссылки.
-    pub fn set_expanded_octets(
-        &mut self,
-        name: &str,
-        source: &str,
-        captures: &[Vec<u8>],
-        modifiers: &[VariableModifier],
-    ) -> Result<(), VariableError> {
-        Self::validate_name(name)?;
-        let expanded = expand(&self.values, source, CaptureSource::Octets(captures))?;
-        self.set_modified(name, &expanded, modifiers)
-    }
-
     /// Возвращает значение без различия регистра ASCII в имени.
-    pub fn get(&self, name: &str) -> Option<&str> {
+    pub fn get(&self, name: &str) -> Option<&[u8]> {
         self.values
             .get(&name.to_ascii_lowercase())
-            .map(String::as_str)
+            .map(Vec::as_slice)
     }
 
     /// Раскрывает ссылки ровно одним проходом; неизвестные имена дают пустую строку.
-    pub fn expand(&self, source: &str, captures: &[String]) -> Result<String, VariableError> {
-        expand(&self.values, source, CaptureSource::Strings(captures))
-    }
-
-    /// Раскрывает обычный string argument с octet match captures по RFC 5229.
-    pub fn expand_octets(
-        &self,
-        source: &str,
-        captures: &[Vec<u8>],
-    ) -> Result<String, VariableError> {
-        expand(&self.values, source, CaptureSource::Octets(captures))
+    pub fn expand(&self, source: &[u8], captures: &[Vec<u8>]) -> Result<Vec<u8>, VariableError> {
+        let mut output = Vec::with_capacity(source.len());
+        let mut output_chars = 0_usize;
+        let mut remaining = source;
+        while let Some(marker) = find_marker(remaining) {
+            let Some(prefix) = remaining.get(..marker) else {
+                return Ok(output);
+            };
+            push_bounded(&mut output, &mut output_chars, prefix)?;
+            let Some(after_marker) = remaining.get(marker.saturating_add(2)..) else {
+                push_bounded(&mut output, &mut output_chars, remaining)?;
+                return Ok(output);
+            };
+            let Some(end) = after_marker.iter().position(|byte| *byte == b'}') else {
+                let Some(tail) = remaining.get(marker..) else {
+                    return Ok(output);
+                };
+                push_bounded(&mut output, &mut output_chars, tail)?;
+                return Ok(output);
+            };
+            let Some(reference) = after_marker.get(..end) else {
+                return Ok(output);
+            };
+            match resolve(reference, &self.values, captures)? {
+                Some(value) => push_bounded(&mut output, &mut output_chars, value)?,
+                None => {
+                    // Сохраняем некорректный префикс, затем ищем вложенную ссылку.
+                    push_bounded(&mut output, &mut output_chars, b"${")?;
+                    remaining = after_marker;
+                    continue;
+                }
+            }
+            let Some(next) = after_marker.get(end.saturating_add(1)..) else {
+                return Ok(output);
+            };
+            remaining = next;
+        }
+        push_bounded(&mut output, &mut output_chars, remaining)?;
+        Ok(output)
     }
 }
 
-#[derive(Clone, Copy)]
-enum CaptureSource<'a> {
-    Strings(&'a [String]),
-    Octets(&'a [Vec<u8>]),
-}
-
-/// Проверяет identifier из RFC 5228: ASCII-буква или `_`, затем буквы, цифры, `_`.
+/// Проверяет identifier из RFC 5228: ASCII-буква или подчёркивание, затем буквы, цифры, подчёркивание.
 fn valid_name(name: &str) -> bool {
     if name.chars().count() > MAX_VARIABLE_NAME_CHARS {
         return false;
@@ -143,118 +157,110 @@ fn valid_name(name: &str) -> bool {
     characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
 }
 
-/// Выполняет подстановки без повторного раскрытия вставленных значений.
-fn expand(
-    values: &HashMap<String, String>,
-    source: &str,
-    captures: CaptureSource<'_>,
-) -> Result<String, VariableError> {
-    let mut output = String::with_capacity(source.len());
-    let mut output_chars = 0_usize;
-    let mut remaining = source;
-    while let Some(marker) = remaining.find("${") {
-        let Some(prefix) = remaining.get(..marker) else {
-            push_bounded(&mut output, &mut output_chars, remaining)?;
-            return Ok(output);
-        };
-        push_bounded(&mut output, &mut output_chars, prefix)?;
-        let Some(literal_reference) = remaining.get(marker..) else {
-            return Ok(output);
-        };
-        let Some(reference_start) = marker.checked_add(2) else {
-            push_bounded(&mut output, &mut output_chars, remaining)?;
-            return Ok(output);
-        };
-        let Some(after_marker) = remaining.get(reference_start..) else {
-            push_bounded(&mut output, &mut output_chars, remaining)?;
-            return Ok(output);
-        };
-        let Some(end) = after_marker.find('}') else {
-            push_bounded(&mut output, &mut output_chars, literal_reference)?;
-            return Ok(output);
-        };
-        let Some(reference) = after_marker.get(..end) else {
-            push_bounded(&mut output, &mut output_chars, literal_reference)?;
-            return Ok(output);
-        };
-        match resolve(reference, values, captures)? {
-            Some(value) => push_bounded(&mut output, &mut output_chars, value)?,
-            None => {
-                // Сохраняем некорректный префикс, затем ищем вложенную ссылку.
-                push_bounded(&mut output, &mut output_chars, "${")?;
-                remaining = after_marker;
-                continue;
-            }
-        }
-        let Some(next_start) = end.checked_add(1) else {
-            return Ok(output);
-        };
-        let Some(next) = after_marker.get(next_start..) else {
-            return Ok(output);
-        };
-        remaining = next;
-    }
-    push_bounded(&mut output, &mut output_chars, remaining)?;
-    Ok(output)
+/// Находит следующий маркер variable-ref в octet-строке.
+fn find_marker(value: &[u8]) -> Option<usize> {
+    value.windows(2).position(|window| window == b"${")
 }
 
-/// Дописывает Unicode scalar values в пределах локального expansion budget.
+/// Дописывает octets в пределах локального expansion budget.
 fn push_bounded(
-    output: &mut String,
+    output: &mut Vec<u8>,
     output_chars: &mut usize,
-    value: &str,
+    value: &[u8],
 ) -> Result<(), VariableError> {
-    let next_count = output_chars.saturating_add(value.chars().count());
+    let next_count = output_chars.saturating_add(char_count(value));
     if next_count > MAX_EXPANDED_STRING_CHARS {
         return Err(VariableError::ExpansionLimit);
     }
-    output.push_str(value);
+    output.extend_from_slice(value);
     *output_chars = next_count;
     Ok(())
 }
 
-/// Возвращает `Some("")` для корректной, но неизвестной ссылки.
+/// Возвращает пустой slice для корректной, но неизвестной ссылки.
 fn resolve<'a>(
-    reference: &str,
-    values: &'a HashMap<String, String>,
-    captures: CaptureSource<'a>,
-) -> Result<Option<&'a str>, VariableError> {
+    reference: &[u8],
+    values: &'a HashMap<String, Vec<u8>>,
+    captures: &'a [Vec<u8>],
+) -> Result<Option<&'a [u8]>, VariableError> {
     if reference.is_empty() {
         return Ok(None);
     }
-    if reference.bytes().all(|byte| byte.is_ascii_digit()) {
-        let index = reference.parse::<usize>().unwrap_or(usize::MAX);
-        return capture_value(captures, index);
+    if reference.iter().all(|byte| byte.is_ascii_digit()) {
+        let text = std::str::from_utf8(reference).map_err(|_| VariableError::InvalidIndex)?;
+        let index = text
+            .parse::<usize>()
+            .map_err(|_| VariableError::InvalidIndex)?;
+        let value = captures.get(index).map(Vec::as_slice).unwrap_or(b"");
+        return Ok(Some(value));
     }
-    if !valid_name(reference) {
-        return match valid_namespace(reference) {
-            true => namespace::resolve(reference),
+    let Ok(text) = std::str::from_utf8(reference) else {
+        return Ok(None);
+    };
+    if !valid_name(text) {
+        return match valid_namespace(text) {
+            true => namespace::resolve(text).map(|value| value.map(str::as_bytes)),
             false => Ok(None),
         };
     }
     Ok(Some(
         values
-            .get(&reference.to_ascii_lowercase())
-            .map(String::as_str)
-            .unwrap_or(""),
+            .get(&text.to_ascii_lowercase())
+            .map(Vec::as_slice)
+            .unwrap_or(b""),
     ))
 }
 
-/// Декодирует лишь тот octet capture, который действительно запрошен.
-fn capture_value<'a>(
-    captures: CaptureSource<'a>,
-    index: usize,
-) -> Result<Option<&'a str>, VariableError> {
-    match captures {
-        CaptureSource::Strings(values) => {
-            Ok(Some(values.get(index).map(String::as_str).unwrap_or("")))
-        }
-        CaptureSource::Octets(values) => match values.get(index) {
-            Some(bytes) => std::str::from_utf8(bytes)
-                .map(Some)
-                .map_err(|_| VariableError::CaptureEncoding),
-            None => Ok(Some("")),
-        },
+/// Считает Unicode scalar values, а каждый некорректный octet считает символом.
+fn char_count(input: &[u8]) -> usize {
+    let mut index = 0_usize;
+    let mut count = 0_usize;
+    while index < input.len() {
+        let width = next_char_len(input.get(index..).unwrap_or_default()).max(1);
+        index = index.saturating_add(width);
+        count = count.saturating_add(1);
+    }
+    count
+}
+
+/// Обрезает octets по границе символа, сохраняя целые UTF-8 последовательности.
+fn truncate_chars(input: &[u8], limit: usize) -> Vec<u8> {
+    let mut output = Vec::with_capacity(input.len());
+    let mut index = 0_usize;
+    let mut count = 0_usize;
+    while index < input.len() && count < limit {
+        let Some(tail) = input.get(index..) else {
+            break;
+        };
+        let width = next_char_len(tail).max(1);
+        let Some(end) = index.checked_add(width) else {
+            break;
+        };
+        let Some(part) = input.get(index..end) else {
+            break;
+        };
+        output.extend_from_slice(part);
+        index = end;
+        count = count.saturating_add(1);
+    }
+    output
+}
+
+/// Возвращает длину следующего UTF-8 scalar value либо одного некорректного octet.
+fn next_char_len(input: &[u8]) -> usize {
+    let Some(first) = input.first().copied() else {
+        return 0;
+    };
+    let width = match first {
+        0x00..=0x7f => 1,
+        0xc2..=0xdf => 2,
+        0xe0..=0xef => 3,
+        0xf0..=0xf4 => 4,
+        _ => return 1,
+    };
+    match input.get(..width) {
+        Some(candidate) if std::str::from_utf8(candidate).is_ok() => width,
+        _ => 1,
     }
 }
 

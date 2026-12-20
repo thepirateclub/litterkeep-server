@@ -17,7 +17,12 @@ pub(super) fn expand_strings(
     }
     values
         .iter()
-        .map(|value| store.expand_octets(value, captures).map_err(variable_error))
+        .map(|value| {
+            let expanded = store
+                .expand(value.as_bytes(), captures)
+                .map_err(variable_error)?;
+            String::from_utf8(expanded).map_err(|_| ExecutionError::VariableRuntime)
+        })
         .collect()
 }
 
@@ -34,9 +39,11 @@ pub(super) fn expand_matcher(
         Comparator::Octet => Comparator::Octet,
         Comparator::Variable(value) if enabled => {
             let expanded = store
-                .expand_octets(value, captures)
+                .expand(value.as_bytes(), captures)
                 .map_err(variable_error)?;
-            match ComparatorWord::parse(&expanded) {
+            let text =
+                std::str::from_utf8(&expanded).map_err(|_| ExecutionError::VariableRuntime)?;
+            match ComparatorWord::parse(text) {
                 ComparatorWord::AsciiCasemap => Comparator::AsciiCasemap,
                 ComparatorWord::Octet => Comparator::Octet,
                 ComparatorWord::Unknown => return Err(ExecutionError::VariableRuntime),
@@ -51,7 +58,7 @@ pub(super) fn expand_matcher(
     })
 }
 
-/// Раскрывает matcher values только после строгого перехода к UTF-8 при Variables.
+/// Раскрывает matcher values без потери произвольных octets.
 pub(super) fn expand_octet_strings(
     values: &[Vec<u8>],
     store: &VariableStore,
@@ -64,24 +71,17 @@ pub(super) fn expand_octet_strings(
         .collect()
 }
 
-/// Раскрывает один octet string с тем же строгим UTF-8 переходом при Variables.
+/// Раскрывает один octet string только при наличии variable-ref.
 pub(super) fn expand_octet_string(
     value: &[u8],
     store: &VariableStore,
     captures: &[Vec<u8>],
     enabled: bool,
 ) -> Result<Vec<u8>, ExecutionError> {
-    match enabled {
-        false => Ok(value.to_vec()),
-        true if !value.windows(2).any(|marker| marker == b"${") => Ok(value.to_vec()),
-        true => {
-            let text = std::str::from_utf8(value).map_err(|_| ExecutionError::VariableRuntime)?;
-            store
-                .expand_octets(text, captures)
-                .map(|expanded| expanded.into_bytes())
-                .map_err(variable_error)
-        }
+    if !enabled || !value.windows(2).any(|marker| marker == b"${") {
+        return Ok(value.to_vec());
     }
+    store.expand(value, captures).map_err(variable_error)
 }
 
 /// Раскрывает один octet string как UTF-8 текст runtime-аргумента.
@@ -107,9 +107,11 @@ pub(super) fn expand_envelope_part(
         EnvelopePartSelector::Static(part) => Ok(*part),
         EnvelopePartSelector::Variable(source) if enabled => {
             let expanded = store
-                .expand_octets(source, captures)
+                .expand(source.as_bytes(), captures)
                 .map_err(variable_error)?;
-            match EnvelopePartWord::parse(&expanded) {
+            let text =
+                std::str::from_utf8(&expanded).map_err(|_| ExecutionError::VariableRuntime)?;
+            match EnvelopePartWord::parse(text) {
                 EnvelopePartWord::From => Ok(EnvelopePart::From),
                 EnvelopePartWord::To => Ok(EnvelopePart::To),
                 EnvelopePartWord::Unknown => Err(ExecutionError::VariableRuntime),

@@ -16,11 +16,11 @@ fn vacation_requires_capability_and_parses_typed_parameters() {
         action,
         &VacationAction {
             interval: Some(super::VacationInterval::Days(14)),
-            subject: Some("Gone".into()),
-            from: Some("away@test".into()),
-            addresses: vec!["bob@test".into(), "bobby@test".into()],
+            subject: Some(b"Gone".to_vec()),
+            from: Some(b"away@test".to_vec()),
+            addresses: vec![b"bob@test".to_vec(), b"bobby@test".to_vec()],
             mime: true,
-            handle: Some("summer".into()),
+            handle: Some(b"summer".to_vec()),
             reason: b"Content-Type: text/plain\r\n\r\nAway\r\n".to_vec(),
         }
     );
@@ -275,7 +275,7 @@ fn response_policy_suppresses_null_daemon_list_and_automated_messages() {
 
 #[test]
 fn vacation_requires_a_personal_header_and_addresses_are_additional() {
-    let extra = vec!["alternate@litterkeep.test".to_owned()];
+    let extra = vec![b"alternate@litterkeep.test".to_vec()];
     let final_recipient = "bob@litterkeep.test";
     assert!(super::personal_message(
         final_recipient,

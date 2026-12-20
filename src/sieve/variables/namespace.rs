@@ -4,31 +4,29 @@ use super::super::keywords::{CapabilityWord, CapabilityWord::Variables};
 use super::VariableError;
 
 /// Проверяет все syntactically valid variable refs, включая вложенные формы.
-pub(super) fn validate_references(source: &str) -> Result<(), VariableError> {
-    let mut remaining = source;
-    while let Some(marker) = remaining.find("${") {
-        let Some(start) = marker.checked_add(2) else {
+pub(super) fn validate_references(source: &[u8]) -> Result<(), VariableError> {
+    let mut offset = 0_usize;
+    while let Some(tail) = source.get(offset..) {
+        let Some(relative) = tail.windows(2).position(|window| window == b"${") else {
             return Ok(());
         };
-        let Some(after_start) = remaining.get(start..) else {
-            return Ok(());
-        };
-        let Some(end) = after_start.find('}') else {
-            return Ok(());
-        };
-        let Some(reference) = after_start.get(..end) else {
-            return Ok(());
-        };
-        if namespaced(reference) && !supported_namespace(reference) {
-            return Err(VariableError::UnsupportedNamespace);
+        let marker = offset.saturating_add(relative);
+        if let Some(after_marker) = source.get(marker.saturating_add(2)..)
+            && let Some(end) = after_marker.iter().position(|byte| *byte == b'}')
+            && let Some(reference) = after_marker.get(..end)
+            && let Ok(text) = std::str::from_utf8(reference)
+        {
+            if !text.is_empty()
+                && text.bytes().all(|byte| byte.is_ascii_digit())
+                && text.parse::<usize>().is_err()
+            {
+                return Err(VariableError::InvalidIndex);
+            }
+            if namespaced(text) && !supported_namespace(text) {
+                return Err(VariableError::UnsupportedNamespace);
+            }
         }
-        let Some(next_start) = start.checked_add(1) else {
-            return Ok(());
-        };
-        let Some(next) = remaining.get(next_start..) else {
-            return Ok(());
-        };
-        remaining = next;
+        offset = marker.saturating_add(1);
     }
     Ok(())
 }

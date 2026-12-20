@@ -7,7 +7,7 @@
 ## Формат матрицы
 
 Полная приёмка лежит в [`acceptance.tsv`](../acceptance.tsv) - это TSV без
-экранирования, 462 строки данных плюс заголовок колонок:
+экранирования, 463 строки данных плюс заголовок колонок:
 
 | Колонка | Значение |
 |---|---|
@@ -21,7 +21,7 @@
 | Статус | Сколько | Значение |
 |---|---:|---|
 | `PASS` | 354 | Проверка выполнена и подтверждена независимым наблюдением |
-| `PARTIAL` | 97 | Подтверждена только часть границы, остальное названо явно в `evidence` |
+| `PARTIAL` | 98 | Подтверждена только часть границы, остальное названо явно в `evidence` |
 | `SUPERSEDED` | 7 | Ранняя контрольная точка, заменена более поздней проверкой |
 | `BLOCKED` | 1 | Проверка не могла быть выполнена по внешней причине |
 | `FAIL` | 1 | Проверка выполнена и не прошла |
@@ -275,6 +275,41 @@ ManageSieve wire-прогон special-use скрипта и сторонний �
 проверялись; ожидания capability в blackbox Python обновлены, но не
 исполнялись.
 
+## Variables и encoded-character в Sieve, T471
+
+Шаг 4 плана работ завершил byte-exact профиль RFC 5229 `variables` и
+декодирование RFC 5228 `encoded-character` и включил рекламу обоих в
+ManageSieve. Per-script `VariableStore` хранит и раскрывает октеты без lossy
+UTF-8: `set` проверяет константное имя, однократно раскрывает текущие
+значения, применяет шесть modifier-ов в RFC precedence и сохраняет результат;
+`:length` и обрезание значения считают валидный UTF-8 scalar value одним
+символом, а каждый некорректный октет - одним символом. Неизвестные имена и
+недоступные индексы captures раскрываются в пустую строку, некорректные
+ссылки остаются буквальными, а неподдерживаемый namespace отвергается при
+загрузке скрипта; decimal-ссылка на capture, переполняющая машинный индекс,
+отвергается при загрузке. Условия и действия повторно проверяют раскрытые
+значения mailbox, redirect, MIME и селекторов; строгий UTF-8 нужен только на
+текстовых границах выполнения, таких как ящики, адреса, имена заголовков и
+аннотаций, а также subject и отправитель `vacation`, тогда как `set`, reason и
+handle `vacation`, ключи matcher-а и строки `encoded-character` сохраняют
+произвольные октеты.
+Декодирование hex и Unicode идёт после quoted escape и dot-unstuffing и до
+раскрытия переменных; раскодированное не-UTF-8 значение для текстового поля
+даёт parse error. Рекламируемая capability `SIEVE` теперь равна
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character`.
+
+Покрыто `src/sieve/variables_tests.rs` (15 тестов),
+`src/sieve/execution_variables_tests.rs` (22 теста),
+`src/sieve/execution_vacation_variables_tests.rs` (4 теста),
+`src/sieve/encoded_character_tests.rs` (9 тестов), vacation-наборами,
+обновлённым тестом capability ManageSieve и blackbox-ожиданиями capability на
+Python. Проверочный прогон 2026-12-20 выполнил `cargo fmt --check`, строгий
+`cargo clippy --locked --all-targets -- -D warnings` и полный библиотечный
+набор на Windows Rust 1.97.0: 1347 passed, 4 ignored. T471 остаётся PARTIAL:
+независимый ManageSieve wire-прогон со скриптом variables или
+encoded-character и сырыми октетами, сторонний клиент и формальный
+conformance corpus RFC 5228 не выполнялись; blackbox-ожидания capability на
+Python обновлены, но не исполнялись.
 ---
 
 [Навигация по документации](README.md) · [Статус проекта](./STATUS.md) · [README](../../README.md)

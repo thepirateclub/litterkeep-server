@@ -12,8 +12,8 @@ fn set_expands_current_values_applies_modifiers_and_preserves_implicit_keep() {
     let (plan, variables) = execute_state(&script, &[], 0, "", "").expect("execute set");
 
     assert!(plan.keep);
-    assert_eq!(variables.get("greeting"), Some("Hello"));
-    assert_eq!(variables.get("COPY"), Some("Hello!"));
+    assert_eq!(variables.get("greeting"), Some(b"Hello".as_slice()));
+    assert_eq!(variables.get("COPY"), Some(b"Hello!".as_slice()));
 }
 
 #[test]
@@ -25,7 +25,7 @@ fn set_expands_match_capture_at_the_action_statement() {
     let headers = vec![("Subject".to_owned(), "[Invoices]".to_owned())];
     let (_, variables) = execute_state(&script, &headers, 0, "", "").expect("capture is UTF-8");
 
-    assert_eq!(variables.get("label"), Some("Invoices"));
+    assert_eq!(variables.get("label"), Some(b"Invoices".as_slice()));
 }
 
 #[test]
@@ -37,21 +37,20 @@ fn unused_non_utf8_octet_capture_does_not_fail_constant_set() {
     let headers = vec![("Subject".to_owned(), "é".to_owned())];
     let (_, variables) = execute_state(&script, &headers, 0, "", "").expect("capture is unused");
 
-    assert_eq!(variables.get("safe"), Some("constant"));
+    assert_eq!(variables.get("safe"), Some(b"constant".as_slice()));
 }
 
 #[test]
-fn referenced_non_utf8_octet_capture_fails_without_lossy_conversion() {
+fn referenced_non_utf8_octet_capture_is_stored_without_lossy_conversion() {
     let script = parse(
         "require \"variables\"; if header :matches \"Subject\" \"??\" { set \"unsafe\" \"${1}\"; }",
     )
     .expect("valid octet capture script");
     let headers = vec![("Subject".to_owned(), "é".to_owned())];
+    let (_, variables) =
+        execute_state(&script, &headers, 0, "", "").expect("binary capture is stored");
 
-    assert_eq!(
-        execute_state(&script, &headers, 0, "", "").map(|_| ()),
-        Err(ExecutionError::VariableRuntime)
-    );
+    assert_eq!(variables.get("unsafe"), Some(&[0xc3][..]));
 }
 
 #[test]
@@ -85,28 +84,28 @@ fn string_matches_updates_captures_and_short_circuits_anyof() {
     )
     .expect("valid short-circuit script");
     let (_, variables) = execute_state(&script, &[], 0, "", "").expect("execute test");
-    assert_eq!(variables.get("capture"), Some(""));
+    assert_eq!(variables.get("capture"), Some(b"".as_slice()));
 
     let script = parse(
         "require \"variables\"; if string :matches \"invoice-42\" \"invoice-*\" { set \"capture\" \"${1}\"; }",
     )
     .expect("valid string capture script");
     let (_, variables) = execute_state(&script, &[], 0, "", "").expect("execute capture");
-    assert_eq!(variables.get("capture"), Some("42"));
+    assert_eq!(variables.get("capture"), Some(b"42".as_slice()));
 }
 
 #[test]
-fn string_test_rejects_referenced_non_utf8_octet_capture() {
-    let script = parse(
-        "require \"variables\"; if header :matches \"Subject\" \"??\" { if string :is \"${1}\" \"x\" { keep; } }",
+fn string_test_compares_referenced_non_utf8_octet_capture() {
+    let script = crate::sieve::parse_octets(
+        b"require \"variables\"; if header :matches \"Subject\" \"??\" { if string :is \"${1}\" \"\xc3\" { keep; } else { discard; } } else { discard; }",
     )
-    .expect("valid octet script");
+    .expect("binary string test script");
     let headers = vec![("Subject".to_owned(), "é".to_owned())];
+    let (plan, _) =
+        execute_state(&script, &headers, 0, "", "").expect("byte-exact string comparison");
 
-    assert_eq!(
-        execute_state(&script, &headers, 0, "", "").map(|_| ()),
-        Err(ExecutionError::VariableRuntime)
-    );
+    assert!(plan.keep);
+    assert!(!plan.discard);
 }
 
 #[test]
@@ -194,7 +193,7 @@ fn declared_variables_namespace_has_empty_unknown_values() {
         .expect("the Variables namespace is declared");
     let (_, values) = execute_state(&script, &[], 0, "", "").expect("expand namespace");
 
-    assert_eq!(values.get("result"), Some(""));
+    assert_eq!(values.get("result"), Some(b"".as_slice()));
 }
 
 #[test]
@@ -203,9 +202,9 @@ fn sieve_quoting_precedes_single_pass_variable_expansion() {
     let script = parse(source).expect("quoted variable references");
     let (_, values) = execute_state(&script, &[], 0, "", "").expect("execute string actions");
 
-    assert_eq!(values.get("quoted"), Some("ACME"));
-    assert_eq!(values.get("escaped"), Some(r#"\ACME"#));
-    assert_eq!(values.get("literal"), Some("${beep}"));
+    assert_eq!(values.get("quoted"), Some(b"ACME".as_slice()));
+    assert_eq!(values.get("escaped"), Some(b"\\ACME".as_slice()));
+    assert_eq!(values.get("literal"), Some(b"${beep}".as_slice()));
 }
 
 #[test]
@@ -259,4 +258,31 @@ fn unsupported_expanded_envelope_part_fails_evaluation() {
         execute_state(&script, &[], 0, "sender@example.com", "bob@example.com"),
         Err(ExecutionError::VariableRuntime)
     ));
+}
+
+/// RFC 5229 set и string проходят произвольные hex octets без UTF-8 замены.
+#[test]
+fn set_and_string_roundtrip_binary_hex_octets_without_utf8() {
+    let source = r#"require ["encoded-character", "variables"]; set "raw" "${hex:FF 80}"; set "wrapped" "A${raw}Z"; if string :is "${wrapped}" "${hex:41 FF 80 5A}" { keep; } else { discard; }"#;
+    let script = parse(source).expect("binary Variables script");
+    let (plan, variables) =
+        execute_state(&script, &[], 0, "", "").expect("binary expansion succeeds");
+
+    assert!(plan.keep);
+    assert_eq!(variables.get("raw"), Some(&[0xff, 0x80][..]));
+    assert_eq!(
+        variables.get("wrapped"),
+        Some(&[0x41, 0xff, 0x80, 0x5a][..])
+    );
+}
+
+/// RFC 5229 modifiers применяются к octets без UTF-8 потерь.
+#[test]
+fn set_modifiers_preserve_binary_octets() {
+    let source = r#"require ["encoded-character", "variables"]; set :length "size" "${hex:FF 80}"; set :upper "upper" "${hex:FF 61}";"#;
+    let script = parse(source).expect("binary modifiers script");
+    let (_, variables) = execute_state(&script, &[], 0, "", "").expect("modifiers succeed");
+
+    assert_eq!(variables.get("size"), Some(b"2".as_slice()));
+    assert_eq!(variables.get("upper"), Some(&[0xff, b'A'][..]));
 }

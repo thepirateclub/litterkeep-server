@@ -74,16 +74,21 @@ fn addresses(action: &VacationAction, variables_required: bool) -> Result<(), &'
         if unsafe_header(from) {
             return Err("invalid vacation from mailbox-list");
         }
-        if !dynamic(from.as_bytes(), variables_required) && !mailbox_list(from) {
+        if !dynamic(from, variables_required) && !mailbox_list(from) {
             return Err("invalid vacation from mailbox-list");
         }
     }
     for address in &action.addresses {
         if unsafe_header(address)
-            || (!dynamic(address.as_bytes(), variables_required) && !single_mailbox(address))
+            || (!dynamic(address, variables_required) && !single_mailbox(address))
         {
             return Err("invalid vacation address");
         }
+    }
+    if let Some(subject) = action.subject.as_deref()
+        && std::str::from_utf8(subject).is_err()
+    {
+        return Err("invalid vacation subject");
     }
     if action.mime && !dynamic(&action.reason, variables_required) {
         super::super::vacation_mime::validate_reason(&action.reason)?;
@@ -100,22 +105,26 @@ fn dynamic(value: &[u8], variables_required: bool) -> bool {
     variables_required && value.windows(2).any(|marker| marker == b"${")
 }
 
-fn mailbox_list(value: &str) -> bool {
-    match crate::mime::envelope_address::parse_value(value) {
+fn mailbox_list(value: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(value) else {
+        return false;
+    };
+    match crate::mime::envelope_address::parse_value(text) {
         Ok(mailboxes) => !mailboxes.is_empty(),
         Err(_) => false,
     }
 }
 
-fn single_mailbox(value: &str) -> bool {
-    match crate::mime::envelope_address::parse_value(value) {
+fn single_mailbox(value: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(value) else {
+        return false;
+    };
+    match crate::mime::envelope_address::parse_value(text) {
         Ok(mailboxes) => mailboxes.len() == 1,
         Err(_) => false,
     }
 }
 
-fn unsafe_header(value: &str) -> bool {
-    value
-        .chars()
-        .any(|character| matches!(character, '\r' | '\n' | '\0'))
+fn unsafe_header(value: &[u8]) -> bool {
+    value.iter().any(|byte| matches!(*byte, b'\r' | b'\n' | 0))
 }

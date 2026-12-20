@@ -9,8 +9,8 @@
 - [Область инвентаря и рекламируемый capability](#область-инвентаря-и-рекламируемый-capability)
 - [Статус расширений и следующие необходимые границы](#статус-расширений-и-следующие-необходимые-границы)
 - [Позиция сервера и история реализации](#позиция-сервера-и-история-реализации)
-- [Текущий остаток RFC 5229 Variables](#текущий-остаток-rfc-5229-variables)
-- [Состояние RFC 5228 encoded-character](#состояние-rfc-5228-encoded-character)
+- [RFC 5229 Variables: byte-exact профиль](#rfc-5229-variables-byte-exact-профиль)
+- [RFC 5228 encoded-character: byte-exact профиль](#rfc-5228-encoded-character-byte-exact-профиль)
 - [Историческая запись T421-T429](#историческая-запись-t421-t429)
 - [Развитие VariableStore и matcher backtracking](#развитие-variablestore-и-matcher-backtracking)
 - [Базовый RFC 5228: адресные списки](#базовый-rfc-5228-адресные-списки)
@@ -22,16 +22,15 @@
 IANA registry и не заменяет отдельные acceptance для каждого расширения.
 
 Реальный `SIEVE` capability из `src/managesieve/session.rs`:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character`.
 Проверка capability unit-тестом подтверждает именно этот список. Расширение
 считается поддержанным только когда оно рекламируется и имеет parser,
 валидацию, typed execution semantics и профильные тесты.
 
-Решение от 2026-12-20: `variables` не рекламируется. Byte-exact профиль
-RFC 5229 не принят, поэтому запись `variables` не добавляется в строку
-capability, а внутренний профиль остаётся доступным только скриптам, которые
-его не требуют. К рекламе возвращаемся только вместе с полной byte-valued
-приёмкой.
+Решение от 2026-12-20 (T471): после перехода на byte-exact профиль RFC 5229 и
+октетные границы AST/runtime вместо текстового `VariableStore` рекламируются
+и `variables`, и `encoded-character`. Остающаяся граница - живой ManageSieve
+wire-прогон с сырыми октетами и сторонний клиент; реклама этого не заявляет.
 
 ### Статус расширений и следующие необходимые границы
 
@@ -41,8 +40,8 @@ capability, а внутренний профиль остаётся доступ
 | `subaddress` | RFC 3598 | Реализовано, рекламируется | Проверить все допустимые recipient-part варианты и межклиентские адресные соглашения. |
 | `copy` | RFC 3894 | Реализовано, рекламируется | Проверить комбинации с actions и доставкой на независимом профиле. |
 | `vacation-seconds` | RFC 6131 | Реализовано, рекламируется | Остальные границы vacation и взаимодействие с расширениями требуют отдельного профиля. |
-| `variables` | [RFC 5229](https://www.rfc-editor.org/rfc/rfc5229.html) | Частично: `set` AST/parser/runtime, per-script store, modifiers, capture references и `string` test работают; common condition/action strings, comparator и envelope-part arguments раскрываются во время выполнения; capability не рекламируется | Переменные в произвольных byte strings, совместный acceptance профиль и ManageSieve discovery/interoperability. |
-| `encoded-character` | [RFC 5228 §2.4.2.4](https://www.rfc-editor.org/rfc/rfc5228.html#section-2.4.2.4) | Частично: `parse_octets` декодирует `${hex:...}`/`${unicode:...}` во всех строковых token-ах после quoted escape и dot-unstuffing; matcher и fileinto/redirect actions хранят byte-valued аргументы; capability не рекламируется | Провести октеты через vacation/set и прочие AST/runtime границы; тестировать raw-byte ManageSieve scripts и полную RFC матрицу; только затем решать об advertisement. |
+| `variables` | [RFC 5229](https://www.rfc-editor.org/rfc/rfc5229.html) | Реализовано, рекламируется: `set` со всеми шестью modifier-ами, тест `string`, область видимости скрипта, match captures и раскрытие во время выполнения в строках условий и действий, целях `fileinto`/`redirect`, строках `vacation`, metadata и special-use атрибутах, comparator и envelope-part селекторах; значения и captures хранятся как октеты, строгий UTF-8 только на текстовых границах выполнения; `:length` считает валидные UTF-8 scalar values и каждый некорректный октет за один символ; decimal-ссылка на capture, переполняющая машинный индекс, отвергается при загрузке | Живой ManageSieve wire-прогон со скриптом variables и сторонний клиент остаются за пределами профиля; у namespace `variables.*` нет записываемых членов. |
+| `encoded-character` | [RFC 5228 §2.4.2.4](https://www.rfc-editor.org/rfc/rfc5228.html#section-2.4.2.4) | Реализовано, рекламируется: регистрозависимый `require "encoded-character"` декодирует `${hex:...}` в произвольные октеты и `${unicode:...}` в UTF-8 scalar values в строковых token-ах после quoted escape и dot-unstuffing, до раскрытия переменных; malformed-последовательности остаются буквальными, нескалярное Unicode-значение и раскодированное не-UTF-8 значение в текстовом поле дают parse error | Живой ManageSieve wire-прогон с сырыми октетами и сторонний клиент остаются за пределами профиля; полный RFC conformance corpus не формализован. |
 | `body` | [RFC 5173](https://www.rfc-editor.org/rfc/rfc5173.html) | Не реализовано, не рекламируется | MIME-aware `:raw`, `:content`, `:text`; не допускать совпадений через границы частей и ограничить CPU/память. |
 | `reject`, `ereject` | [RFC 5429](https://www.rfc-editor.org/rfc/rfc5429.html) | Не реализовано, не рекламируется | Нужна Sieve evaluation до SMTP принятия DATA для protocol-level refusal; post-accept DSN не эквивалентен `ereject`. |
 | `imap4flags` | [RFC 5232](https://www.rfc-editor.org/rfc/rfc5232.html) | Реализовано, рекламируется: `setflag`, `addflag`, `removeflag`, `hasflag`, `keep :flags` и `fileinto :flags` пишут durable флаги и keywords mailbox link | Независимая клиентская совместимость и семантика флагов уже доставленного сообщения остаются за пределами профиля. |
@@ -66,62 +65,66 @@ T422 подключил эти результаты к per-script execution stat
 ошибочное сопоставление не перезаписывает состояние, а составные тесты
 сохраняют обязательные порядок слева направо и short-circuit.
 
-### Текущий остаток RFC 5229 Variables
+### RFC 5229 Variables: byte-exact профиль
 
-**Текущий остаток RFC 5229 после T445.** `set`, `string`, modifier-ы, один
-проход раскрытия, numeric captures с ведущими нулями, неизвестные имена и
-per-script scope теперь связаны с parser/runtime. `string` сохраняет пробелы,
-сравнивает оба списка, обновляет captures успешного `:matches` и участвует в
-short-circuit. Условия `header`, `address`, `envelope` и `exists` раскрывают
-свои string arguments непосредственно перед оценкой, только если требуется
-`variables`. `fileinto`, `redirect` и все string-поля `vacation` раскрываются
-в точке action и повторно проходят проверки path, mailbox и MIME; redirect по-
-прежнему проходит Store allowlist/hop-limit. RFC 5229 backslash quoting уже
-снимается лексером до expansion; регрессия покрывает `\${foo}`, `\\${foo}` и
-literal-dollar single-pass образец. Compile-time проход AST отвергает namespace,
-если его capability не требуется; `${variables.unknown}` считается неизвестным
-именем и раскрывается в пустую строку. Comparator string arguments также
-раскрываются в точке условия и повторно разрешаются только в поддерживаемые
-enum-значения; неизвестный результат вызывает runtime failure. Envelope-part
-string list также раскрывается в точке `envelope` test-а и повторно разбирается
-в `from`/`to`. Расширение всё ещё не рекламируется: RFC 5228
-`encoded-character` expansion (раздел 2.4.2.4) частично реализован после T446,
-но не рекламируется из-за неполного byte-valued action path. Production
-`parse_octets(&[u8])` сохраняет quoted/multiline string bytes; `StringMatch`
-keys и `Condition::String.sources` в AST также byte-valued. `is`, `contains` и
-`matches` сравнивают октеты без lossy UTF-8, а подстрочный поиск использует
-линейный KMP. Parser-to-runtime regression подтверждает literal с октетами
-`FF 80`. После T447 аргументы `fileinto` и `redirect` также сохраняются как
-октеты в AST; runtime преобразует их в UTF-8 при проверке mailbox/address,
-поэтому бинарный target синтаксически принимается, но завершается typed runtime
-error. Vacation/set AST и `VariableStore` остаются текстовыми: byte literal с
-interpolation marker-ом пока требует UTF-8. Поэтому произвольный `hex` octet
-ещё не проходит весь script путь, а переменная не может безопасно
-интерполироваться в произвольный binary literal.
-Нормативный порядок:
-quoted-string escape и dot-unstuffing, затем `encoded-character`, затем RFC 5229
-variable expansion. Нельзя применять lossy UTF-8 к `hex` или объявлять Variables
-доступным до byte-exact tests для всего профиля. T443 добавил
-ограниченный ManageSieve -> SMTP -> IMAP wire acceptance для dynamic selectors,
-однако тест вручную использует `require "variables"`, которое не рекламируется.
-Это не подтверждает совместимость клиента, полную RFC conformance матрицу или
-готовность включить Variables capability. T445 проверяет parser-to-condition
-runtime path на unit-уровне, но не ManageSieve wire acceptance с raw bytes и не
-полный Sieve script path через actions.
+**Состояние после T471.** `variables` рекламируется. Per-script
+`VariableStore` хранит и раскрывает октеты: `set` проверяет константное имя,
+однократно раскрывает текущие значения, применяет шесть modifier-ов в
+RFC precedence и сохраняет результат. `:lower`, `:upper`, `:lowerfirst` и
+`:upperfirst` меняют только буквы US-ASCII, `:quotewildcard` экранирует `*`,
+`?` и `\`, а `:length` возвращает десятичное число символов, где валидный
+UTF-8 scalar value считается одним символом, а каждый некорректный октет -
+одним символом. Значения обрезаются до 4000 символов, хранится не более 128
+имён, одно раскрытие ограничено 65536 символами; превышение лимита даёт
+typed ошибку `VariableRuntime`. Ссылка разрешается за один проход: неизвестное
+имя или недоступный индекс capture раскрываются в пустую строку, некорректная
+ссылка остаётся буквальной, а `${variables.*}` не имеет записываемых членов,
+тогда как неподдерживаемый namespace отвергается при загрузке скрипта.
+Decimal-ссылки принимают ведущие нули; индекс в пределах машинного типа, но
+вне текущего списка captures, раскрывается в пустую строку, а decimal-ссылка,
+переполняющая машинный индекс, отвергается при загрузке скрипта.
 
-### Состояние RFC 5228 encoded-character
+Условия `header`, `address`, `envelope` и `exists` раскрывают свои строковые
+аргументы прямо перед оценкой и только если скрипт требует `variables`;
+`metadata`, `metadataexists`, `specialuse_exists` и `fileinto :specialuse`
+делают так же. `fileinto`, `redirect` и все строковые поля `vacation`
+раскрываются в точке action и повторно проходят проверки path, mailbox и MIME;
+redirect по-прежнему проходит Store allowlist и hop limit. Comparator,
+envelope-part и metadata/special-use селекторы раскрываются в точке условия и
+повторно разбираются в поддерживаемые значения; неизвестный результат даёт
+typed runtime error. Backslash quoting и декодирование RFC 5228
+`encoded-character` идут до раскрытия переменных. Тест `string` сохраняет
+пробелы, сравнивает октеты без lossy UTF-8, обновляет captures успешного
+`:matches` и участвует в short-circuit.
 
-**RFC 5228 encoded-character после T447.** Начальный `require
-"encoded-character"` включает замену `${hex:...}` на octets и `${unicode:...}`
-на UTF-8 scalar values после лексического unescaping и dot-unstuffing. Имена
-sequence case-insensitive; malformed input остаётся буквальным, nested
-sequence обрабатывается по RFC, well-formed недопустимая Unicode scalar
-sequence даёт parse error. Парсер передаёт результат в byte-valued matcher
-AST; fileinto/redirect сохраняют байты до проверки UTF-8 на runtime boundary.
-Vacation/set аргументы и несколько других AST полей пока требуют UTF-8,
-поэтому расширение распознаётся для явно требующих его scripts, но не
-публикуется в ManageSieve capability list. Это не полный extension profile.
+Строгий UTF-8 нужен только там, где runtime-значение текстовое: имена
+заголовков и адресов, имена заголовков в `exists`, comparator и envelope-part
+селекторы, ящик и цель redirect, metadata и special-use атрибуты, а также
+subject и отправитель `vacation`. Все остальные строки остаются произвольными
+октетами через лексер, хранилище, сопоставление и действия. T443 добавил
+ограниченный ManageSieve -> SMTP -> IMAP wire acceptance для dynamic
+selectors, но он не покрывает сырые октеты и написан, когда capability ещё не
+рекламировалась. Остающаяся граница - живой ManageSieve wire-прогон со
+скриптом variables на сырых октетах, сторонний клиент и формальный RFC
+conformance corpus.
 
+### RFC 5228 encoded-character: byte-exact профиль
+
+**Состояние после T471.** `encoded-character` рекламируется. Регистрозависимый
+начальный `require "encoded-character"` включает `${hex:...}` как октеты и
+`${unicode:...}` как UTF-8 scalar values во всех строковых token-ах после
+quoted escape и dot-unstuffing, до раскрытия переменных RFC 5229. Имена
+маркеров регистронезависимы, malformed-последовательности остаются
+буквальными, вложенные последовательности обрабатываются по RFC, а корректно
+оформленный недопустимый Unicode scalar даёт parse error. Декодированные
+октеты доходят до byte-valued полей AST: `set`, строк `vacation`, ключей
+matcher-а, целей `fileinto`/`redirect` и аргументов metadata и special-use;
+декодированное значение для поля, которому нужен UTF-8 текст, отвергается как
+parse error, что покрыто тестом
+`decoded_non_utf8_octets_are_rejected_in_text_only_fields`. Строгий UTF-8 на
+runtime применяется только там, где границе нужен текст. Векторы покрыты `src/sieve/encoded_character_tests.rs` и
+затронутыми наборами action, vacation и variables; живой ManageSieve-прогон с
+сырыми октетами и сторонний клиент остаются за пределами профиля.
 ### Историческая запись T421-T429
 
 Историческая запись T421-T429 ниже описывает состояние на даты тех этапов;

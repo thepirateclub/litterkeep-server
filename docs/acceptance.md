@@ -7,7 +7,7 @@
 ## The matrix format
 
 The full acceptance is in [`acceptance.tsv`](acceptance.tsv) - it is a TSV
-without escaping, 462 data rows plus the column header:
+without escaping, 463 data rows plus the column header:
 
 | Column | Value |
 |---|---|
@@ -21,7 +21,7 @@ The `status` values and their actual count in the current matrix:
 | Status | Count | Value |
 |---|---:|---|
 | `PASS` | 354 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 97 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
+| `PARTIAL` | 98 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
@@ -283,6 +283,41 @@ is covered by existing Store tests. An independent ManageSieve wire run of a
 special-use script and a third-party client were not exercised; the blackbox
 Python capability expectations were updated but not executed.
 
+## Sieve variables and encoded-character, T471
+
+Step 4 of the operations plan completed the byte-exact RFC 5229 `variables`
+profile and the RFC 5228 `encoded-character` decoding and advertised both in
+ManageSieve. The per-script `VariableStore` stores and expands octets without a
+lossy UTF-8 roundtrip: `set` validates the constant name, expands the current
+values once, applies the six modifiers in the RFC precedence and stores the
+result; `:length` and value truncation count a valid UTF-8 scalar value as one
+character and each invalid octet as one character. Unknown names and unavailable
+capture indexes expand to an empty string, malformed references stay literal,
+and an unsupported namespace is rejected at script load; a decimal capture
+reference that overflows the machine index type is rejected at load. Conditions
+and actions re-validate the expanded mailbox, redirect, MIME and selector
+values; strict
+UTF-8 is required only at textual runtime boundaries such as mailboxes,
+addresses, header and annotation names and the `vacation` subject and sender,
+while `set`, the `vacation` reason and handle, matcher keys and
+`encoded-character` strings keep arbitrary octets. The hex and Unicode decoding runs after the
+quoted escape and dot-unstuffing and before the variable expansion; a decoded
+non-UTF-8 value for a text-only field is a parse error. The
+advertised `SIEVE` capability is now
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character`.
+
+Covered by `src/sieve/variables_tests.rs` (15 tests),
+`src/sieve/execution_variables_tests.rs` (22 tests),
+`src/sieve/execution_vacation_variables_tests.rs` (4 tests),
+`src/sieve/encoded_character_tests.rs` (9 tests), the vacation suites, the
+updated ManageSieve capability test and the blackbox Python capability
+expectations. The 2026-12-20 gate ran `cargo fmt --check`, strict
+`cargo clippy --locked --all-targets -- -D warnings` and the full library suite
+on Windows Rust 1.97.0: 1347 passed, 4 ignored. T471 stays PARTIAL: an
+independent ManageSieve wire run with a variables or encoded-character script
+and raw octets, a third-party client and a formal RFC 5228 conformance corpus
+were not exercised; the blackbox Python capability expectations were updated
+but not executed.
 ---
 
 [Documentation navigation](README.md) · [Project status](../STATUS.md) · [README](../README.md)

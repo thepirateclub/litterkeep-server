@@ -18,8 +18,8 @@ fn vacation_parameters_are_ascii_case_insensitive() {
         action.interval,
         Some(crate::sieve::ast::VacationInterval::Days(3))
     );
-    assert_eq!(action.subject.as_deref(), Some("Away"));
-    assert_eq!(action.handle.as_deref(), Some("trip"));
+    assert_eq!(action.subject.as_deref(), Some(b"Away".as_slice()));
+    assert_eq!(action.handle.as_deref(), Some(b"trip".as_slice()));
     assert_eq!(action.reason, b"Gone");
 }
 

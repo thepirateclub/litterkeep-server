@@ -42,14 +42,14 @@ async runtime is used.
 ### Sieve
 
 The advertised extensions are strictly limited to:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character`.
 
-The RFC 5229 profile (`set`, the `string` test, expansion of variables into
-condition and action strings, `fileinto`/`redirect` targets, vacation strings,
-envelope and comparator selectors) and RFC 5228 `encoded-character` decoding
-(`${hex:...}`, `${unicode:...}`) are implemented internally but **not
-advertised**. String octets are preserved without loss through the lexer,
-matching and script actions.
+RFC 5229 `variables` and RFC 5228 `encoded-character` are advertised: `set` with
+the six modifiers, the `string` test, per-script scope, match captures, and
+runtime expansion in conditions, actions, selectors, metadata and special-use
+attributes. Octets survive the lexer, variables, matching and actions; strict
+UTF-8 is required only at textual runtime boundaries. `${hex:...}` and
+`${unicode:...}` decode before the variable expansion.
 
 ### Storage and delivery
 

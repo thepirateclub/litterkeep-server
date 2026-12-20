@@ -12,10 +12,13 @@ fn vacation_expands_header_mailbox_identity_and_mime_reason_fields() {
         panic!("one vacation action is planned");
     };
 
-    assert_eq!(action.subject.as_deref(), Some("Gone"));
-    assert_eq!(action.from.as_deref(), Some("away@example.test"));
-    assert_eq!(action.addresses, vec!["bob@example.test"]);
-    assert_eq!(action.handle.as_deref(), Some("summer"));
+    assert_eq!(action.subject.as_deref(), Some(b"Gone".as_slice()));
+    assert_eq!(
+        action.from.as_deref(),
+        Some(b"away@example.test".as_slice())
+    );
+    assert_eq!(action.addresses, vec![b"bob@example.test".to_vec()]);
+    assert_eq!(action.handle.as_deref(), Some(b"summer".as_slice()));
     assert_eq!(action.interval, None::<VacationInterval>);
     assert!(action.mime);
     assert_eq!(action.reason, b"Content-Type: text/plain\r\n\r\nAway\r\n");
@@ -35,4 +38,16 @@ fn vacation_revalidates_expanded_mime_entity() {
     let script = parse(source).expect("MIME template may be checked at runtime");
 
     assert!(execute_state(&script, &[], 0, "", "").is_err());
+}
+
+/// Раскрытие vacation reason сохраняет произвольные octets переменной.
+#[test]
+fn vacation_reason_expands_binary_variable_without_utf8() {
+    let source = "require [\"encoded-character\", \"variables\", \"vacation\"]; set \"raw\" \"${hex:FF 80}\"; vacation \"${hex:00}${raw}\";";
+    let script = parse(source).expect("binary vacation template");
+    let (plan, _) = execute_state(&script, &[], 0, "", "").expect("binary reason is valid");
+    let Some(action) = plan.vacations.first() else {
+        panic!("one vacation action is planned");
+    };
+    assert_eq!(action.reason, vec![0, 0xff, 0x80]);
 }

@@ -3,24 +3,27 @@
 use super::{ExecutionError, ExecutionState};
 use crate::sieve::ast::VacationAction;
 
-/// Раскрывает action string только в script, запросившем Variables extension.
-pub(super) fn expand(value: &str, state: &ExecutionState<'_>) -> Result<String, ExecutionError> {
-    if !state.variables_enabled {
-        return Ok(value.to_owned());
+/// Раскрывает action octets только в script, запросившем Variables extension.
+pub(super) fn expand_bytes(
+    value: &[u8],
+    state: &ExecutionState<'_>,
+) -> Result<Vec<u8>, ExecutionError> {
+    if !state.variables_enabled || !value.windows(2).any(|marker| marker == b"${") {
+        return Ok(value.to_vec());
     }
     state
         .variables
-        .expand_octets(value, state.match_variables.octets())
+        .expand(value, state.match_variables.octets())
         .map_err(|_error| ExecutionError::VariableRuntime)
 }
 
-/// Преобразует action octets в текст на границе mailbox/address runtime API.
+/// Преобразует раскрытые action octets в текст на границе mailbox/address runtime API.
 pub(super) fn expand_octets(
     value: &[u8],
     state: &ExecutionState<'_>,
 ) -> Result<String, ExecutionError> {
-    let text = std::str::from_utf8(value).map_err(|_| ExecutionError::VariableRuntime)?;
-    expand(text, state)
+    let expanded = expand_bytes(value, state)?;
+    String::from_utf8(expanded).map_err(|_| ExecutionError::VariableRuntime)
 }
 
 /// Раскрывает каждое строковое поле vacation, не меняя числовые policy tags.
@@ -35,31 +38,17 @@ pub(super) fn vacation(
         addresses: action
             .addresses
             .iter()
-            .map(|value| expand(value, state))
+            .map(|value| expand_bytes(value, state))
             .collect::<Result<Vec<_>, _>>()?,
         mime: action.mime,
         handle: optional(action.handle.as_deref(), state)?,
-        reason: expand_reason(&action.reason, state)?,
+        reason: expand_bytes(&action.reason, state)?,
     })
 }
 
-/// Сохраняет binary reason без marker-а, но раскрывает Variables только из UTF-8.
-fn expand_reason(value: &[u8], state: &ExecutionState<'_>) -> Result<Vec<u8>, ExecutionError> {
-    let contains_marker = value.windows(2).any(|marker| marker == b"${");
-    if !state.variables_enabled || !contains_marker {
-        return Ok(value.to_vec());
-    }
-    let text = std::str::from_utf8(value).map_err(|_| ExecutionError::VariableRuntime)?;
-    state
-        .variables
-        .expand_octets(text, state.match_variables.octets())
-        .map(String::into_bytes)
-        .map_err(|_error| ExecutionError::VariableRuntime)
-}
-
 fn optional(
-    value: Option<&str>,
+    value: Option<&[u8]>,
     state: &ExecutionState<'_>,
-) -> Result<Option<String>, ExecutionError> {
-    value.map(|item| expand(item, state)).transpose()
+) -> Result<Option<Vec<u8>>, ExecutionError> {
+    value.map(|item| expand_bytes(item, state)).transpose()
 }

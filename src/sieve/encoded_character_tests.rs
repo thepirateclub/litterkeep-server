@@ -79,6 +79,16 @@ fn decoded_hex_string_reaches_the_byte_valued_ast() {
 }
 
 #[test]
+fn decoded_non_utf8_octets_are_rejected_in_text_only_fields() {
+    let error =
+        crate::sieve::parse("require \"encoded-character\"; if exists \"${hex:FF}\" { keep; }");
+    assert_eq!(
+        error.err(),
+        Some("non-UTF-8 sieve string is not supported by the text AST")
+    );
+}
+
+#[test]
 fn encoded_character_remains_literal_without_the_extension() {
     let script = crate::sieve::parse("if header :is \"Subject\" \"${hex:41}\" { keep; }")
         .expect("base Sieve script");

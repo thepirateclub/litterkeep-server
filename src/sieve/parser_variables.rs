@@ -3,7 +3,7 @@
 use super::super::super::ast::{Action, SetAction, VariableModifier};
 use super::super::super::keywords::VariableModifierTag;
 use super::super::super::lexer::Token;
-use super::super::super::parser_values::one_string;
+use super::super::super::parser_values::{one_octet_string, one_string};
 use super::super::super::variables::{VariableError, VariableStore};
 use std::collections::VecDeque;
 
@@ -13,7 +13,7 @@ pub(super) fn parse_set(input: &mut VecDeque<Token>) -> Result<Action, &'static 
     let name = one_string(input)?;
     VariableStore::validate_name(&name).map_err(invalid_name)?;
     VariableStore::validate_modifiers(&modifiers).map_err(invalid_modifiers)?;
-    let value = one_string(input)?;
+    let value = one_octet_string(input)?;
     Ok(Action::Set(SetAction {
         name,
         value,

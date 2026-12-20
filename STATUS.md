@@ -39,7 +39,7 @@ Review date: **2026-12-20**. Sources: `README.md`, `docs/imap-profile.md`,
 | IMAP UTF8=ONLY (RFC 9755) | **PARTIAL** | Strict process profile via `imap_utf8_only = true`: CAPABILITY carries `IMAP4rev1` and `UTF8=ONLY` only; after authentication the gate answers `NO [CANNOT] ENABLE UTF8=ACCEPT required` until `ENABLE UTF8=ACCEPT`; modified UTF-7 is not decoded. Unit tests and the same live wire run (profile `utf8-only`, matrix T468); the gate starts after authentication and third-party clients were not tested | [imap-profile](docs/imap-profile.md) |
 | POP3 | **PASS** | STARTTLS/STLS and implicit TLS, `USER`/`PASS`, `RETR`/`DELE`, maildrop leases, UIDL across a restart | [protocol-coverage](docs/protocol-coverage.md#pop3) |
 | ManageSieve | **PASS** | STARTTLS, SASL PLAIN, SCRAM-SHA-1, SCRAM-SHA-256, SCRAM-SHA-256-PLUS, `CHECKSCRIPT`/`PUTSCRIPT`/`LISTSCRIPTS`/`GETSCRIPT`/`SETACTIVE`/`DELETESCRIPT`/`RENAMESCRIPT`, literals | [sieve-coverage](docs/sieve-coverage.md) |
-| Sieve | **PARTIAL** | Basic RFC 5228 profile, `fileinto`, `redirect`, `keep`/`discard`, header/address/size tests, diagnostics; RFC 5490 `mailbox` and `mboxmetadata` (`fileinto :create`, `mailboxexists`, `metadata`, `metadataexists`) and RFC 8579 `special-use` (`specialuse_exists`, `fileinto :specialuse`) are advertised. The internal RFC 5229 profile and RFC 5228 `encoded-character` decoding are implemented but **not advertised** | [sieve-coverage](docs/sieve-coverage.md), [audit](docs/sieve-extension-audit.md) |
+| Sieve | **PARTIAL** | Basic RFC 5228 profile, `fileinto`, `redirect`, `keep`/`discard`, header/address/size tests, diagnostics; RFC 5490 `mailbox` and `mboxmetadata` (`fileinto :create`, `mailboxexists`, `metadata`, `metadataexists`), RFC 8579 `special-use` (`specialuse_exists`, `fileinto :specialuse`), RFC 5229 `variables` (`set` with six modifiers, `string`, variable expansion) and RFC 5228 `encoded-character` (`${hex:...}`, `${unicode:...}`) are advertised | [sieve-coverage](docs/sieve-coverage.md), [audit](docs/sieve-extension-audit.md) |
 | Filesystem storage | **PASS** | `litterkeep-store-v2` format, durable journals, atomic blob publication, recovery, `check`, `backup`, `restore` | [storage-format](docs/storage-format.md) |
 | Outgoing delivery | **PASS** | Durable queue, single-flight scheduler on Linux, retry policy, local DSN after a permanent failure, TLS route with a pinned SAN and CA. Verified against an explicit relay peer; delivery over the public internet was not tested | [protocol-coverage](docs/protocol-coverage.md#outbound-smtp) |
 | Outgoing MX routing | **PARTIAL** | MX resolver and route selection: `/etc/resolv.conf` nameservers and options, MX sort by preference, CNAME chain, A/AAAA fallback, null MX, failover only on a connection error, at most 8 route pools. Covered by unit tests and a live run against a local stub resolver and a local stub MX (`tests/blackbox/mx_outbound_acceptance.py`, 5 checks, preference order and failover after a refused connection); delivery to a real remote MX was not tested | [operations](docs/operations.md#incoming-mx-and-mx-routing) |
@@ -57,12 +57,12 @@ Review date: **2026-12-20**. Sources: `README.md`, `docs/imap-profile.md`,
 
 ## Acceptance in numbers
 
-The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 462 checks:
+The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 463 checks:
 
 | Status | Count | Meaning |
 |---|---:|---|
 | `PASS` | 354 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 97 | Only part of the boundary is confirmed, the rest is named explicitly |
+| `PARTIAL` | 98 | Only part of the boundary is confirmed, the rest is named explicitly |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
@@ -162,7 +162,7 @@ implemented.
 ### Sieve
 
 The advertised capability is strictly limited to:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character`.
 
 RFC 5490 `mailbox` and `mboxmetadata` are advertised: `fileinto :create`,
 `mailboxexists`, `metadata` and `metadataexists` read the Store folder catalog
@@ -177,13 +177,18 @@ after a fallback. Constant attribute literals are validated on upload; a script
 with `variables` may substitute the attribute and the result is checked at
 runtime.
 
-The RFC 5229 profile is implemented internally but **not advertised**: `set`,
-the `string` test, modifiers, expansion of variables into condition and action
-strings, `fileinto`/`redirect` targets, vacation strings and envelope and
-comparator selectors. RFC 5228 `encoded-character` decoding (`${hex:...}`,
-`${unicode:...}`) is implemented as well, and string octets are preserved
-through the lexer, matching and actions. Advertising these extensions requires
-a separate acceptance.
+RFC 5229 `variables` is advertised: `set` with the six modifiers, the `string`
+test, per-script scope, match captures and expansion of variables at execution
+time in condition and action strings, `fileinto`/`redirect` targets, vacation
+strings, metadata and special-use attributes, comparators and envelope-part
+selectors. RFC 5228 `encoded-character` (`${hex:...}`, `${unicode:...}`) is
+advertised as well. Values are kept as octets without lossy UTF-8 conversion;
+strict UTF-8 is required only at textual runtime boundaries (mailbox, address,
+header and annotation names, comparator and envelope-part selectors, vacation
+subject and sender). `:length` and value truncation count valid UTF-8 scalar
+values as one character and each invalid octet as one character. A decimal
+capture reference that overflows the machine index type is rejected on upload,
+and a decoded octet string for a text-only field is a parse error.
 
 Delivery errors are available to the owner through `sieve-errors`: every line
 contains the delivery transaction, the account, the script version that was
@@ -288,8 +293,8 @@ Delivery to a public MX over the internet was not verified.
 | IMAP `UTF8=ONLY` (RFC 9755) | PARTIAL | Strict process profile via `imap_utf8_only = true`; the gate starts after authentication, rev2 behavior is absent and no third-party client was tested |
 | IMAP `QUOTA` (RFC 9208) | PARTIAL | `GETQUOTAROOT`, `GETQUOTA` and `STORAGE` in 1024-octet units; `SETQUOTA` is parsed and always refused; live network run recorded in T459 |
 | IMAP `METADATA` (RFC 5464) | PARTIAL | `GETMETADATA`/`SETMETADATA` without options, `/private/` and `/shared/` entries only, limits 255/4096/64; live network run recorded in T460, a literal value is refused with `BAD invalid command syntax` |
-| Sieve `variables` (RFC 5229) | PARTIAL | The profile works internally, the capability is not advertised |
-| Sieve `encoded-character` | PARTIAL | The decoding works, the capability is not advertised |
+| Sieve `variables` (RFC 5229) | PARTIAL | Advertised; the byte-exact profile and runtime rechecks are covered by unit tests, an independent ManageSieve wire run and a third-party client were not tested |
+| Sieve `encoded-character` | PARTIAL | Advertised; hex and Unicode decoding reaches the byte-valued AST and actions, a live ManageSieve run with raw octets and a third-party client were not tested |
 | POP3 authentication | PASS with a limit | A successful password is confirmed; other mechanisms are not |
 | Linux-only reactor | Platform limit | On Windows the project builds and tests, but `serve` and the other reactor commands do not run |
 

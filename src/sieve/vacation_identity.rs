@@ -12,12 +12,12 @@ pub(crate) fn response_identity(action: &VacationAction) -> io::Result<String> {
     match action.handle.as_deref() {
         Some(handle) => {
             input.push(1);
-            field(&mut input, Some(handle.as_bytes()))?;
+            field(&mut input, Some(handle))?;
         }
         None => {
             input.push(0);
-            field(&mut input, action.subject.as_deref().map(str::as_bytes))?;
-            field(&mut input, action.from.as_deref().map(str::as_bytes))?;
+            field(&mut input, action.subject.as_deref())?;
+            field(&mut input, action.from.as_deref())?;
             input.push(u8::from(action.mime));
             field(&mut input, Some(&action.reason))?;
         }

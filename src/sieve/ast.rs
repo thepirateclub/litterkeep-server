@@ -86,7 +86,7 @@ pub struct FileIntoAction {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SetAction {
     pub name: String,
-    pub value: String,
+    pub value: Vec<u8>,
     pub modifiers: Vec<VariableModifier>,
 }
 
@@ -105,11 +105,11 @@ pub enum VariableModifier {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct VacationAction {
     pub interval: Option<VacationInterval>,
-    pub subject: Option<String>,
-    pub from: Option<String>,
-    pub addresses: Vec<String>,
+    pub subject: Option<Vec<u8>>,
+    pub from: Option<Vec<u8>>,
+    pub addresses: Vec<Vec<u8>>,
     pub mime: bool,
-    pub handle: Option<String>,
+    pub handle: Option<Vec<u8>>,
     pub reason: Vec<u8>,
 }
 

@@ -20,29 +20,34 @@ pub(super) fn action(action: &Action) -> Result<(), &'static str> {
         | Action::AddFlag(flags)
         | Action::RemoveFlag(flags) => octets(flags),
         Action::Redirect(value) | Action::RedirectCopy(value) => validate_octets(value),
-        Action::Set(action) => validate(&action.value),
+        Action::Set(action) => validate_octets(&action.value),
         Action::Vacation(action) => {
             validate_octets(&action.reason)?;
-            optional(action.subject.as_deref())?;
-            optional(action.from.as_deref())?;
-            optional(action.handle.as_deref())?;
+            optional_octets(action.subject.as_deref())?;
+            optional_octets(action.from.as_deref())?;
+            optional_octets(action.handle.as_deref())?;
             action
                 .addresses
                 .iter()
-                .try_for_each(|address| validate(address))
+                .try_for_each(|address| validate_octets(address))
         }
         Action::Keep | Action::Discard | Action::Stop => Ok(()),
     }
 }
 
-/// Проверяет namespaces у action string, не требуя UTF-8 для literal octets.
+/// Проверяет namespaces у action octets без UTF-8 roundtrip.
 fn validate_octets(value: &[u8]) -> Result<(), &'static str> {
-    if value.windows(2).any(|marker| marker == b"${") {
-        let text =
-            std::str::from_utf8(value).map_err(|_| "non-UTF-8 variable reference is invalid")?;
-        validate(text)?;
+    super::super::variables::VariableStore::validate_namespace_references_octets(value)
+        .map_err(reference_error)
+}
+
+fn reference_error(error: super::super::variables::VariableError) -> &'static str {
+    match error {
+        super::super::variables::VariableError::UnsupportedNamespace => {
+            "sieve variable namespace is not required"
+        }
+        _ => "sieve match variable index exceeds the supported range",
     }
-    Ok(())
 }
 
 /// Проверяет строки теста и рекурсивно обходит composed conditions.
@@ -107,21 +112,14 @@ fn strings(values: &[String]) -> Result<(), &'static str> {
     values.iter().try_for_each(|value| validate(value))
 }
 
-/// До byte-oriented Variables expansion отказывает на бинарных аргументах.
+/// Проверяет namespaces во всех octet strings без потери бинарных литералов.
 fn octets(values: &[Vec<u8>]) -> Result<(), &'static str> {
-    for value in values {
-        if value.windows(2).any(|marker| marker == b"${") {
-            let text = std::str::from_utf8(value)
-                .map_err(|_| "non-UTF-8 variable reference is invalid")?;
-            validate(text)?;
-        }
-    }
-    Ok(())
+    values.iter().try_for_each(|value| validate_octets(value))
 }
 
-fn optional(value: Option<&str>) -> Result<(), &'static str> {
+fn optional_octets(value: Option<&[u8]>) -> Result<(), &'static str> {
     match value {
-        Some(value) => validate(value),
+        Some(value) => validate_octets(value),
         None => Ok(()),
     }
 }
@@ -137,5 +135,5 @@ fn comparator(value: &super::super::ast::Comparator) -> Result<(), &'static str>
 
 fn validate(value: &str) -> Result<(), &'static str> {
     super::super::variables::VariableStore::validate_namespace_references(value)
-        .map_err(|_| "sieve variable namespace is not required")
+        .map_err(reference_error)
 }
