@@ -357,8 +357,16 @@ A live run of 2026-12-20 drove `serve-mx` from an independent client
 `STARTTLS`, `AUTH PLAIN` refused with `502`, a local recipient accepted, an
 unknown local recipient and a foreign domain refused with `550`, `DATA`
 accepted with `250`, and the delivered message read back over IMAP STARTTLS
-after a process restart. Delivery to the public internet and to a real remote
-MX was not verified.
+after a process restart.
+
+A second live run of 2026-12-20 drained a durable job with
+`queue-drain <data-dir> --mx` against a local stub resolver
+(`tests/blackbox/mx_stub_dns.py`, `nameserver 127.0.0.1:5353` in
+`/etc/resolv.conf`) and a local stub MX (`tests/blackbox/smtp_sink.py` on
+`127.0.0.2:25`): the resolver asked MX for the recipient domain, then A and
+AAAA for the first exchange by preference, moved to the second exchange after
+the connection was refused, and the sink stored exactly one message.
+Delivery to the public internet and to a real remote MX was not verified.
 
 ## DKIM
 

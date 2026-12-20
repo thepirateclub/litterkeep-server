@@ -8,9 +8,7 @@ ManageSieve, отправить письмо локальному получат
 """
 
 import argparse
-import base64
 import smtplib
-import socket
 import ssl
 import sys
 import time
@@ -19,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from dkim_verify import verify  # noqa: E402
+from sieve_wire import Sieve  # noqa: E402
 
 
 def arguments() -> argparse.Namespace:
@@ -35,76 +34,14 @@ def arguments() -> argparse.Namespace:
     return parser.parse_args()
 
 
-class Sieve:
-    """Минимальный клиент ManageSieve: STARTTLS, PLAIN, литералы, SETACTIVE."""
-
-    def __init__(self, options: argparse.Namespace) -> None:
-        self.sock = socket.create_connection((options.host, options.sieve_port), timeout=20)
-        self.sock.settimeout(20)
-        self.buffer = b""
-        self.read_response()
-
-    def read_line(self) -> str:
-        while b"\r\n" not in self.buffer:
-            chunk = self.sock.recv(4096)
-            if not chunk:
-                raise AssertionError("ManageSieve закрыл соединение")
-            self.buffer += chunk
-        line, self.buffer = self.buffer.split(b"\r\n", 1)
-        return line.decode(errors="replace")
-
-    def read_response(self) -> list[str]:
-        lines: list[str] = []
-        while True:
-            line = self.read_line()
-            lines.append(line)
-            if line.startswith(("OK", "NO", "BYE")):
-                return lines
-
-    def send(self, command: str) -> list[str]:
-        self.sock.sendall(command.encode() + b"\r\n")
-        return self.read_response()
-
-    def literal(self, command: str, source: bytes) -> list[str]:
-        """Команда с литералом: заголовок, подтверждение сервера, затем данные."""
-        self.sock.sendall(f"{command} {{{len(source)}}}\r\n".encode())
-        ack = self.read_response()
-        if not ack[-1].startswith("OK"):
-            return ack
-        self.sock.sendall(source + b"\r\n")
-        return self.read_response()
-
-    def starttls(self, ca: str) -> None:
-        response = self.send("STARTTLS")
-        if not response[-1].startswith("OK"):
-            raise AssertionError(f"STARTTLS отклонён: {response}")
-        context = ssl.create_default_context(cafile=ca)
-        context.check_hostname = False
-        self.sock = context.wrap_socket(self.sock)
-        self.buffer = b""
-        self.read_response()
-
-    def authenticate(self, user: str, password: str) -> None:
-        token = base64.b64encode(f"\0{user}\0{password}".encode()).decode()
-        response = self.send('AUTHENTICATE "PLAIN" "' + token + '"')
-        if not response[-1].startswith("OK"):
-            raise AssertionError(f"AUTHENTICATE отклонён: {response}")
-
-    def close(self) -> None:
-        try:
-            self.sock.close()
-        except OSError:
-            pass
-
-
 def main() -> int:
     options = arguments()
     sink = Path(options.sink_dir)
     for stale in sink.glob("received-*.eml"):
         stale.unlink()
 
-    script = ('redirect "' + options.recipient + '";\r\n').encode()
-    sieve = Sieve(options)
+    script = ('redirect "' + options.recipient + '"\r\n').encode()
+    sieve = Sieve(options.host, options.sieve_port)
     sieve.starttls(options.ca)
     sieve.authenticate(options.user, options.password)
 
