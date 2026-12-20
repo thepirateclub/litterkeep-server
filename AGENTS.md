@@ -20,7 +20,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked --lib
 ```
 
-- Сервер работает только на Linux (`pub mod reactor` под `#[cfg(target_os = "linux")]"`), поэтому реактор и слушатель POPPASSD проверяются в контейнере `rust:1.97-bookworm`; Windows используется для сборки, `fmt`, `clippy` и тестов.
+- Сервер работает только на Linux (`pub mod reactor` под `#[cfg(target_os = "linux")]`), поэтому реактор и слушатель POPPASSD проверяются в контейнере `rust:1.97-bookworm`; Windows используется для сборки, `fmt`, `clippy` и тестов.
 - В проверочном задании `timeout_ms` одной команды не больше 300000. Если работа дольше, она делится на шаги.
 - Временные файлы проверки называются уникально и удаляются после проверки.
 
