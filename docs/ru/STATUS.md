@@ -50,7 +50,7 @@
 | IMAP QUOTA (RFC 9208) | **PARTIAL** | `GETQUOTAROOT`, `GETQUOTA` и ресурс `STORAGE` в единицах по 1024 октета; `SETQUOTA` всегда отвергается; только wire-тесты | [imap-profile](imap-profile.md) |
 | IMAP METADATA (RFC 5464) | **PARTIAL** | `GETMETADATA`/`SETMETADATA` через durable журнал `LKMD` v1 с ограничениями имени, значения и числа entry; только wire-тесты | [imap-profile](imap-profile.md) |
 | Эксплуатационный контур | **PARTIAL** | `init`, `seed`, `check` и `backup` имеют независимые прогоны; `user`/`domain`/`alias`, `restore`, `import-maildir`/`import-mailcow`, `sieve-errors` и команды `runtime` покрыты только тестами (матрица T448-T451, T454) | [operations](operations.md) |
-| POPPASSD | **PARTIAL** | Отдельный сервис на implicit TLS, POP3-подобный диалог, ротация через слой Admin; диалог и ротация покрыты тестами, живой прогон по сети не выполнялся | [operations](operations.md#poppassd) |
+| POPPASSD | **PARTIAL** | Отдельный сервис на implicit TLS, POP3-подобный диалог, ротация через слой Admin; покрыто тестами и живым прогоном по сети с независимым Python TLS-клиентом (19 проверок, `tests/blackbox/poppassd_password_change.py`); сторонний клиент и systemd-юнит не проверялись | [operations](operations.md#poppassd) |
 | Импорт Maildir и миграция с mailcow | **PARTIAL** | Офлайн-импорт Maildir++ через единственного владельца Store с возобновляемым журналом, раскладка vmail mailcow, алиасы из выгрузки, Sieve-скрипты. Миграция с живой установки mailcow не выполнялась | [operations](operations.md#импорт-maildir-и-миграция-с-mailcow) |
 
 ## Приёмка в цифрах

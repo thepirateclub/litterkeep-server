@@ -50,7 +50,7 @@ Review date: **2026-12-20**. Sources: `README.md`, `docs/imap-profile.md`,
 | IMAP QUOTA (RFC 9208) | **PARTIAL** | `GETQUOTAROOT`, `GETQUOTA` and the `STORAGE` resource in 1024-octet units; `SETQUOTA` is always refused; wire tests only | [imap-profile](docs/imap-profile.md) |
 | IMAP METADATA (RFC 5464) | **PARTIAL** | `GETMETADATA`/`SETMETADATA` over a durable `LKMD` v1 journal with entry, value and count limits; wire tests only | [imap-profile](docs/imap-profile.md) |
 | Operational tooling | **PARTIAL** | `init`, `seed`, `check` and `backup` have independent runs; `user`/`domain`/`alias`, `restore`, `import-maildir`/`import-mailcow`, `sieve-errors` and the `runtime` control commands are covered by tests only (matrix T448-T451, T454) | [operations](docs/operations.md) |
-| POPPASSD | **PARTIAL** | Separate implicit-TLS service, POP3-like dialogue, rotation through the Admin layer; the dialogue and the rotation are covered by tests, a live wire run was not performed | [operations](docs/operations.md#poppassd) |
+| POPPASSD | **PARTIAL** | Separate implicit-TLS service, POP3-like dialogue, rotation through the Admin layer; covered by tests and by a live wire run with an independent Python TLS client (19 checks, `tests/blackbox/poppassd_password_change.py`); a third-party client and the systemd unit were not exercised | [operations](docs/operations.md#poppassd) |
 | Maildir import and mailcow migration | **PARTIAL** | Offline Maildir++ import through the single Store owner with a resumable journal, mailcow vmail layout, aliases from an export, Sieve scripts. A migration from a live mailcow installation was not performed | [operations](docs/operations.md#maildir-import-and-mailcow-migration) |
 
 ## Acceptance in numbers
