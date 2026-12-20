@@ -159,7 +159,7 @@ SCRAM-SHA-256 и SCRAM-SHA-256-PLUS при наличии TLS 1.3 exporter, си
 ### Sieve
 
 Рекламируемая capability строго ограничена:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject mailboxid`.
 
 RFC 5490 `mailbox` и `mboxmetadata` рекламируются: `fileinto :create`,
 `mailboxexists`, `metadata` и `metadataexists` читают каталог папок Store и

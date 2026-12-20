@@ -162,7 +162,7 @@ implemented.
 ### Sieve
 
 The advertised capability is strictly limited to:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use variables encoded-character body reject ereject mailboxid`.
 
 RFC 5490 `mailbox` and `mboxmetadata` are advertised: `fileinto :create`,
 `mailboxexists`, `metadata` and `metadataexists` read the Store folder catalog
