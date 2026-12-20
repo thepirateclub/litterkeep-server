@@ -63,6 +63,18 @@ fn parse_items_reports_malformed_input() {
 }
 
 #[test]
+fn parse_items_rejects_bare_carriage_return_and_line_feed() {
+    assert!(matches!(
+        parse_items("UID \r1", &mut VecDeque::new()),
+        Err(ImapError::Protocol(_))
+    ));
+    assert!(matches!(
+        parse_items("UID \n1", &mut VecDeque::new()),
+        Err(ImapError::Protocol(_))
+    ));
+}
+
+#[test]
 fn parse_summary_reads_uid_flags_envelope_and_multipart() {
     let line = concat!(
         r#"(UID 42 FLAGS (\Seen \Flagged) ENVELOPE ("Mon, 1 Jan 2026 10:00:00 +0000" "Report""#,
@@ -112,6 +124,21 @@ fn parse_summary_detects_attachment_disposition_and_binary_leaf() {
     assert!(!plain.has_attachment);
     assert_eq!(plain.envelope.subject, "Plain");
     assert_eq!(plain.envelope.date, "");
+}
+
+#[test]
+fn parse_summary_counts_message_rfc822_with_multipart_body_as_attachment() {
+    let line = concat!(
+        r#"(UID 5 FLAGS () ENVELOPE (NIL "Fwd" NIL NIL NIL NIL NIL NIL NIL NIL) BODYSTRUCTURE "#,
+        r#"("MESSAGE" "RFC822" NIL NIL NIL "7BIT" 120 NIL "#,
+        r#"(("TEXT" "PLAIN" ("CHARSET" "UTF-8") NIL NIL "7BIT" 5 1)"#,
+        r#"("TEXT" "HTML" ("CHARSET" "UTF-8") NIL NIL "7BIT" 20 2) "ALTERNATIVE")"#,
+        r#" 10 NIL NIL NIL NIL))"#,
+    );
+    let message = summary(line);
+    assert!(message.has_attachment);
+    assert_eq!(message.uid, 5);
+    assert_eq!(message.envelope.subject, "Fwd");
 }
 
 #[test]

@@ -73,8 +73,14 @@ impl Parser<'_> {
                         .ok_or_else(|| protocol("IMAP literal is missing"))?;
                     items.push(Item::Bytes(bytes));
                 }
+                Some('\r' | '\n') => {
+                    return Err(protocol("control character in IMAP item"));
+                }
                 Some(_) => {
                     let value = self.atom();
+                    if value.is_empty() {
+                        return Err(protocol("empty IMAP atom"));
+                    }
                     items.push(match value.eq_ignore_ascii_case("NIL") {
                         true => Item::Nil,
                         false => Item::Atom(value),

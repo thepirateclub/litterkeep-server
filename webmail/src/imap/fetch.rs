@@ -170,18 +170,23 @@ fn leaf_attachment(fields: &[Item]) -> Result<bool, ImapError> {
         return Err(protocol("BODYSTRUCTURE leaf is empty"));
     };
     let kind = text_of(kind_item)?.to_ascii_uppercase();
+    // Лист не text/* и не multipart/*, включая message/rfc822, считается вложением.
+    if kind != "TEXT" && kind != "MULTIPART" {
+        return Ok(true);
+    }
     let index = match kind.as_str() {
         "TEXT" => 9,
         _ => 8,
     };
     let attached = match fields.get(index) {
         Some(Item::List(disposition)) => match disposition.first() {
-            Some(token) => text_of(token)?.eq_ignore_ascii_case("attachment"),
-            None => false,
+            Some(Item::Atom(token) | Item::Text(token)) => token.eq_ignore_ascii_case("attachment"),
+            Some(Item::Bytes(token)) => token.eq_ignore_ascii_case(b"attachment"),
+            Some(Item::List(_) | Item::Nil) | None => false,
         },
         _ => false,
     };
-    Ok(attached || (kind != "TEXT" && kind != "MULTIPART"))
+    Ok(attached)
 }
 
 #[cfg(test)]
