@@ -66,8 +66,8 @@ The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 469 checks:
 | Status | Count | Meaning |
 |---|---:|---|
 | `PASS` | 356 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 102 | Only part of the boundary is confirmed, the rest is named explicitly |
-| `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
+| `PARTIAL` | 101 | Only part of the boundary is confirmed, the rest is named explicitly |
+| `SUPERSEDED` | 8 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
 | `GAP` | 1 | A recorded gap without an attempt to check |

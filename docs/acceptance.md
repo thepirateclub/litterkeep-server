@@ -21,8 +21,8 @@ The `status` values and their actual count in the current matrix:
 | Status | Count | Value |
 |---|---:|---|
 | `PASS` | 356 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 102 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
-| `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
+| `PARTIAL` | 101 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
+| `SUPERSEDED` | 8 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
 | `GAP` | 1 | A recorded gap without an attempt to check |
@@ -174,9 +174,12 @@ the registry and the offline admin CLI, the `server.conf` parser, PEM material a
 TLS rotation, log policy and the lifecycle control commands, the hook protocol v1
 with quarantine, DKIM signing, the incoming MX listener, outgoing MX routing,
 IMAP QUOTA, IMAP METADATA, Sieve `imap4flags` with `fileinto :create`, and the
-recorded decision not to advertise Sieve `variables`. Every row is `PARTIAL`:
-the behaviour is covered by unit and reactor tests and by the wave 6 gate, and
-the boundary that was not observed independently is named in `evidence`.
+wave 6 decision not to advertise Sieve `variables`. The rows describe the wave 6
+state: T453 and T454 became PASS in step 2, T462 is SUPERSEDED because step 4
+advertises `variables` (T471), and the remaining rows are `PARTIAL`. The
+behaviour of those rows was covered by unit and reactor tests and by the wave 6
+gate, and the boundary that was not observed independently is named in
+`evidence`.
 
 ## Operational readiness on a clean systemd host, T453-T454 and T463-T466
 
