@@ -225,6 +225,8 @@ litterkeep-server import-maildir --maildir <path> --account <address> --data-dir
 | any other info letter | counted as `unknown_flags`, not applied |
 | file modification time | `INTERNALDATE` |
 | message larger than `max_message_size` | counted as `oversize`, not imported |
+| file starting with `CRYPTED` (mail_crypt) | counted as `encrypted`, not imported |
+| file starting with `Dovecot-LZ4\r` (zlib_save=lz4) | counted as `compressed`, not imported |
 
 Existing folders are matched without case, and `Archives` and `Spam` are
 mapped to the standard `Archive` and `Junk`; the mapping is counted as
@@ -232,7 +234,11 @@ mapped to the standard `Archive` and `Junk`; the mapping is counted as
 `<data-dir>/imports/<id>.journal` with its relative path, size and
 modification time, so an interrupted run continues instead of duplicating
 mail. `--dry-run` reads only the source: no Store, no Admin, nothing is
-written to the data directory.
+written to the data directory. Dovecot writes Maildir messages with LF line
+endings; the importer replaces every bare LF with CRLF before appending, so
+stored headers are canonical. The conversion covers every octet of the
+message, including a body sent with the binary content transfer encoding, so
+such binary payloads are not preserved byte for byte.
 
 ### mailcow
 
@@ -241,9 +247,12 @@ litterkeep-server import-mailcow --vmail <path> --data-dir <data-dir> [--aliases
 ```
 
 The command expects `<vmail>/<domain>/<local>/Maildir` and, when present,
-`<vmail>/<domain>/<local>/sieve`. It does not read the mailcow database:
-aliases come from a TSV export of the `alias` table (`address<TAB>goto`, several
-targets separated by commas), and quotas come from `--quota`.
+`<vmail>/<domain>/<local>/sieve`. The active Pigeonhole script is named by the
+symlink `<vmail>/sieve/<address>.sieve` pointing into the script directory of
+that account; a regular file in place of the symlink activates nothing. It
+does not read the mailcow database: aliases come from a TSV export of the
+`alias` table (`address<TAB>goto`, several targets separated by commas), and
+quotas come from `--quota`.
 
 1. Domains that the registry does not know are added as owned domains.
 2. Accounts that do not exist are created with a generated temporary password
@@ -256,8 +265,25 @@ targets separated by commas), and quotas come from `--quota`.
    do not abort the migration.
 4. Mail is imported per account with its own journal.
 5. Sieve scripts are validated by the same parser as `PUTSCRIPT`; a script
-   that does not parse is counted as `sieve_rejected`. A symlink named
-   `active.sieve` activates its target. Scripts must use CRLF line endings.
+   that does not parse is counted as `sieve_rejected`. The script named by the
+   active symlink is activated when it was imported; a symlink inside the
+   script directory activates the script named by its target file name.
+   Scripts must use CRLF line endings.
+
+A default mailcow installation stores message files encrypted (`mail_crypt`, a
+file starts with `CRYPTED`) and compressed (`zlib_save = lz4`, a file starts
+with `Dovecot-LZ4\r`). The importer does not decrypt or decompress them: such
+files are counted in `encrypted` and `compressed` and skipped. Export a readable
+Maildir with dovecot before the import and point `--vmail` at the export root:
+
+```
+doveadm -o plugin/mail_crypt_save_version=0 -o plugin/zlib_save= backup -u <address> maildir:<export>/<domain>/<local>
+```
+
+Both overrides are required: without `plugin/mail_crypt_save_version=0` the
+exported files stay encrypted, and without `plugin/zlib_save=` they stay LZ4
+compressed. Copy `<vmail>/<domain>/<local>/sieve` and the symlink
+`<vmail>/sieve/<address>.sieve` into the export root with the same layout.
 
 Not migrated: password hashes, dovecot indexes, mailcow SQL state and
 per-account quotas other than `--quota`.
@@ -265,9 +291,20 @@ per-account quotas other than `--quota`.
 Verified by the library profile tests on Linux and Windows: folder mapping,
 flag and `INTERNALDATE` projection from the file modification time, the
 `oversize` skip against an explicit run limit, resume without duplicates,
-dry-run without writes, Sieve import with rejection counting and the mailcow
-layout and alias export parsing. A migration from a live mailcow installation
-was not performed.
+dry-run without writes, Sieve import with rejection counting and active
+script activation, mail_crypt and LZ4 storage detection, LF to CRLF
+normalisation and the mailcow layout and alias export parsing. Live run of
+2026-12-20 with mailcow dovecot 2.3.21.1-6 in podman
+(`tests/blackbox/mailcow_import_acceptance.py`): dry-run over the default
+encrypted store counted 2 `encrypted` files and 0 messages; after a dovecot
+plaintext export the import created 1 account and 2 aliases, skipped 1 alias
+with a target that is not a local account, imported 2 messages into INBOX and
+Junk and activated the `mailcow` Sieve script; after `user passwd` the messages
+were read over IMAP STARTTLS and the script was listed as active over
+ManageSieve (verify phase, 8 checks). Not verified: a raw encrypted store
+imported without a dovecot export, dovecot index conversion, binary payloads
+preserved byte for byte, mailcow SQL state, password hashes, per-account
+quotas other than `--quota` and other mailcow versions.
 
 ## POPPASSD
 
