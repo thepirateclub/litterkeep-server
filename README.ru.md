@@ -485,7 +485,7 @@ examples/       make_test_pki и вспомогательные инструме
 | [docs/ru/unicode-data.md](docs/ru/unicode-data.md) | Закреплённая версия данных Unicode |
 | [docs/ru/client-setup.md](docs/ru/client-setup.md) | Подключение почтового клиента |
 | [docs/ru/protocol-coverage.md](docs/ru/protocol-coverage.md) | Подробное покрытие протоколов |
-| [docs/ru/imap-profile.md](docs/ru/imap-profile.md) | Матрица IMAP4rev1 и IMAP4rev2 со статусами |
+| [docs/ru/imap-profile.md](docs/ru/imap-profile.md) | Матрица IMAP4rev1, IMAP4rev2 и UTF8=ONLY со статусами |
 | [docs/ru/sieve-coverage.md](docs/ru/sieve-coverage.md) | Профиль Sieve и ManageSieve |
 | [docs/ru/sieve-vacation.md](docs/ru/sieve-vacation.md) | RFC 5230 vacation и оставшиеся RFC-пробелы |
 | [docs/ru/sieve-extension-audit.md](docs/ru/sieve-extension-audit.md) | Инвентарь расширений Sieve |

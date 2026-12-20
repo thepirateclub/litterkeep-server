@@ -35,7 +35,8 @@ Review date: **2026-12-20**. Sources: `README.md`, `docs/imap-profile.md`,
 |---|---|---|---|
 | SMTP submission | **PASS** | Implicit TLS and STARTTLS, `AUTH PLAIN`, `DSN` over EHLO, `MAIL RET`/`ENVID`, `RCPT NOTIFY`/`ORCPT`, DATA and BDAT, RFC 5321 phase timeouts. The full semantics of the resulting DSN notifications per route remain unconfirmed | [protocol-coverage](docs/protocol-coverage.md#smtp) |
 | IMAP4rev1 | **PARTIAL** | The command and property groups of the matrix; the full profile is not closed yet, exact statuses and boundaries are in the [matrix](docs/imap-profile.md) | [imap-profile](docs/imap-profile.md) |
-| IMAP4rev2 (RFC 9051) | **NOT STARTED** | The target baseline of the next stage. It cannot be advertised before the mandatory semantics and the wire acceptance are done | [imap-profile](docs/imap-profile.md) |
+| IMAP4rev2 (RFC 9051) | **PARTIAL** | Advertised by the standard profile together with IMAP4rev1 and `UTF8=ACCEPT`. `ENABLE IMAP4rev2` turns `CHECK` into tagged BAD, `SEARCH` into ESEARCH with mandatory `COUNT`, adds `OLDNAME` on SELECT/EXAMINE, untagged `COPYUID` before `EXPUNGE` for MOVE, explicit `CHARSET` handling and RFC 5258 multi-pattern LIST. Unit tests and a live two-profile wire run (`tests/blackbox/imap_rev2_utf8_only_acceptance.py`, profile `standard`, matrix T467); OLDNAME for CREATE/DELETE/RENAME/APPEND and the full command grammar remain bounded in the matrix | [imap-profile](docs/imap-profile.md) |
+| IMAP UTF8=ONLY (RFC 9755) | **PARTIAL** | Strict process profile via `imap_utf8_only = true`: CAPABILITY carries `IMAP4rev1` and `UTF8=ONLY` only; after authentication the gate answers `NO [CANNOT] ENABLE UTF8=ACCEPT required` until `ENABLE UTF8=ACCEPT`; modified UTF-7 is not decoded. Unit tests and the same live wire run (profile `utf8-only`, matrix T468); the gate starts after authentication and third-party clients were not tested | [imap-profile](docs/imap-profile.md) |
 | POP3 | **PASS** | STARTTLS/STLS and implicit TLS, `USER`/`PASS`, `RETR`/`DELE`, maildrop leases, UIDL across a restart | [protocol-coverage](docs/protocol-coverage.md#pop3) |
 | ManageSieve | **PASS** | STARTTLS, SASL PLAIN, SCRAM-SHA-1, SCRAM-SHA-256, SCRAM-SHA-256-PLUS, `CHECKSCRIPT`/`PUTSCRIPT`/`LISTSCRIPTS`/`GETSCRIPT`/`SETACTIVE`/`DELETESCRIPT`/`RENAMESCRIPT`, literals | [sieve-coverage](docs/sieve-coverage.md) |
 | Sieve | **PARTIAL** | Basic RFC 5228 profile, `fileinto`, `redirect`, `keep`/`discard`, header/address/size tests, diagnostics. The internal RFC 5229 profile and RFC 5228 `encoded-character` decoding are implemented but **not advertised** | [sieve-coverage](docs/sieve-coverage.md), [audit](docs/sieve-extension-audit.md) |
@@ -56,12 +57,12 @@ Review date: **2026-12-20**. Sources: `README.md`, `docs/imap-profile.md`,
 
 ## Acceptance in numbers
 
-The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 458 checks:
+The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 460 checks:
 
 | Status | Count | Meaning |
 |---|---:|---|
 | `PASS` | 354 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 93 | Only part of the boundary is confirmed, the rest is named explicitly |
+| `PARTIAL` | 95 | Only part of the boundary is confirmed, the rest is named explicitly |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
@@ -108,6 +109,25 @@ permanently and refuses INBOX or a parent that still has children; `LSUB`
 exposes missing subscriptions as `\Noselect`; `STATUS` reads mailbox counters
 without selecting the folder; `EXPUNGE` rebuilds the sequence numbers without
 reusing UIDs and is denied after `EXAMINE`.
+
+The IMAP listener runs one of two process profiles selected by `imap_utf8_only`
+in `server.conf`. The default standard profile advertises `IMAP4rev1`,
+`IMAP4rev2` and `UTF8=ACCEPT`; `ENABLE IMAP4rev2` switches the session to the rev2
+semantics and UTF-8 string mode, after which `CHECK` gets tagged BAD,
+`SEARCH`/`UID SEARCH` always answer with `ESEARCH` including `COUNT`, an explicit
+`SEARCH CHARSET` is allowed, `SELECT`/`EXAMINE` of a non-NFC name add the `OLDNAME`
+extended data item to the unsolicited LIST, `EXAMINE` completes with
+`[READ-ONLY] EXAMINE completed`, `MOVE`/`UID MOVE` send `* OK [COPYUID ...]`
+before `EXPUNGE` and `LIST` accepts an RFC 5258 multi-pattern list. The strict
+profile (`imap_utf8_only = true`) advertises `IMAP4rev1` and `UTF8=ONLY` instead
+and requires `ENABLE UTF8=ACCEPT` for mailbox, search and fetch commands after
+authentication; a synchronizing APPEND literal before `ENABLE` is refused
+immediately with `NO [CANNOT]` and without a continuation. Both profiles passed
+the live wire run `tests/blackbox/imap_rev2_utf8_only_acceptance.py` on the
+shared Fedora Linux 44 podman machine with a release binary and a local CA
+(matrix T467 and T468). Deprecated rev1 responses (`* n RECENT`, `\Recent`,
+`STATUS RECENT`, `LSUB`, `SEARCH NEW`) stay available to rev1 clients, and the
+named boundaries are in the matrix.
 
 The exact line-by-line matrix with the status and the verifiable boundary is in
 [`docs/imap-profile.md`](docs/imap-profile.md).
@@ -243,12 +263,14 @@ Delivery to a public MX over the internet was not verified.
 | Area | Status | What is limited |
 |---|---|---|
 | IMAP `CAPABILITY`, `ID`, `NOOP`, `LOGOUT` | PARTIAL | `ID` answers `* ID NIL` so that it does not expose an implementation fingerprint. Unlisted extensions are not supported |
-| IMAP `LIST`, `LSUB`, `STATUS` | PARTIAL | Multi-namespace and breakout naming are not implemented |
-| IMAP `ENABLE` | PARTIAL | `UTF8=ACCEPT` is supported; `UTF8=ONLY` is neither supported nor advertised |
+| IMAP `LIST`, `LSUB`, `STATUS` | PARTIAL | Multi-namespace and breakout naming are not implemented; `LIST` accepts the RFC 5258 multi-pattern form, `LSUB` multi-pattern is refused and a legacy undecodable pattern is silently ignored |
+| IMAP `ENABLE` | PARTIAL | `IMAP4rev2` and `UTF8=ACCEPT` are supported; in the strict `UTF8=ONLY` profile `ENABLE UTF8=ACCEPT` is required and `ENABLE IMAP4rev2` is ignored; unsupported capabilities are ignored |
 | IMAP `APPEND` | PARTIAL | Internationalised headers are confirmed, but the full RFC 9755 profile gate is not closed |
 | IMAP `FETCH`, `UID FETCH` | PARTIAL | A limited set of section and partial reads; the full RFC 3501 set is not closed |
-| IMAP `SEARCH`, `UID SEARCH` | PARTIAL | The evaluator is implemented, but no claim on the full RFC 9051 key group is made |
+| IMAP `SEARCH`, `UID SEARCH` | PARTIAL | The evaluator is implemented, but no claim on the full RFC 9051 key group is made; after `ENABLE IMAP4rev2` the answer is always ESEARCH with `COUNT` and explicit `CHARSET` is allowed |
 | IMAP address groups | PARTIAL | `ENVELOPE` and the SEARCH address keys are implemented in part |
+| IMAP4rev2 profile (RFC 9051) | PARTIAL | Advertised in the standard profile; the rev2 deltas are verified, OLDNAME for CREATE/DELETE/RENAME/APPEND is not implemented and deprecated rev1 responses stay for dual-version compatibility |
+| IMAP `UTF8=ONLY` (RFC 9755) | PARTIAL | Strict process profile via `imap_utf8_only = true`; the gate starts after authentication, rev2 behavior is absent and no third-party client was tested |
 | IMAP `QUOTA` (RFC 9208) | PARTIAL | `GETQUOTAROOT`, `GETQUOTA` and `STORAGE` in 1024-octet units; `SETQUOTA` is parsed and always refused; live network run recorded in T459 |
 | IMAP `METADATA` (RFC 5464) | PARTIAL | `GETMETADATA`/`SETMETADATA` without options, `/private/` and `/shared/` entries only, limits 255/4096/64; live network run recorded in T460, a literal value is refused with `BAD invalid command syntax` |
 | Sieve `mailbox` (RFC 5490) | PARTIAL | Advertised with `fileinto :create` and `mailboxexists`; the metadata tests are not implemented |
@@ -261,8 +283,6 @@ Delivery to a public MX over the internet was not verified.
 
 | Extension or goal | RFC | What it would take |
 |---|---|---|
-| IMAP4rev2 baseline | RFC 9051 | The full key group and the mandatory semantics, plus wire acceptance |
-| `UTF8=ONLY` | RFC 9755 | A separate profile: reject legacy modified UTF-7 and answer `NO [CANNOT]` for UTF-8-dependent commands before `ENABLE` |
 | Sieve `body` | RFC 5173 | MIME-aware `:raw`, `:content`, `:text` without matches across part boundaries, with CPU and memory limits |
 | Sieve `reject`, `ereject` | RFC 5429 | Sieve evaluation before SMTP accepts DATA; a post-accept DSN is not equivalent to `ereject` |
 | Sieve IMAP events | RFC 6785 | A defined event context for the Sieve execution |

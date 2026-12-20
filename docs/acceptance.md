@@ -7,7 +7,7 @@
 ## The matrix format
 
 The full acceptance is in [`acceptance.tsv`](acceptance.tsv) - it is a TSV
-without escaping, 458 data rows plus the column header:
+without escaping, 460 data rows plus the column header:
 
 | Column | Value |
 |---|---|
@@ -21,7 +21,7 @@ The `status` values and their actual count in the current matrix:
 | Status | Count | Value |
 |---|---:|---|
 | `PASS` | 354 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 93 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
+| `PARTIAL` | 95 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
@@ -203,6 +203,34 @@ wants symlink. The host was offline, so a local CA from
 `tests/blackbox/operations_pki.py` was used and no public CA or third-party mail
 client was involved. The deployment checklist is in
 [`operations.md`](operations.md#deployment-checklist).
+
+## IMAP4rev2 and UTF8=ONLY profiles, T467-T468
+
+Step 3 of the operations plan added the two IMAP process profiles and their
+network acceptance. The standard profile (the default, `imap_utf8_only = false`)
+advertises `IMAP4rev1`, `IMAP4rev2` and `UTF8=ACCEPT`; `ENABLE IMAP4rev2`
+switches the session to the rev2 semantics, where `CHECK` receives tagged BAD,
+legacy `SEARCH` becomes `ESEARCH` with the mandatory `COUNT`, explicit `CHARSET`
+is allowed, `SELECT`/`EXAMINE` of a non-NFC name add the `OLDNAME` extended data
+item, `MOVE`/`UID MOVE` send untagged `* OK [COPYUID ...]` before `EXPUNGE`, and
+`LIST` accepts the RFC 5258 multi-pattern mailbox list. The strict profile
+(`imap_utf8_only = true`) advertises `IMAP4rev1` and `UTF8=ONLY` only and, after
+authentication, answers `NO [CANNOT] ENABLE UTF8=ACCEPT required` to mailbox,
+search and fetch commands until `ENABLE UTF8=ACCEPT`; a synchronizing APPEND
+literal before `ENABLE` is refused without a continuation.
+
+The live run of 2026-12-20 used the release binary built from the tree on the
+shared Fedora Linux 44 podman machine and a local CA from
+`tests/blackbox/operations_pki.py`: two `serve-starttls` listeners were started
+on 127.0.0.1:25251/21143 and 127.0.0.1:25252/21144, each with its own data
+directory and `server.conf` (`imap_utf8_only = false` and `true`), and
+`tests/blackbox/imap_rev2_utf8_only_acceptance.py` ran with `--profile standard`
+and `--profile utf8-only`. Both profiles passed. T467 and T468 stay PARTIAL: the
+wire run confirms the listed profile steps, while OLDNAME for
+CREATE/DELETE/RENAME/APPEND is not implemented, the deprecated rev1 responses
+stay for dual-version compatibility, the strict profile gate starts after
+authentication and no third-party IMAP client was tested. The profile matrix is
+in [`imap-profile.md`](imap-profile.md#command-matrix-by-session-state).
 
 ---
 

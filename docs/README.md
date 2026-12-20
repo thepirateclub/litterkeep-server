@@ -37,7 +37,7 @@ question and links to the others; you do not have to read them in order.
 | Document | Contents |
 |---|---|
 | [protocol-coverage.md](protocol-coverage.md) | TLS listener composition, SMTP, IMAP, POP3, Sieve and ManageSieve, outbound SMTP |
-| [imap-profile.md](imap-profile.md) | Line-by-line matrix of IMAP4rev1 and the target IMAP4rev2, with the status of every command group and its verifiable boundary |
+| [imap-profile.md](imap-profile.md) | Line-by-line matrix of the IMAP4rev1, IMAP4rev2 and UTF8=ONLY profiles, with the status of every command group and its verifiable boundary |
 | [sieve-coverage.md](sieve-coverage.md) | Sieve and ManageSieve profile: advertised capability, ManageSieve, script catalog and execution |
 | [sieve-vacation.md](sieve-vacation.md) | RFC 5230 vacation action and the remaining RFC 5228/5229 gaps: MIME reply contract, charset profiles, byte-level matching |
 | [sieve-extension-audit.md](sieve-extension-audit.md) | Inventory of modern Sieve extensions: what is advertised, what is implemented internally, what has not been started |

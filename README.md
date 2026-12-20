@@ -485,7 +485,7 @@ examples/       make_test_pki and helper tools
 | [docs/unicode-data.md](docs/unicode-data.md) | Pinned Unicode data version |
 | [docs/client-setup.md](docs/client-setup.md) | Connecting a mail client |
 | [docs/protocol-coverage.md](docs/protocol-coverage.md) | Detailed protocol coverage |
-| [docs/imap-profile.md](docs/imap-profile.md) | IMAP4rev1 and IMAP4rev2 matrix with statuses |
+| [docs/imap-profile.md](docs/imap-profile.md) | IMAP4rev1, IMAP4rev2 and UTF8=ONLY matrix with statuses |
 | [docs/sieve-coverage.md](docs/sieve-coverage.md) | Sieve and ManageSieve profile |
 | [docs/sieve-vacation.md](docs/sieve-vacation.md) | RFC 5230 vacation action and the remaining RFC gaps |
 | [docs/sieve-extension-audit.md](docs/sieve-extension-audit.md) | Inventory of Sieve extensions |

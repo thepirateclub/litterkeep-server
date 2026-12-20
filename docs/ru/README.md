@@ -37,7 +37,7 @@
 | Документ | Содержание |
 |---|---|
 | [protocol-coverage.md](protocol-coverage.md) | TLS listener composition, SMTP, IMAP, POP3, Sieve и ManageSieve, outbound SMTP |
-| [imap-profile.md](imap-profile.md) | Построчная матрица IMAP4rev1 и целевого IMAP4rev2 со статусом каждой команды и проверяемой границей |
+| [imap-profile.md](imap-profile.md) | Построчная матрица профилей IMAP4rev1, IMAP4rev2 и UTF8=ONLY со статусом каждой команды и проверяемой границей |
 | [sieve-coverage.md](sieve-coverage.md) | Профиль Sieve и ManageSieve: рекламируемая capability, ManageSieve, каталог скриптов и исполнение |
 | [sieve-vacation.md](sieve-vacation.md) | RFC 5230 vacation и оставшиеся пробелы RFC 5228/5229: MIME-контракт ответа, профили charset, байтовое сравнение |
 | [sieve-extension-audit.md](sieve-extension-audit.md) | Инвентарь современных расширений Sieve: что рекламируется, что реализовано внутри, что не начато |

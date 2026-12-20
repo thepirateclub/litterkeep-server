@@ -35,7 +35,8 @@
 |---|---|---|---|
 | SMTP submission | **PASS** | Implicit TLS и STARTTLS, `AUTH PLAIN`, `DSN` через EHLO, `MAIL RET`/`ENVID`, `RCPT NOTIFY`/`ORCPT`, DATA и BDAT, phase timeouts по RFC 5321. Полная семантика итоговых DSN-уведомлений по каждому маршруту остаётся неподтверждённой | [protocol-coverage](protocol-coverage.md#smtp) |
 | IMAP4rev1 | **PARTIAL** | Группы команд и свойств из матрицы; полный профиль ещё не закрыт, точные статусы и границы - в [матрице](imap-profile.md) | [imap-profile](imap-profile.md) |
-| IMAP4rev2 (RFC 9051) | **NOT STARTED** | Целевой baseline следующего этапа. Объявлять нельзя до выполнения обязательной семантики и сетевой приёмки | [imap-profile](imap-profile.md) |
+| IMAP4rev2 (RFC 9051) | **PARTIAL** | Объявляется стандартным профилем вместе с IMAP4rev1 и `UTF8=ACCEPT`. `ENABLE IMAP4rev2` переводит `CHECK` в tagged BAD, `SEARCH` в ESEARCH с обязательным `COUNT`, добавляет `OLDNAME` на SELECT/EXAMINE, untagged `COPYUID` до `EXPUNGE` для MOVE, обработку явного `CHARSET` и multi-pattern LIST по RFC 5258. Unit-тесты и живой wire-прогон двух профилей (`tests/blackbox/imap_rev2_utf8_only_acceptance.py`, профиль `standard`, матрица T467); OLDNAME для CREATE/DELETE/RENAME/APPEND и полная грамматика команд остаются границами матрицы | [imap-profile](imap-profile.md) |
+| IMAP UTF8=ONLY (RFC 9755) | **PARTIAL** | Строгий процессный профиль через `imap_utf8_only = true`: CAPABILITY несёт только `IMAP4rev1` и `UTF8=ONLY`; после аутентификации гейт отвечает `NO [CANNOT] ENABLE UTF8=ACCEPT required` до `ENABLE UTF8=ACCEPT`; modified UTF-7 не декодируется. Unit-тесты и тот же живой wire-прогон (профиль `utf8-only`, матрица T468); гейт включается после аутентификации, сторонние клиенты не проверялись | [imap-profile](imap-profile.md) |
 | POP3 | **PASS** | STARTTLS/STLS и implicit TLS, `USER`/`PASS`, `RETR`/`DELE`, maildrop leases, UIDL через restart | [protocol-coverage](protocol-coverage.md#pop3) |
 | ManageSieve | **PASS** | STARTTLS, SASL PLAIN, SCRAM-SHA-1, SCRAM-SHA-256, SCRAM-SHA-256-PLUS, `CHECKSCRIPT`/`PUTSCRIPT`/`LISTSCRIPTS`/`GETSCRIPT`/`SETACTIVE`/`DELETESCRIPT`/`RENAMESCRIPT`, literals | [sieve-coverage](sieve-coverage.md) |
 | Sieve | **PARTIAL** | Базовый RFC 5228 профиль, `fileinto`, `redirect`, `keep`/`discard`, header/address/size tests, diagnostics. Внутренний профиль RFC 5229 и декодирование RFC 5228 `encoded-character` реализованы, но **не рекламируются** | [sieve-coverage](sieve-coverage.md), [audit](sieve-extension-audit.md) |
@@ -56,12 +57,12 @@
 
 ## Приёмка в цифрах
 
-Матрица [`docs/acceptance.tsv`](../acceptance.tsv) содержит 458 проверок:
+Матрица [`docs/acceptance.tsv`](../acceptance.tsv) содержит 460 проверок:
 
 | Статус | Сколько | Значение |
 |---|---:|---|
 | `PASS` | 354 | Проверка выполнена и подтверждена независимым наблюдением |
-| `PARTIAL` | 93 | Подтверждена только часть границы, остальное названо явно |
+| `PARTIAL` | 95 | Подтверждена только часть границы, остальное названо явно |
 | `SUPERSEDED` | 7 | Ранняя контрольная точка, заменена более поздней проверкой |
 | `BLOCKED` | 1 | Проверка не могла быть выполнена по внешней причине |
 | `FAIL` | 1 | Проверка выполнена и не прошла |
@@ -107,6 +108,25 @@ ORCPT=...`, завершение DATA и отказ тех же параметр
 отсутствующие подписки как `\Noselect`; `STATUS` читает счётчики без выбора
 папки; `EXPUNGE` перестраивает sequence numbers, не переиспользуя UID, и
 запрещён после `EXAMINE`.
+
+IMAP-слушатель работает в одном из двух процессных профилей, выбираемых ключом
+`imap_utf8_only` в `server.conf`. Стандартный профиль по умолчанию объявляет
+`IMAP4rev1`, `IMAP4rev2` и `UTF8=ACCEPT`; `ENABLE IMAP4rev2` переводит сессию в
+семантику rev2 и UTF-8 строковый режим, после чего `CHECK` получает tagged BAD,
+`SEARCH`/`UID SEARCH` всегда отвечают `ESEARCH` с `COUNT`, явный
+`SEARCH CHARSET` разрешён, `SELECT`/`EXAMINE` имени не в NFC добавляют extended
+data item `OLDNAME` в unsolicited LIST, `EXAMINE` завершается
+`[READ-ONLY] EXAMINE completed`, `MOVE`/`UID MOVE` шлют `* OK [COPYUID ...]` до
+`EXPUNGE`, а `LIST` принимает multi-pattern список RFC 5258. Строгий профиль
+(`imap_utf8_only = true`) объявляет вместо них `IMAP4rev1` и `UTF8=ONLY` и требует
+`ENABLE UTF8=ACCEPT` для mailbox-, search- и fetch-команд после аутентификации;
+синхронный APPEND literal до `ENABLE` отклоняется сразу с `NO [CANNOT]` без
+continuation. Оба профиля прошли живой wire-прогон
+`tests/blackbox/imap_rev2_utf8_only_acceptance.py` на общей podman-машине
+Fedora Linux 44 с release-бинарником и локальным CA (матрица T467 и T468).
+Устаревшие rev1-ответы (`* n RECENT`, `\Recent`, `STATUS RECENT`, `LSUB`,
+`SEARCH NEW`) остаются доступны rev1-клиентам, а названные границы перечислены в
+матрице.
 
 Точная построчная матрица со статусом и проверяемой границей - в
 [`docs/ru/imap-profile.md`](imap-profile.md).
@@ -236,12 +256,14 @@ Unix-domain socket в точках `connect`, `mail_from`, `rcpt_to`, `data_end`
 | Область | Статус | Что ограничено |
 |---|---|---|
 | IMAP `CAPABILITY`, `ID`, `NOOP`, `LOGOUT` | PARTIAL | `ID` отвечает `* ID NIL`, чтобы не выдавать отпечаток реализации. Неперечисленные расширения не поддерживаются |
-| IMAP `LIST`, `LSUB`, `STATUS` | PARTIAL | Multi-namespace и breakout naming не реализованы |
-| IMAP `ENABLE` | PARTIAL | Поддержан `UTF8=ACCEPT`; `UTF8=ONLY` не поддерживается и не рекламируется |
+| IMAP `LIST`, `LSUB`, `STATUS` | PARTIAL | Multi-namespace и breakout naming не реализованы; `LIST` принимает multi-pattern форму RFC 5258, multi-pattern `LSUB` отвергается, а legacy недекодируемый pattern молча игнорируется |
+| IMAP `ENABLE` | PARTIAL | Поддержаны `IMAP4rev2` и `UTF8=ACCEPT`; в строгом профиле `UTF8=ONLY` требуется `ENABLE UTF8=ACCEPT`, а `ENABLE IMAP4rev2` игнорируется; неизвестные capabilities игнорируются |
 | IMAP `APPEND` | PARTIAL | Международные заголовки подтверждены, но полный RFC 9755 profile gate не закрыт |
 | IMAP `FETCH`, `UID FETCH` | PARTIAL | Ограниченный набор section/partial reads; полный RFC 3501 набор не закрыт |
-| IMAP `SEARCH`, `UID SEARCH` | PARTIAL | Evaluator реализован, но заявка на полный RFC 9051 key group не сделана |
+| IMAP `SEARCH`, `UID SEARCH` | PARTIAL | Evaluator реализован, но заявка на полный RFC 9051 key group не сделана; после `ENABLE IMAP4rev2` ответ всегда ESEARCH с `COUNT`, а явный `CHARSET` разрешён |
 | IMAP address groups | PARTIAL | `ENVELOPE` и SEARCH address keys реализованы частично |
+| IMAP4rev2 profile (RFC 9051) | PARTIAL | Объявляется в стандартном профиле; rev2-дельты проверены, OLDNAME для CREATE/DELETE/RENAME/APPEND не реализован, устаревшие rev1-ответы сохранены для совместимости с обоими клиентами |
+| IMAP `UTF8=ONLY` (RFC 9755) | PARTIAL | Строгий процессный профиль через `imap_utf8_only = true`; гейт включается после аутентификации, rev2-поведение отсутствует, сторонний клиент не проверялся |
 | IMAP `QUOTA` (RFC 9208) | PARTIAL | `GETQUOTAROOT`, `GETQUOTA` и `STORAGE` в единицах по 1024 октета; `SETQUOTA` разбирается и всегда отвергается; живой сетевой прогон записан в T459 |
 | IMAP `METADATA` (RFC 5464) | PARTIAL | `GETMETADATA`/`SETMETADATA` без options, только entry `/private/` и `/shared/`, пределы 255/4096/64; живой сетевой прогон записан в T460, значение литералом отвергается с `BAD invalid command syntax` |
 | Sieve `mailbox` (RFC 5490) | PARTIAL | Рекламируется с `fileinto :create` и `mailboxexists`; metadata-тесты не реализованы |
@@ -254,8 +276,6 @@ Unix-domain socket в точках `connect`, `mail_from`, `rcpt_to`, `data_end`
 
 | Расширение / цель | RFC | Что потребуется |
 |---|---|---|
-| IMAP4rev2 baseline | RFC 9051 | Полный набор key group и обязательная семантика плюс сетевая приёмка |
-| `UTF8=ONLY` | RFC 9755 | Отдельный профиль: reject legacy modified UTF-7 и `NO [CANNOT]` для UTF-8-зависимых команд до `ENABLE` |
 | Sieve `body` | RFC 5173 | MIME-aware `:raw`, `:content`, `:text` без совпадений через границы частей, с ограничением CPU и памяти |
 | Sieve `reject`, `ereject` | RFC 5429 | Оценка Sieve до SMTP-принятия DATA; post-accept DSN не эквивалентен `ereject` |
 | Sieve IMAP events | RFC 6785 | Определённый event context для исполнения Sieve |
