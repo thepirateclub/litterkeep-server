@@ -31,6 +31,7 @@ question and links to the others; you do not have to read them in order.
 | [security.md](security.md) | Passwords, TLS, account canonicalisation, size limits and what never reaches the logs |
 | [dependencies.md](dependencies.md) | Production dependencies, the allowlist and the project's own primitives instead of crates |
 | [unicode-data.md](unicode-data.md) | Pinned Unicode data version, NFC, IDNA2008, SASLprep, data sources and licence |
+| [code-audit.md](code-audit.md) | Code audit against the project rules, confirmed duplication, the unsafe boundary and the workspace split plan |
 
 ### Protocols
 
@@ -80,9 +81,9 @@ conformance. Where that matters, the document names the exception directly.
 3. Protocol profiles never claim more than what is actually implemented: the
    advertised capability is the source of truth.
 4. Large documents (`protocol-coverage.md`, `imap-profile.md`,
-   `sieve-coverage.md`, `sieve-vacation.md`) carry a table of contents so they
-   can be navigated without being read end to end. No document is longer than
-   500 lines; a growing document is split instead of extended.
+   `sieve-coverage.md`, `sieve-vacation.md`, `code-audit.md`) carry a table of
+   contents so they can be navigated without being read end to end. No document is
+   longer than 500 lines; a growing document is split instead of extended.
 5. The Russian version under `ru/` is maintained as a parallel copy. When the
    English version changes, the Russian version must change with it. `GOAL.md`
    and its parts under `journal/` stay in Russian as a historical record and

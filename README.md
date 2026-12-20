@@ -483,14 +483,14 @@ examples/       make_test_pki and helper tools
 | [docs/security.md](docs/security.md) | Security profile |
 | [docs/dependencies.md](docs/dependencies.md) | Production dependencies, the allowlist, the project's own primitives |
 | [docs/unicode-data.md](docs/unicode-data.md) | Pinned Unicode data version |
+| [docs/code-audit.md](docs/code-audit.md) | Code audit against the project rules and the workspace split plan |
 | [docs/client-setup.md](docs/client-setup.md) | Connecting a mail client |
 | [docs/protocol-coverage.md](docs/protocol-coverage.md) | Detailed protocol coverage |
 | [docs/imap-profile.md](docs/imap-profile.md) | IMAP4rev1, IMAP4rev2 and UTF8=ONLY matrix with statuses |
 | [docs/sieve-coverage.md](docs/sieve-coverage.md) | Sieve and ManageSieve profile |
 | [docs/sieve-vacation.md](docs/sieve-vacation.md) | RFC 5230 vacation action and the remaining RFC gaps |
 | [docs/sieve-extension-audit.md](docs/sieve-extension-audit.md) | Inventory of Sieve extensions |
-| [docs/acceptance.md](docs/acceptance.md) | Final acceptance per task |
-| [docs/acceptance.tsv](docs/acceptance.tsv) | Machine-readable acceptance matrix |
+| [docs/acceptance.md](docs/acceptance.md), [docs/acceptance.tsv](docs/acceptance.tsv) | Final acceptance per task and the machine-readable matrix |
 | [docs/operations.md](docs/operations.md) | Control commands, TLS rotation, log, backup and restore, registry CLI, DKIM, hooks, MX |
 | [GOAL.md](GOAL.md) | Index of the development journal; the parts are in [docs/journal/](docs/journal/) |
 

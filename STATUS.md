@@ -371,6 +371,7 @@ machine-readable matrix of the checks that were actually performed is
 | [`docs/sieve-vacation.md`](docs/sieve-vacation.md) | RFC 5230 vacation action and the remaining RFC gaps |
 | [`docs/sieve-extension-audit.md`](docs/sieve-extension-audit.md) | Inventory of Sieve extensions |
 | [`docs/unicode-data.md`](docs/unicode-data.md) | Pinned Unicode data version |
+| [`docs/code-audit.md`](docs/code-audit.md) | Code audit against the project rules and the workspace split plan |
 | [`docs/acceptance.md`](docs/acceptance.md) | Final acceptance per task |
 | [`docs/acceptance.tsv`](docs/acceptance.tsv) | Machine-readable acceptance matrix |
 | [`docs/operations.md`](docs/operations.md) | Configuration, anti-abuse policy, control commands, metrics and alerts, TLS rotation, log, backup and restore, registry CLI, DKIM, hooks, MX, systemd deployment checklist |

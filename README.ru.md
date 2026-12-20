@@ -483,14 +483,14 @@ examples/       make_test_pki и вспомогательные инструме
 | [docs/ru/security.md](docs/ru/security.md) | Профиль безопасности |
 | [docs/ru/dependencies.md](docs/ru/dependencies.md) | Производственные зависимости, разрешённый список, собственные примитивы |
 | [docs/ru/unicode-data.md](docs/ru/unicode-data.md) | Закреплённая версия данных Unicode |
+| [docs/ru/code-audit.md](docs/ru/code-audit.md) | Аудит кода под правила проекта и план разделения на workspace |
 | [docs/ru/client-setup.md](docs/ru/client-setup.md) | Подключение почтового клиента |
 | [docs/ru/protocol-coverage.md](docs/ru/protocol-coverage.md) | Подробное покрытие протоколов |
 | [docs/ru/imap-profile.md](docs/ru/imap-profile.md) | Матрица IMAP4rev1, IMAP4rev2 и UTF8=ONLY со статусами |
 | [docs/ru/sieve-coverage.md](docs/ru/sieve-coverage.md) | Профиль Sieve и ManageSieve |
 | [docs/ru/sieve-vacation.md](docs/ru/sieve-vacation.md) | RFC 5230 vacation и оставшиеся RFC-пробелы |
 | [docs/ru/sieve-extension-audit.md](docs/ru/sieve-extension-audit.md) | Инвентарь расширений Sieve |
-| [docs/ru/acceptance.md](docs/ru/acceptance.md) | Итоговая приёмка по задачам |
-| [docs/acceptance.tsv](docs/acceptance.tsv) | Машинно-читаемая матрица приёмки |
+| [docs/ru/acceptance.md](docs/ru/acceptance.md), [docs/acceptance.tsv](docs/acceptance.tsv) | Итоговая приёмка по задачам и машинно-читаемая матрица |
 | [docs/ru/operations.md](docs/ru/operations.md) | Команды управления, ротация TLS, журнал, бэкап и восстановление, реестр, DKIM, hooks, MX |
 | [GOAL.md](GOAL.md) | Оглавление журнала разработки; части лежат в [docs/journal/](docs/journal/) |
 

@@ -362,6 +362,7 @@ README показывает текущее состояние.
 | [`docs/ru/sieve-vacation.md`](sieve-vacation.md) | RFC 5230 vacation и оставшиеся RFC-пробелы |
 | [`docs/ru/sieve-extension-audit.md`](sieve-extension-audit.md) | Инвентарь расширений Sieve |
 | [`docs/ru/unicode-data.md`](unicode-data.md) | Закреплённая версия Unicode data |
+| [`docs/ru/code-audit.md`](code-audit.md) | Аудит кода под правила проекта и план разделения на workspace |
 | [`docs/ru/acceptance.md`](acceptance.md) | Итоговая приёмка по задачам |
 | [`docs/acceptance.tsv`](../acceptance.tsv) | Машинно-читаемая матрица приёмки |
 | [`docs/ru/operations.md`](operations.md) | Конфигурация, антиабуз-политика, команды управления, метрики и алерты, ротация TLS, журнал, бэкап и восстановление, реестр, DKIM, hooks, MX, чек-лист развёртывания systemd |
