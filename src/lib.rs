@@ -11,6 +11,7 @@ pub mod bootstrap;
 pub mod config;
 #[cfg(target_os = "linux")]
 pub mod control;
+pub(crate) mod crlf;
 pub mod dkim;
 pub mod dns;
 pub mod dsn;

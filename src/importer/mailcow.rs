@@ -1,7 +1,10 @@
 //! Разбор раскладки mailcow без доступа к её базе данных.
 //!
 //! Ожидается каталог vmail вида `<domain>/<local>/Maildir` и, при наличии,
-//! `<domain>/<local>/sieve`. Алиасы читаются из TSV-выгрузки таблицы alias.
+//! `<domain>/<local>/sieve` с файлами скриптов dovecot. Активный скрипт mailcow
+//! отмечен символической ссылкой `<vmail>/sieve/<address>.sieve` на файл скрипта
+//! (настройка dovecot `sieve = /var/vmail/sieve/%u.sieve`).
+//! Алиасы читаются из TSV-выгрузки таблицы alias.
 
 use std::fs;
 use std::io;
@@ -12,7 +15,10 @@ use std::path::{Path, PathBuf};
 pub struct MailcowAccount {
     pub address: String,
     pub maildir: PathBuf,
+    /// Каталог скриптов рядом с ящиком (`<local>/sieve`).
     pub sieve: Option<PathBuf>,
+    /// Имя активного скрипта из ссылки Pigeonhole `<vmail>/sieve/<address>.sieve`.
+    pub active_sieve: Option<String>,
 }
 
 /// Полная раскладка vmail: домены и учётные записи.
@@ -38,12 +44,30 @@ fn account_paths(local: &Path) -> Option<(PathBuf, Option<PathBuf>)> {
     Some((maildir, sieve.is_dir().then_some(sieve)))
 }
 
+/// Читает имя активного скрипта из символической ссылки Pigeonhole.
+fn active_sieve_name(link: &Path) -> Option<String> {
+    if !fs::symlink_metadata(link).ok()?.file_type().is_symlink() {
+        return None;
+    }
+    script_name_from_target(&fs::read_link(link).ok()?)
+}
+
+/// Берёт имя скрипта из последнего компонента цели ссылки без `.sieve`.
+pub(super) fn script_name_from_target(target: &Path) -> Option<String> {
+    let name = target.file_name()?.to_str()?.strip_suffix(".sieve")?;
+    match name.is_empty() {
+        true => None,
+        false => Some(name.to_owned()),
+    }
+}
+
 /// Перечисляет домены и учётные записи каталога vmail в устойчивом порядке.
 pub fn discover(vmail: &Path) -> io::Result<MailcowLayout> {
     if !fs::metadata(vmail)?.is_dir() {
         return Err(invalid("vmail root is not a directory"));
     }
     let mut layout = MailcowLayout::default();
+    let sieve_root = vmail.join("sieve");
     for domain in fs::read_dir(vmail)? {
         let domain = domain?;
         if !domain.file_type()?.is_dir() {
@@ -72,10 +96,13 @@ pub fn discover(vmail: &Path) -> io::Result<MailcowLayout> {
                 continue;
             };
             found = true;
+            let address = format!("{local_name}@{domain_name}");
+            let active_sieve = active_sieve_name(&sieve_root.join(format!("{address}.sieve")));
             layout.accounts.push(MailcowAccount {
-                address: format!("{local_name}@{domain_name}"),
+                address,
                 maildir,
                 sieve,
+                active_sieve,
             });
         }
         if found {

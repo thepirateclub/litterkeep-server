@@ -148,7 +148,7 @@ fn prepare_readonly(flags: &Flags) -> Result<String, String> {
 
 fn report_lines(prefix: &str, report: ImportReport) -> Vec<String> {
     vec![format!(
-        "{prefix} folders={} created={} renamed={} messages={} skipped={} oversize={} bytes={} unknown_flags={} sieve={} sieve_rejected={}",
+        "{prefix} folders={} created={} renamed={} messages={} skipped={} oversize={} bytes={} unknown_flags={} encrypted={} compressed={} sieve={} sieve_rejected={}",
         report.folders,
         report.folders_created,
         report.folders_renamed,
@@ -157,6 +157,8 @@ fn report_lines(prefix: &str, report: ImportReport) -> Vec<String> {
         report.oversize,
         report.bytes,
         report.unknown_flag_letters,
+        report.encrypted,
+        report.compressed,
         report.sieve_scripts,
         report.sieve_rejected
     )]
@@ -315,8 +317,15 @@ fn mailcow_import(flags: &Flags) -> Result<Vec<String>, String> {
         )
         .map_err(text)?;
         if let Some(sieve) = account.sieve.as_deref() {
-            import_sieve_directory(&mut store, &record.key, sieve, options, &mut report)
-                .map_err(text)?;
+            import_sieve_directory(
+                &mut store,
+                &record.key,
+                sieve,
+                account.active_sieve.as_deref(),
+                options,
+                &mut report,
+            )
+            .map_err(text)?;
         }
         lines.extend(report_lines(
             &format!("IMPORT address={}", account.address),

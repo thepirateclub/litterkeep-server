@@ -7,7 +7,7 @@ use crate::mail_date::MailDate;
 use crate::mail_flags::{KeywordFlag, MessageFlags, SystemFlag};
 use std::collections::BTreeSet;
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -180,6 +180,29 @@ pub fn scan(root: &Path) -> io::Result<(Vec<SourceMessage>, ScanSummary)> {
     });
     summary.messages = messages.len();
     Ok((messages, summary))
+}
+
+/// Формат хранения dovecot, при котором файл на диске не является RFC822.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StorageEncoding {
+    /// mail_crypt: файл начинается с `CRYPTED` и служебного байта.
+    Encrypted,
+    /// zlib_save=lz4: файл начинается с заголовка `Dovecot-LZ4\r`.
+    Lz4,
+}
+
+/// Распознаёт зашифрованный или сжатый файл mailcow по первым октетам.
+pub fn storage_encoding(path: &Path) -> io::Result<Option<StorageEncoding>> {
+    let mut file = fs::File::open(path)?;
+    let mut head = [0_u8; 12];
+    let count = file.read(&mut head)?;
+    if count >= 8 && &head[..7] == b"CRYPTED" && !head[7].is_ascii_graphic() {
+        return Ok(Some(StorageEncoding::Encrypted));
+    }
+    if count == head.len() && &head == b"Dovecot-LZ4\r" {
+        return Ok(Some(StorageEncoding::Lz4));
+    }
+    Ok(None)
 }
 
 fn invalid(message: &'static str) -> io::Error {

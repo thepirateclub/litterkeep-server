@@ -58,6 +58,10 @@ pub struct ImportReport {
     pub oversize: usize,
     pub bytes: u64,
     pub unknown_flag_letters: usize,
+    /// Файлы mail_crypt: на диске зашифрованы и не импортируются.
+    pub encrypted: usize,
+    /// Файлы zlib_save=lz4: на диске сжаты и не импортируются.
+    pub compressed: usize,
     pub sieve_scripts: usize,
     pub sieve_rejected: usize,
 }
@@ -73,8 +77,25 @@ impl ImportReport {
         self.oversize += other.oversize;
         self.bytes += other.bytes;
         self.unknown_flag_letters += other.unknown_flag_letters;
+        self.encrypted += other.encrypted;
+        self.compressed += other.compressed;
         self.sieve_scripts += other.sieve_scripts;
         self.sieve_rejected += other.sieve_rejected;
+    }
+}
+
+/// Учитывает формат хранения dovecot; false означает, что файл не письмо.
+fn account_encoding(path: &Path, report: &mut ImportReport) -> io::Result<bool> {
+    match maildir::storage_encoding(path)? {
+        Some(maildir::StorageEncoding::Encrypted) => {
+            report.encrypted += 1;
+            Ok(false)
+        }
+        Some(maildir::StorageEncoding::Lz4) => {
+            report.compressed += 1;
+            Ok(false)
+        }
+        None => Ok(true),
     }
 }
 
@@ -161,6 +182,9 @@ pub fn import_maildir(
             report.oversize += 1;
             continue;
         }
+        if !account_encoding(&message.path, &mut report)? {
+            continue;
+        }
         let mailbox = match keys.get(&message.folder) {
             Some(mailbox) => mailbox.clone(),
             None => {
@@ -176,9 +200,10 @@ pub fn import_maildir(
             continue;
         }
         let raw = fs::read(&message.path)?;
+        let canonical = crate::crlf::normalize_lf_to_crlf(&raw);
         let transaction = store.append_with_metadata(
             &mailbox,
-            &raw,
+            &canonical,
             AppendMetadata {
                 flags: message.flags,
                 keywords: message.keywords.clone(),
@@ -193,17 +218,21 @@ pub fn import_maildir(
 }
 
 /// Импортирует каталог Sieve-скриптов dovecot вместе с активным скриптом.
+///
+/// Имя активного скрипта приходит из ссылки mailcow; если его нет, активный
+/// скрипт ищется по символической ссылке внутри самого каталога.
 pub fn import_sieve_directory(
     store: &mut Store,
     account: &str,
     directory: &Path,
+    active: Option<&str>,
     options: ImportOptions,
     report: &mut ImportReport,
 ) -> io::Result<()> {
     if !directory.is_dir() {
         return Ok(());
     }
-    let mut active = None;
+    let mut active = active.map(str::to_owned);
     let mut sources: Vec<(String, String)> = Vec::new();
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
@@ -213,7 +242,8 @@ pub fn import_sieve_directory(
         };
         let file_type = entry.file_type()?;
         if file_type.is_symlink() {
-            if let Ok(target) = fs::read_link(entry.path())
+            if active.is_none()
+                && let Ok(target) = fs::read_link(entry.path())
                 && let Some(target) = target.file_name().and_then(|value| value.to_str())
                 && target.ends_with(".sieve")
             {
@@ -235,24 +265,8 @@ pub fn import_sieve_directory(
     sources.sort();
     let mut imported = Vec::new();
     for (name, source) in sources {
-        if store.check_sieve_script(&source).is_err() {
-            report.sieve_rejected += 1;
-            continue;
-        }
-        if options.dry_run {
-            report.sieve_scripts += 1;
+        if install_sieve_script(store, account, &name, source, options, report)? {
             imported.push(name);
-            continue;
-        }
-        match store.put_sieve_script(account, &name, source) {
-            Ok(_) => {
-                report.sieve_scripts += 1;
-                imported.push(name);
-            }
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                imported.push(name);
-            }
-            Err(_) => report.sieve_rejected += 1,
         }
     }
     if let Some(active) = active
@@ -262,6 +276,34 @@ pub fn import_sieve_directory(
         store.activate_sieve_script(account, Some(&active))?;
     }
     Ok(())
+}
+
+/// Проверяет и записывает один Sieve-скрипт; false означает отказ парсера или Store.
+fn install_sieve_script(
+    store: &mut Store,
+    account: &str,
+    name: &str,
+    source: String,
+    options: ImportOptions,
+    report: &mut ImportReport,
+) -> io::Result<bool> {
+    if store.check_sieve_script(&source).is_err() {
+        report.sieve_rejected += 1;
+        return Ok(false);
+    }
+    if options.dry_run {
+        report.sieve_scripts += 1;
+        return Ok(true);
+    }
+    match store.put_sieve_script(account, name, source) {
+        Ok(_) => report.sieve_scripts += 1,
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(_) => {
+            report.sieve_rejected += 1;
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Разбирает источник без открытия Store.
@@ -279,6 +321,9 @@ pub fn plan_maildir(maildir: &Path, options: ImportOptions) -> io::Result<Import
     for message in &messages {
         if message.size > limit {
             report.oversize += 1;
+            continue;
+        }
+        if !account_encoding(&message.path, &mut report)? {
             continue;
         }
         report.messages += 1;

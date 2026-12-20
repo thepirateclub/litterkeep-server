@@ -16,7 +16,7 @@ pub(super) fn select(
     ensure_leaf(entity)?;
     let mut bytes = decode_part(entity, message)?;
     if is_textual(&entity.media_type) {
-        bytes = normalize_crlf(&bytes);
+        bytes = crate::crlf::normalize_lf_to_crlf(&bytes);
     }
     let selected = partial_bytes(bytes, partial)?;
     let label = binary_label(path, partial);
@@ -33,7 +33,7 @@ pub(super) fn decoded_size(message: &[u8], path: &[usize]) -> Result<usize, Fetc
     ensure_leaf(entity)?;
     let bytes = decode_part(entity, message)?;
     match is_textual(&entity.media_type) {
-        true => Ok(normalize_crlf(&bytes).len()),
+        true => Ok(crate::crlf::normalize_lf_to_crlf(&bytes).len()),
         false => Ok(bytes.len()),
     }
 }
@@ -144,24 +144,6 @@ fn is_textual(media_type: &MediaType) -> bool {
         media_type,
         MediaType::TextPlain | MediaType::TextHtml | MediaType::TextOther(_)
     )
-}
-
-fn normalize_crlf(bytes: &[u8]) -> Vec<u8> {
-    let mut normalized = Vec::with_capacity(bytes.len());
-    let mut iterator = bytes.iter().copied().peekable();
-    while let Some(byte) = iterator.next() {
-        match (byte, iterator.peek().copied()) {
-            (b'\r', Some(b'\n')) => {
-                normalized.push(byte);
-                if let Some(next) = iterator.next() {
-                    normalized.push(next);
-                }
-            }
-            (b'\n', _) => normalized.extend_from_slice(b"\r\n"),
-            _ => normalized.push(byte),
-        }
-    }
-    normalized
 }
 
 #[cfg(test)]

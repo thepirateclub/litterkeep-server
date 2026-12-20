@@ -264,6 +264,79 @@ fn archives_folder_is_renamed_to_the_standard_archive() {
 }
 
 #[test]
+fn import_restores_crlf_line_endings_for_maildir_messages() {
+    let source = temporary("crlf-source");
+    maildir_tree(
+        &source,
+        &[
+            ("new/one", "From: a@b\nSubject: lf\n\nbody\n"),
+            ("new/two", "From: c@d\r\nSubject: crlf\r\n\r\nbody\r\n"),
+        ],
+    );
+    let data = temporary("crlf-data");
+    let mut journal = Journal::open(&data, "bob").expect("journal");
+    let mut store = Store::open(&data).expect("store");
+    let report = import_maildir(
+        &mut store,
+        "bob",
+        &source,
+        &mut journal,
+        ImportOptions::new(false),
+    )
+    .expect("import");
+    assert_eq!(report.messages, 2);
+    let inbox = store.snapshot_folder("bob", "INBOX").expect("inbox");
+    assert_eq!(inbox.snapshot.messages.len(), 2);
+    assert_eq!(
+        inbox.snapshot.messages[0].bytes.as_slice(),
+        b"From: a@b\r\nSubject: lf\r\n\r\nbody\r\n"
+    );
+    assert_eq!(
+        inbox.snapshot.messages[1].bytes.as_slice(),
+        b"From: c@d\r\nSubject: crlf\r\n\r\nbody\r\n"
+    );
+    drop(store);
+    let _ = fs::remove_dir_all(source);
+    let _ = fs::remove_dir_all(data);
+}
+
+#[test]
+fn encrypted_and_lz4_maildir_files_are_counted_and_not_imported() {
+    let source = temporary("encoded-source");
+    maildir_tree(
+        &source,
+        &[
+            ("new/plain", "Subject: plain\r\n\r\nbody\r\n"),
+            ("new/encrypted", "CRYPTED\u{3}\u{7}\u{2}rest"),
+            ("new/compressed", "Dovecot-LZ4\rrest"),
+        ],
+    );
+    let report = plan_maildir(&source, ImportOptions::new(true)).expect("plan");
+    assert_eq!(report.messages, 1);
+    assert_eq!(report.encrypted, 1);
+    assert_eq!(report.compressed, 1);
+    let data = temporary("encoded-data");
+    let mut journal = Journal::open(&data, "bob").expect("journal");
+    let mut store = Store::open(&data).expect("store");
+    let report = import_maildir(
+        &mut store,
+        "bob",
+        &source,
+        &mut journal,
+        ImportOptions::new(false),
+    )
+    .expect("import");
+    assert_eq!(report.messages, 1);
+    assert_eq!(report.encrypted, 1);
+    assert_eq!(report.compressed, 1);
+    let inbox = store.snapshot_folder("bob", "INBOX").expect("inbox");
+    assert_eq!(inbox.snapshot.messages.len(), 1);
+    drop(store);
+    let _ = fs::remove_dir_all(source);
+    let _ = fs::remove_dir_all(data);
+}
+
+#[test]
 fn plan_reports_source_without_touching_the_data_directory() {
     let source = temporary("plan-source");
     maildir_tree(&source, &[("new/one", "body"), ("cur/two:2,S", "body")]);
@@ -292,6 +365,7 @@ fn sieve_directory_imports_valid_scripts_and_counts_rejected() {
         &mut store,
         "bob",
         &directory,
+        None,
         ImportOptions::new(false),
         &mut report,
     )
@@ -305,17 +379,80 @@ fn sieve_directory_imports_valid_scripts_and_counts_rejected() {
 }
 
 #[test]
+fn sieve_directory_activates_the_named_mailcow_script() {
+    let directory = temporary("sieve-active");
+    fs::create_dir_all(&directory).expect("sieve directory");
+    fs::write(
+        directory.join("mailcow.sieve"),
+        "if header :is \"Subject\" \"x\" { keep; }\r\n",
+    )
+    .expect("active script");
+    fs::write(
+        directory.join("other.sieve"),
+        "if header :is \"Subject\" \"y\" { keep; }\r\n",
+    )
+    .expect("other script");
+    let data = temporary("sieve-active-data");
+    let mut store = Store::open(&data).expect("store");
+    let mut report = ImportReport::default();
+    import_sieve_directory(
+        &mut store,
+        "bob",
+        &directory,
+        Some("mailcow"),
+        ImportOptions::new(false),
+        &mut report,
+    )
+    .expect("sieve import");
+    assert_eq!(report.sieve_scripts, 2);
+    assert_eq!(report.sieve_rejected, 0);
+    let active = store.active_sieve_script("bob").expect("active lookup");
+    assert_eq!(
+        active.map(|(_, source)| source),
+        Some("if header :is \"Subject\" \"x\" { keep; }\r\n".to_owned())
+    );
+    drop(store);
+    let _ = fs::remove_dir_all(directory);
+    let _ = fs::remove_dir_all(data);
+}
+
+#[test]
 fn mailcow_layout_and_alias_export_are_parsed() {
     let vmail = temporary("vmail");
     let bob = vmail.join("example.test").join("bob");
     maildir_tree(&bob.join("Maildir"), &[("new/one", "body")]);
     fs::create_dir_all(bob.join("sieve")).expect("sieve directory");
     fs::create_dir_all(vmail.join("example.test").join("alice")).expect("empty account");
+    fs::create_dir_all(vmail.join("sieve")).expect("vmail sieve root");
+    fs::write(
+        vmail.join("sieve").join("bob@example.test.sieve"),
+        "keep;\r\n",
+    )
+    .expect("regular active path");
+    fs::write(
+        vmail.join("sieve").join("global_sieve_before.sieve"),
+        "keep;\r\n",
+    )
+    .expect("global sieve file");
     let layout = mailcow::discover(&vmail).expect("discover");
     assert_eq!(layout.domains, ["example.test"]);
     assert_eq!(layout.accounts.len(), 1);
     assert_eq!(layout.accounts[0].address, "bob@example.test");
     assert!(layout.accounts[0].sieve.is_some());
+    assert!(
+        layout.accounts[0].active_sieve.is_none(),
+        "regular file is not a Pigeonhole active symlink"
+    );
+    assert_eq!(
+        mailcow::script_name_from_target(Path::new(
+            "/var/vmail/example.test/bob/sieve/mailcow.sieve"
+        )),
+        Some("mailcow".to_owned())
+    );
+    assert_eq!(
+        mailcow::script_name_from_target(Path::new("/var/vmail/sieve/notes.txt")),
+        None
+    );
 
     let export = vmail.join("alias.tsv");
     let line = "sales@example.test\tbob@example.test,carol@example.test";
@@ -339,6 +476,24 @@ fn mailcow_layout_and_alias_export_are_parsed() {
     let bad = "sales@example.test bob@example.test\n";
     fs::write(&broken, bad).expect("broken export");
     assert!(mailcow::read_aliases(&broken).is_err());
+    let _ = fs::remove_dir_all(vmail);
+}
+
+#[cfg(unix)]
+#[test]
+fn mailcow_active_sieve_symlink_names_the_active_script() {
+    let vmail = temporary("vmail-active-link");
+    let bob = vmail.join("example.test").join("bob");
+    maildir_tree(&bob, &[("new/one", "body")]);
+    fs::create_dir_all(bob.join("sieve")).expect("script directory");
+    let script = bob.join("sieve").join("mailcow.sieve");
+    fs::write(&script, "keep;\r\n").expect("script");
+    fs::create_dir_all(vmail.join("sieve")).expect("active link directory");
+    std::os::unix::fs::symlink(&script, vmail.join("sieve").join("bob@example.test.sieve"))
+        .expect("active symlink");
+    let layout = mailcow::discover(&vmail).expect("discover");
+    assert_eq!(layout.accounts.len(), 1);
+    assert_eq!(layout.accounts[0].active_sieve.as_deref(), Some("mailcow"));
     let _ = fs::remove_dir_all(vmail);
 }
 
