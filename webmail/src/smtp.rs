@@ -82,7 +82,10 @@ impl SmtpClient {
         if recipients.is_empty() {
             return Err(SmtpError::Protocol("no recipients".to_owned()));
         }
-        self.write_line(&format!("MAIL FROM:<{sender}> SIZE={}", message.len()))?;
+        self.write_line(&format!(
+            "MAIL FROM:<{sender}> SIZE={}",
+            transmitted_size(message)
+        ))?;
         self.expect(250)?;
         for recipient in recipients {
             self.write_line(&format!("RCPT TO:<{}>", safe_argument(recipient)?))?;
@@ -169,6 +172,14 @@ impl SmtpClient {
             true => Ok(lines),
             false => Err(SmtpError::Protocol(format!("unexpected SMTP reply {code}"))),
         }
+    }
+}
+/// Размер, объявляемый в SIZE: длина письма плюс обязательный CRLF в конце
+/// передачи; терминатор и удвоенные точки не учитываются (src/outbound_data.rs).
+fn transmitted_size(message: &[u8]) -> usize {
+    match message.ends_with(b"\r\n") {
+        true => message.len(),
+        false => message.len().saturating_add(2),
     }
 }
 fn safe_argument(value: &str) -> Result<&str, SmtpError> {

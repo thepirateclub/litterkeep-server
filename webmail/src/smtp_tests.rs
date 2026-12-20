@@ -89,6 +89,36 @@ fn sends_ehlo_auth_mail_rcpt_data_and_quit_with_dot_stuffing() {
     assert_eq!(received[6..], ["..lead", "...dots", "end", ".", "QUIT"]);
 }
 #[test]
+fn size_declares_octets_after_added_crlf() {
+    let (address, handle) = peer(
+        "220 litterkeep.test ESMTP\r\n",
+        vec![
+            "250-litterkeep.test\r\n250 AUTH PLAIN\r\n",
+            "250 2.1.0 ok\r\n",
+            "250 2.1.5 recipient accepted\r\n",
+            "354 end with <CRLF>.<CRLF>\r\n",
+            "250 2.0.0 ok\r\n",
+        ],
+    );
+    let mut smtp = client(&address);
+    let message = b"Subject: x\r\n\r\nbody";
+    smtp.send(
+        "alice@litterkeep.test",
+        &["bob@litterkeep.test".to_owned()],
+        message,
+    )
+    .expect("send");
+    drop(smtp);
+    let received = handle.join().expect("thread");
+    assert_eq!(
+        received[1],
+        format!(
+            "MAIL FROM:<alice@litterkeep.test> SIZE={}",
+            message.len() + 2
+        )
+    );
+}
+#[test]
 fn rejected_recipient_returns_server_code_and_text() {
     let (address, handle) = peer(
         "220 litterkeep.test ESMTP\r\n",
