@@ -34,8 +34,16 @@ mod flags;
 mod keywords;
 #[path = "sieve/lexer.rs"]
 mod lexer;
+#[path = "sieve/mailbox_queries.rs"]
+mod mailbox_queries;
+#[cfg(test)]
+#[path = "sieve/mailbox_queries_stub.rs"]
+mod mailbox_queries_stub;
 #[path = "sieve/matching.rs"]
 mod matching;
+#[cfg(test)]
+#[path = "sieve/metadata_tests.rs"]
+mod metadata_tests;
 #[path = "sieve/parser.rs"]
 mod parser;
 #[cfg(test)]
@@ -80,6 +88,7 @@ pub use execution::{
     execute_with_context, execute_with_envelope,
 };
 pub use flags::FlagSet;
+pub use mailbox_queries::{MailboxQueries, NoMailboxQueries};
 pub use variables::{
     MAX_EXPANDED_STRING_CHARS, MAX_VARIABLE_NAME_CHARS, MAX_VARIABLE_VALUE_CHARS, MAX_VARIABLES,
 };

@@ -59,6 +59,8 @@ pub(super) enum TestWord {
     AnyOf,
     HasFlag,
     MailboxExists,
+    Metadata,
+    MetadataExists,
     Unknown,
 }
 
@@ -79,6 +81,8 @@ impl TestWord {
             "anyof" => Self::AnyOf,
             "hasflag" => Self::HasFlag,
             "mailboxexists" => Self::MailboxExists,
+            "metadata" => Self::Metadata,
+            "metadataexists" => Self::MetadataExists,
             _ => Self::Unknown,
         }
     }
@@ -124,6 +128,7 @@ pub(super) enum CapabilityWord {
     EncodedCharacter,
     Mailbox,
     Imap4Flags,
+    MboxMetadata,
     Unknown,
 }
 
@@ -142,6 +147,7 @@ impl CapabilityWord {
             "encoded-character" => Self::EncodedCharacter,
             "mailbox" => Self::Mailbox,
             "imap4flags" => Self::Imap4Flags,
+            "mboxmetadata" => Self::MboxMetadata,
             _ => Self::Unknown,
         }
     }

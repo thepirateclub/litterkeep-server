@@ -5,6 +5,8 @@ use crate::sieve::address;
 use crate::sieve::ast::{AddressPart, Condition, EnvelopePart, SizeRelation, StringMatch};
 use crate::sieve::matching::{self, MatchOutcome};
 use crate::sieve::variables::VariableStore;
+#[path = "execution_condition_metadata.rs"]
+mod metadata;
 #[path = "execution_condition_variables.rs"]
 mod variable_arguments;
 
@@ -50,7 +52,7 @@ pub(super) fn matches(
     store: &VariableStore,
     variables: &mut MatchVariables,
     flags: &crate::sieve::flags::FlagSet,
-    mailbox_exists: &mut dyn FnMut(&str) -> bool,
+    queries: &mut dyn crate::sieve::mailbox_queries::MailboxQueries,
 ) -> Result<bool, ExecutionError> {
     match condition {
         Condition::True => Ok(true),
@@ -151,16 +153,40 @@ pub(super) fn matches(
             SizeRelation::Under => context.size < *limit,
         }),
         Condition::MailboxExists(name) => {
-            let expanded = variable_arguments::expand_octet_strings(
-                std::slice::from_ref(name),
+            let expanded = variable_arguments::expand_octet_string(
+                name,
                 store,
                 variables.octets(),
                 context.variables_enabled,
             )?;
-            let value = expanded.first().ok_or(ExecutionError::VariableRuntime)?;
-            let name = std::str::from_utf8(value).map_err(|_| ExecutionError::VariableRuntime)?;
-            Ok(mailbox_exists(name))
+            let name =
+                std::str::from_utf8(&expanded).map_err(|_| ExecutionError::VariableRuntime)?;
+            Ok(queries.mailbox_exists(name))
         }
+        Condition::Metadata {
+            mailbox,
+            annotation,
+            matcher,
+        } => metadata::metadata(
+            mailbox,
+            annotation,
+            matcher,
+            context.variables_enabled,
+            store,
+            variables,
+            queries,
+        ),
+        Condition::MetadataExists {
+            mailbox,
+            annotations,
+        } => metadata::metadata_exists(
+            mailbox,
+            annotations,
+            context.variables_enabled,
+            store,
+            variables,
+            queries,
+        ),
         Condition::HasFlag {
             match_type,
             flags: names,
@@ -181,18 +207,11 @@ pub(super) fn matches(
             store,
             variables,
             flags,
-            &mut *mailbox_exists,
+            &mut *queries,
         )?),
         Condition::AllOf(values) => {
             for value in values {
-                if !matches(
-                    value,
-                    context,
-                    store,
-                    variables,
-                    flags,
-                    &mut *mailbox_exists,
-                )? {
+                if !matches(value, context, store, variables, flags, &mut *queries)? {
                     return Ok(false);
                 }
             }
@@ -200,14 +219,7 @@ pub(super) fn matches(
         }
         Condition::AnyOf(values) => {
             for value in values {
-                if matches(
-                    value,
-                    context,
-                    store,
-                    variables,
-                    flags,
-                    &mut *mailbox_exists,
-                )? {
+                if matches(value, context, store, variables, flags, &mut *queries)? {
                     return Ok(true);
                 }
             }

@@ -2,6 +2,7 @@
 
 use super::folder_cursor::{Cursor, short};
 use super::folders;
+use crate::metadata_entry::MAX_ENTRY_LENGTH;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -11,8 +12,6 @@ const MAGIC: [u8; 4] = *b"LKMD";
 const VERSION: u16 = 1;
 const COMMIT: u32 = 0x4d44_5441;
 
-/// Предел имени entry, объявленный сервером.
-pub const MAX_ENTRY_LENGTH: usize = 255;
 /// Предел значения entry, объявленный сервером.
 pub const MAX_VALUE_LENGTH: usize = 4096;
 /// Число entry одного mailbox, включая удалённые в журнале.
@@ -20,14 +19,7 @@ const MAX_ENTRIES_PER_MAILBOX: usize = 64;
 
 /// RFC 5464: entry принадлежит /private/ или /shared/ и не содержит wildcard.
 pub fn validate_entry(entry: &str) -> io::Result<()> {
-    let prefix = entry.starts_with("/private/") || entry.starts_with("/shared/");
-    let clean = entry.len() <= MAX_ENTRY_LENGTH
-        && !entry.ends_with('/')
-        && !entry.contains("//")
-        && entry
-            .bytes()
-            .all(|byte| (0x20..=0x7e).contains(&byte) && byte != b'*' && byte != b'%');
-    match prefix && clean {
+    match crate::metadata_entry::valid_entry(entry) {
         true => Ok(()),
         false => Err(folders::invalid("invalid metadata entry name")),
     }

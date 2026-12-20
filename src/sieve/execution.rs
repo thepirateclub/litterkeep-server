@@ -2,6 +2,7 @@
 
 use super::ast::{Action, Capability, Command, Script, VacationAction};
 use super::flags::FlagSet;
+use super::mailbox_queries::{MailboxQueries, NoMailboxQueries};
 use super::variables::{VariableError, VariableStore};
 use crate::mail_flags::FlagMutation;
 #[path = "execution_condition.rs"]
@@ -104,7 +105,7 @@ struct ExecutionState<'a> {
     variables: VariableStore,
     variables_enabled: bool,
     flags: FlagSet,
-    mailbox_exists: &'a mut dyn FnMut(&str) -> bool,
+    queries: &'a mut dyn MailboxQueries,
 }
 
 impl DeliveryPlan {
@@ -134,24 +135,25 @@ pub fn execute_with_envelope(
     envelope_from: &str,
     envelope_to: &str,
 ) -> Result<DeliveryPlan, ExecutionError> {
+    let mut queries = NoMailboxQueries;
     execute_with_context(
         script,
         headers,
         message_size,
         envelope_from,
         envelope_to,
-        &mut |_name| false,
+        &mut queries,
     )
 }
 
-/// Исполняет правило с доступом к существованию папок владельца Store.
+/// Исполняет правило с доступом к каталогу папок и metadata владельца Store.
 pub fn execute_with_context(
     script: &Script,
     headers: &[(String, String)],
     message_size: usize,
     envelope_from: &str,
     envelope_to: &str,
-    mailbox_exists: &mut dyn FnMut(&str) -> bool,
+    queries: &mut dyn MailboxQueries,
 ) -> Result<DeliveryPlan, ExecutionError> {
     execute_state_with_context(
         script,
@@ -159,7 +161,7 @@ pub fn execute_with_context(
         message_size,
         envelope_from,
         envelope_to,
-        mailbox_exists,
+        queries,
     )
     .map(|(plan, _)| plan)
 }
@@ -173,24 +175,25 @@ fn execute_state(
     envelope_from: &str,
     envelope_to: &str,
 ) -> Result<(DeliveryPlan, VariableStore), ExecutionError> {
+    let mut queries = NoMailboxQueries;
     execute_state_with_context(
         script,
         headers,
         message_size,
         envelope_from,
         envelope_to,
-        &mut |_name| false,
+        &mut queries,
     )
 }
 
-/// Исполняет script с резолвером существования папок владельца Store.
+/// Исполняет script с портом запросов к владельцу Store.
 fn execute_state_with_context(
     script: &Script,
     headers: &[(String, String)],
     message_size: usize,
     envelope_from: &str,
     envelope_to: &str,
-    mailbox_exists: &mut dyn FnMut(&str) -> bool,
+    queries: &mut dyn MailboxQueries,
 ) -> Result<(DeliveryPlan, VariableStore), ExecutionError> {
     let mut state = ExecutionState {
         plan: DeliveryPlan {
@@ -211,7 +214,7 @@ fn execute_state_with_context(
             .iter()
             .any(|capability| matches!(capability, Capability::Variables)),
         flags: FlagSet::default(),
-        mailbox_exists,
+        queries,
     };
     let context = condition::MessageContext {
         headers,
@@ -256,7 +259,7 @@ fn commands(
                     &state.variables,
                     &mut state.match_variables,
                     &state.flags,
-                    &mut *state.mailbox_exists,
+                    &mut *state.queries,
                 )? {
                     true => then_commands,
                     false => else_commands,

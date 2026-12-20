@@ -42,7 +42,7 @@ async runtime is used.
 ### Sieve
 
 The advertised extensions are strictly limited to:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata`.
 
 The RFC 5229 profile (`set`, the `string` test, expansion of variables into
 condition and action strings, `fileinto`/`redirect` targets, vacation strings,

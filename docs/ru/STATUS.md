@@ -39,7 +39,7 @@
 | IMAP UTF8=ONLY (RFC 9755) | **PARTIAL** | Строгий процессный профиль через `imap_utf8_only = true`: CAPABILITY несёт только `IMAP4rev1` и `UTF8=ONLY`; после аутентификации гейт отвечает `NO [CANNOT] ENABLE UTF8=ACCEPT required` до `ENABLE UTF8=ACCEPT`; modified UTF-7 не декодируется. Unit-тесты и тот же живой wire-прогон (профиль `utf8-only`, матрица T468); гейт включается после аутентификации, сторонние клиенты не проверялись | [imap-profile](imap-profile.md) |
 | POP3 | **PASS** | STARTTLS/STLS и implicit TLS, `USER`/`PASS`, `RETR`/`DELE`, maildrop leases, UIDL через restart | [protocol-coverage](protocol-coverage.md#pop3) |
 | ManageSieve | **PASS** | STARTTLS, SASL PLAIN, SCRAM-SHA-1, SCRAM-SHA-256, SCRAM-SHA-256-PLUS, `CHECKSCRIPT`/`PUTSCRIPT`/`LISTSCRIPTS`/`GETSCRIPT`/`SETACTIVE`/`DELETESCRIPT`/`RENAMESCRIPT`, literals | [sieve-coverage](sieve-coverage.md) |
-| Sieve | **PARTIAL** | Базовый RFC 5228 профиль, `fileinto`, `redirect`, `keep`/`discard`, header/address/size tests, diagnostics. Внутренний профиль RFC 5229 и декодирование RFC 5228 `encoded-character` реализованы, но **не рекламируются** | [sieve-coverage](sieve-coverage.md), [audit](sieve-extension-audit.md) |
+| Sieve | **PARTIAL** | Базовый RFC 5228 профиль, `fileinto`, `redirect`, `keep`/`discard`, header/address/size tests, diagnostics; рекламируются RFC 5490 `mailbox` и `mboxmetadata` (`fileinto :create`, `mailboxexists`, `metadata`, `metadataexists`). Внутренний профиль RFC 5229 и декодирование RFC 5228 `encoded-character` реализованы, но **не рекламируются** | [sieve-coverage](sieve-coverage.md), [audit](sieve-extension-audit.md) |
 | Файловое хранилище | **PASS** | Формат `litterkeep-store-v2`, durable journals, atomic blob publish, recovery, `check`, `backup`, `restore` | [storage-format](storage-format.md) |
 | Исходящая доставка | **PASS** | Durable очередь, single-flight scheduler на Linux, retry policy, локальный DSN после permanent failure, TLS route с закреплённым SAN и CA. Проверен явный relay peer; доставка в публичный интернет не проверялась | [protocol-coverage](protocol-coverage.md#outbound-smtp) |
 | Исходящая MX-маршрутизация | **PARTIAL** | MX-resolver и выбор маршрута: nameserver и options из `/etc/resolv.conf`, сортировка MX по preference, цепочка CNAME, откат на A/AAAA, null MX, перебор только при ошибке соединения, не больше 8 пулов маршрутов. Покрыто unit-тестами и живым прогоном на локальный подставной resolver и локальный подставной MX (`tests/blackbox/mx_outbound_acceptance.py`, 5 проверок, порядок приоритетов и переход после отказа соединения); доставка на реальный удалённый MX не проверялась | [operations](operations.md#входящий-mx-и-mx-маршрутизация) |
@@ -57,12 +57,12 @@
 
 ## Приёмка в цифрах
 
-Матрица [`docs/acceptance.tsv`](../acceptance.tsv) содержит 460 проверок:
+Матрица [`docs/acceptance.tsv`](../acceptance.tsv) содержит 461 проверку:
 
 | Статус | Сколько | Значение |
 |---|---:|---|
 | `PASS` | 354 | Проверка выполнена и подтверждена независимым наблюдением |
-| `PARTIAL` | 95 | Подтверждена только часть границы, остальное названо явно |
+| `PARTIAL` | 96 | Подтверждена только часть границы, остальное названо явно |
 | `SUPERSEDED` | 7 | Ранняя контрольная точка, заменена более поздней проверкой |
 | `BLOCKED` | 1 | Проверка не могла быть выполнена по внешней причине |
 | `FAIL` | 1 | Проверка выполнена и не прошла |
@@ -159,7 +159,11 @@ SCRAM-SHA-256 и SCRAM-SHA-256-PLUS при наличии TLS 1.3 exporter, си
 ### Sieve
 
 Рекламируемая capability строго ограничена:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata`.
+
+RFC 5490 `mailbox` и `mboxmetadata` рекламируются: `fileinto :create`,
+`mailboxexists`, `metadata` и `metadataexists` читают каталог папок Store и
+долговечные аннотации ящика доставляемой учётной записи.
 
 Внутренне реализован, но **не рекламируется** профиль RFC 5229: `set`, тест
 `string`, modifier-ы, раскрытие переменных в condition/action strings, цели
@@ -269,7 +273,6 @@ Unix-domain socket в точках `connect`, `mail_from`, `rcpt_to`, `data_end`
 | IMAP `UTF8=ONLY` (RFC 9755) | PARTIAL | Строгий процессный профиль через `imap_utf8_only = true`; гейт включается после аутентификации, rev2-поведение отсутствует, сторонний клиент не проверялся |
 | IMAP `QUOTA` (RFC 9208) | PARTIAL | `GETQUOTAROOT`, `GETQUOTA` и `STORAGE` в единицах по 1024 октета; `SETQUOTA` разбирается и всегда отвергается; живой сетевой прогон записан в T459 |
 | IMAP `METADATA` (RFC 5464) | PARTIAL | `GETMETADATA`/`SETMETADATA` без options, только entry `/private/` и `/shared/`, пределы 255/4096/64; живой сетевой прогон записан в T460, значение литералом отвергается с `BAD invalid command syntax` |
-| Sieve `mailbox` (RFC 5490) | PARTIAL | Рекламируется с `fileinto :create` и `mailboxexists`; metadata-тесты не реализованы |
 | Sieve `variables` (RFC 5229) | PARTIAL | Профиль работает внутренне, capability не рекламируется |
 | Sieve `encoded-character` | PARTIAL | Декодирование работает, capability не рекламируется |
 | POP3 аутентификация | PASS с ограничением | Подтверждён успешный пароль; прочие механизмы не подтверждены |
@@ -283,7 +286,6 @@ Unix-domain socket в точках `connect`, `mail_from`, `rcpt_to`, `data_end`
 | Sieve `reject`, `ereject` | RFC 5429 | Оценка Sieve до SMTP-принятия DATA; post-accept DSN не эквивалентен `ereject` |
 | Sieve IMAP events | RFC 6785 | Определённый event context для исполнения Sieve |
 | Sieve `mailboxid` | RFC 9042 | Устойчивые mailbox OBJECTID, `:mailboxid` у `fileinto` и `mailboxidexists` |
-| Sieve mailbox metadata | RFC 5490 | `metadata`, `metadataexists` и обработка по metadata (capability `mailbox` с `fileinto :create` и `mailboxexists` уже рекламируется) |
 | Sieve special-use delivery | RFC 8579 | `specialuse`, `:specialuse` и согласование с typed special-use каталогом |
 
 Полный инвентарь расширений с указанием следующей необходимой границы - в

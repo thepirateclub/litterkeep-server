@@ -40,7 +40,7 @@ fn successful_header_matches_replace_match_variables() {
             &store(),
             &mut variables,
             &crate::sieve::FlagSet::default(),
-            &mut |_name| false
+            &mut crate::sieve::NoMailboxQueries
         )
         .expect("within budget")
     );
@@ -63,7 +63,7 @@ fn anyof_does_not_evaluate_or_capture_from_skipped_tests() {
             &store(),
             &mut variables,
             &crate::sieve::FlagSet::default(),
-            &mut |_name| false
+            &mut crate::sieve::NoMailboxQueries
         )
         .expect("within budget")
     );
@@ -81,7 +81,7 @@ fn failed_match_does_not_replace_previous_captures() {
             &store(),
             &mut variables,
             &crate::sieve::FlagSet::default(),
-            &mut |_name| false
+            &mut crate::sieve::NoMailboxQueries
         )
         .expect("within budget")
     );
@@ -102,7 +102,7 @@ fn failed_match_does_not_replace_previous_captures() {
             &store(),
             &mut variables,
             &crate::sieve::FlagSet::default(),
-            &mut |_name| false
+            &mut crate::sieve::NoMailboxQueries
         )
         .expect("within budget")
     );

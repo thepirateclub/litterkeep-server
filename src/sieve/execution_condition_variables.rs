@@ -60,19 +60,28 @@ pub(super) fn expand_octet_strings(
 ) -> Result<Vec<Vec<u8>>, ExecutionError> {
     values
         .iter()
-        .map(|value| match enabled {
-            false => Ok(value.clone()),
-            true if !value.windows(2).any(|marker| marker == b"${") => Ok(value.clone()),
-            true => {
-                let text =
-                    std::str::from_utf8(value).map_err(|_| ExecutionError::VariableRuntime)?;
-                store
-                    .expand_octets(text, captures)
-                    .map(|expanded| expanded.into_bytes())
-                    .map_err(variable_error)
-            }
-        })
+        .map(|value| expand_octet_string(value, store, captures, enabled))
         .collect()
+}
+
+/// Раскрывает один octet string с тем же строгим UTF-8 переходом при Variables.
+pub(super) fn expand_octet_string(
+    value: &[u8],
+    store: &VariableStore,
+    captures: &[Vec<u8>],
+    enabled: bool,
+) -> Result<Vec<u8>, ExecutionError> {
+    match enabled {
+        false => Ok(value.to_vec()),
+        true if !value.windows(2).any(|marker| marker == b"${") => Ok(value.to_vec()),
+        true => {
+            let text = std::str::from_utf8(value).map_err(|_| ExecutionError::VariableRuntime)?;
+            store
+                .expand_octets(text, captures)
+                .map(|expanded| expanded.into_bytes())
+                .map_err(variable_error)
+        }
+    }
 }
 
 /// Раскрывает envelope-part string и сверяет результат с поддерживаемым enum.

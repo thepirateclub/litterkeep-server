@@ -8,6 +8,7 @@ pub(super) fn has_string_selector(condition: &Condition) -> bool {
         Condition::Header { matcher, .. }
         | Condition::Address { matcher, .. }
         | Condition::String { matcher, .. } => dynamic_comparator(&matcher.comparator),
+        Condition::Metadata { matcher, .. } => dynamic_comparator(&matcher.comparator),
         Condition::Envelope { parts, matcher, .. } => {
             dynamic_comparator(&matcher.comparator) || parts.iter().any(dynamic_envelope_part)
         }
@@ -20,6 +21,7 @@ pub(super) fn has_string_selector(condition: &Condition) -> bool {
         | Condition::Exists { .. }
         | Condition::Size { .. }
         | Condition::MailboxExists(_)
+        | Condition::MetadataExists { .. }
         | Condition::HasFlag { .. } => false,
     }
 }

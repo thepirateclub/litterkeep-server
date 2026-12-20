@@ -143,7 +143,7 @@ fn capability_lines(
     }
     output.extend_from_slice(b"\"UNAUTHENTICATE\"\r\n");
     output.extend_from_slice(
-        b"\"SIEVE\" \"fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox\"\r\n",
+        b"\"SIEVE\" \"fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata\"\r\n",
     );
     output.extend_from_slice(
         format!(

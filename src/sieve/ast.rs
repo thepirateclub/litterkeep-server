@@ -20,6 +20,8 @@ pub enum Capability {
     EncodedCharacter,
     Mailbox,
     Imap4Flags,
+    /// RFC 5490 mailbox metadata tests.
+    MboxMetadata,
     Unsupported(String),
 }
 
@@ -146,6 +148,17 @@ pub enum Condition {
     },
     /// RFC 5490 `mailboxexists`.
     MailboxExists(Vec<u8>),
+    /// RFC 5490 `metadata`: значение annotation против key-list.
+    Metadata {
+        mailbox: Vec<u8>,
+        annotation: Vec<u8>,
+        matcher: StringMatch,
+    },
+    /// RFC 5490 `metadataexists`: все перечисленные аннотации существуют.
+    MetadataExists {
+        mailbox: Vec<u8>,
+        annotations: Vec<Vec<u8>>,
+    },
     /// RFC 5232 `hasflag`.
     HasFlag {
         match_type: MatchType,

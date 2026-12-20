@@ -1,6 +1,7 @@
 //! RFC 5232 `imap4flags` и RFC 5490 `mailbox` в bounded executor.
 
 use super::{execute, execute_with_context};
+use crate::sieve::mailbox_queries_stub::StubMailboxQueries;
 use crate::sieve::parse;
 
 #[test]
@@ -91,13 +92,15 @@ fn mailboxexists_uses_the_supplied_resolver() {
     )
     .expect("valid mailboxexists script");
 
-    let existing = execute_with_context(&script, &[], 0, "", "", &mut |name| name == "Archive")
+    let mut existing_catalog = StubMailboxQueries::default().with_folder("Archive");
+    let existing = execute_with_context(&script, &[], 0, "", "", &mut existing_catalog)
         .expect("execute existing");
     assert_eq!(existing.folder_names(), vec!["Archive"]);
     assert!(!existing.keep);
 
+    let mut empty_catalog = StubMailboxQueries::default();
     let missing =
-        execute_with_context(&script, &[], 0, "", "", &mut |_name| false).expect("execute missing");
+        execute_with_context(&script, &[], 0, "", "", &mut empty_catalog).expect("execute missing");
     assert!(missing.folders.is_empty());
     assert!(missing.discard);
 }

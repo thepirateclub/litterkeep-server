@@ -28,6 +28,7 @@ pub mod mail_date;
 pub mod mail_flags;
 pub mod maintenance;
 pub mod managesieve;
+pub(crate) mod metadata_entry;
 pub mod mime;
 pub mod outbound;
 #[cfg(test)]

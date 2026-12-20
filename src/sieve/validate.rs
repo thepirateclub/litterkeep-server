@@ -53,6 +53,10 @@ pub(super) fn script(script: &Script) -> Result<(), &'static str> {
         .requires
         .iter()
         .any(|value| matches!(value, Capability::Imap4Flags));
+    let mboxmetadata = script
+        .requires
+        .iter()
+        .any(|value| matches!(value, Capability::MboxMetadata));
     let policy = ValidationPolicy {
         fileinto,
         copy,
@@ -61,6 +65,7 @@ pub(super) fn script(script: &Script) -> Result<(), &'static str> {
         variables,
         mailbox,
         imap4flags,
+        mboxmetadata,
     };
     commands(&script.commands, 0, &mut count, policy)?;
     vacation_validation::actions(&script.commands, vacation, vacation_seconds, variables)
@@ -81,6 +86,7 @@ struct ValidationPolicy {
     variables: bool,
     mailbox: bool,
     imap4flags: bool,
+    mboxmetadata: bool,
 }
 
 fn commands(
@@ -165,6 +171,16 @@ fn fileinto_target(value: &[u8]) -> Result<(), &'static str> {
         Ok(name) if safe_name(name) => Ok(()),
         Err(_) => Ok(()),
         _ => Err("unsafe sieve action target"),
+    }
+}
+
+/// Проверяет annotation literal; шаблон с переменной раскрывается runtime.
+fn metadata_annotation(value: &[u8], variables: bool) -> Result<(), &'static str> {
+    match std::str::from_utf8(value) {
+        Err(_) => Ok(()),
+        Ok(name) if variables && name.contains("${") => Ok(()),
+        Ok(name) if crate::metadata_entry::valid_entry(name) => Ok(()),
+        _ => Err("invalid sieve metadata annotation"),
     }
 }
 
@@ -287,6 +303,33 @@ fn condition_valid(
             Err("mailbox extension must be required")
         }
         Condition::MailboxExists(name) => fileinto_target(name),
+        Condition::Metadata {
+            mailbox,
+            annotation,
+            matcher,
+        } => {
+            if !policy.mboxmetadata {
+                return Err("mboxmetadata extension must be required");
+            }
+            fileinto_target(mailbox)?;
+            metadata_annotation(annotation, policy.variables)?;
+            matcher_keys_valid(matcher)
+        }
+        Condition::MetadataExists {
+            mailbox,
+            annotations,
+        } => {
+            if !policy.mboxmetadata {
+                return Err("mboxmetadata extension must be required");
+            }
+            fileinto_target(mailbox)?;
+            if annotations.is_empty() {
+                return Err("empty sieve metadata annotation list");
+            }
+            annotations
+                .iter()
+                .try_for_each(|annotation| metadata_annotation(annotation, policy.variables))
+        }
         Condition::HasFlag { flags, .. } if !policy.imap4flags => {
             Err("imap4flags extension must be required")
         }

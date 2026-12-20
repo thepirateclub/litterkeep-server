@@ -20,20 +20,41 @@ pub(super) fn delivery_plan(
         return Ok((implicit_keep(), None));
     };
     let script = sieve::parse(&source).map_err(io::Error::other)?;
-    let mut exists = |name: &str| store.folder_exists(account, name);
+    let mut queries = StoreMailboxQueries { store, account };
     match sieve::execute_with_context(
         &script,
         headers,
         message_size,
         envelope_from,
         envelope_to,
-        &mut exists,
+        &mut queries,
     ) {
         Ok(mut plan) => match apply_redirect_policy(&mut plan, headers) {
             Some(error) => Ok(failed_plan(account, version, error)),
             None => Ok((plan, None)),
         },
         Err(error) => Ok(failed_plan(account, version, error)),
+    }
+}
+
+/// Адаптер Sieve-порта к каталогу папок и metadata владельца Store.
+struct StoreMailboxQueries<'a> {
+    store: &'a mut Store,
+    account: &'a str,
+}
+
+impl sieve::MailboxQueries for StoreMailboxQueries<'_> {
+    fn mailbox_exists(&mut self, name: &str) -> bool {
+        self.store.folder_exists(self.account, name)
+    }
+
+    fn mailbox_metadata(&mut self, mailbox: &str, entries: &[String]) -> Vec<(String, Vec<u8>)> {
+        if !self.store.folder_exists(self.account, mailbox) {
+            return Vec::new();
+        }
+        self.store
+            .mailbox_metadata(self.account, mailbox, entries)
+            .unwrap_or_default()
     }
 }
 

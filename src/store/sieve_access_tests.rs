@@ -376,3 +376,7 @@ fn mailboxexists_reads_the_store_folder_catalog() {
 }
 
 include!("sieve_origin_queue_tests.rs");
+
+#[cfg(test)]
+#[path = "sieve_metadata_tests.rs"]
+mod metadata_tests;

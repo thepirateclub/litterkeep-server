@@ -53,6 +53,7 @@ fn capability(value: String) -> Capability {
         CapabilityWord::EncodedCharacter => Capability::EncodedCharacter,
         CapabilityWord::Mailbox => Capability::Mailbox,
         CapabilityWord::Imap4Flags => Capability::Imap4Flags,
+        CapabilityWord::MboxMetadata => Capability::MboxMetadata,
         _ => Capability::Unsupported(value),
     }
 }
@@ -140,11 +141,37 @@ fn condition(input: &mut VecDeque<Token>) -> Result<Condition, &'static str> {
         TestWord::String => string_test_parser::parse(input),
         TestWord::HasFlag => has_flag(input),
         TestWord::MailboxExists => Ok(Condition::MailboxExists(one_octet_string(input)?)),
+        TestWord::Metadata => metadata(input),
+        TestWord::MetadataExists => metadata_exists(input),
         TestWord::Not => Ok(Condition::Not(Box::new(condition(input)?))),
         TestWord::AllOf => conditions(input, Condition::AllOf),
         TestWord::AnyOf => conditions(input, Condition::AnyOf),
         _ => Err("unsupported sieve test"),
     }
+}
+
+/// RFC 5490 `metadata` использует match-tags до positional strings.
+fn metadata(input: &mut VecDeque<Token>) -> Result<Condition, &'static str> {
+    let (match_type, comparator) = match_options(input)?;
+    let mailbox = one_octet_string(input)?;
+    let annotation = one_octet_string(input)?;
+    Ok(Condition::Metadata {
+        mailbox,
+        annotation,
+        matcher: StringMatch {
+            match_type,
+            comparator,
+            keys: octet_string_list(input)?,
+        },
+    })
+}
+
+/// RFC 5490 `metadataexists` принимает mailbox и список annotation-names.
+fn metadata_exists(input: &mut VecDeque<Token>) -> Result<Condition, &'static str> {
+    Ok(Condition::MetadataExists {
+        mailbox: one_octet_string(input)?,
+        annotations: octet_string_list(input)?,
+    })
 }
 
 /// RFC 5232 `hasflag` принимает только match-type теги без comparator.

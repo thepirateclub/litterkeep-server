@@ -7,7 +7,7 @@
 ## The matrix format
 
 The full acceptance is in [`acceptance.tsv`](acceptance.tsv) - it is a TSV
-without escaping, 460 data rows plus the column header:
+without escaping, 461 data rows plus the column header:
 
 | Column | Value |
 |---|---|
@@ -21,7 +21,7 @@ The `status` values and their actual count in the current matrix:
 | Status | Count | Value |
 |---|---:|---|
 | `PASS` | 354 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 95 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
+| `PARTIAL` | 96 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
@@ -231,6 +231,28 @@ CREATE/DELETE/RENAME/APPEND is not implemented, the deprecated rev1 responses
 stay for dual-version compatibility, the strict profile gate starts after
 authentication and no third-party IMAP client was tested. The profile matrix is
 in [`imap-profile.md`](imap-profile.md#command-matrix-by-session-state).
+
+## Sieve mailbox metadata, T469
+
+Step 4 of the operations plan added the RFC 5490 `mboxmetadata` capability to the
+internal Sieve profile and the ManageSieve advertisement. The `metadata` test
+takes optional match type and comparator, the mailbox, the annotation name and
+the key list; the default is `:is` with `i;ascii-casemap`, and a successful
+`:matches` updates the RFC 5229 captures. `metadataexists` is true only when
+every listed annotation exists. Both tests read the Store folder catalog and
+durable metadata through the typed `MailboxQueries` port, reject unsafe mailbox
+and annotation values, and expand RFC 5229 variables when the script requires
+`variables`. Entry names follow the shared RFC 5464 contract (`/private/` or
+`/shared/`, no wildcards) in `src/metadata_entry.rs`. The advertised `SIEVE`
+capability is now
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata`.
+
+The 2026-12-20 gate ran `cargo fmt --check`, strict
+`cargo clippy --locked --all-targets -- -D warnings` and the full library suite
+on Windows Rust 1.97.0: 1331 passed, 4 ignored. T469 stays PARTIAL: the parser,
+validation, bounded execution and the Store delivery are covered by tests, while an independent
+ManageSieve wire run of a metadata script, a third-party client and the
+`servermetadata` capability of RFC 5490 were not exercised.
 
 ---
 

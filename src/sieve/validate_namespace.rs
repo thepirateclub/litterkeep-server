@@ -65,6 +65,23 @@ pub(super) fn condition(value: &Condition) -> Result<(), &'static str> {
         }
         Condition::Exists { names } => strings(names),
         Condition::MailboxExists(name) => validate_octets(name),
+        Condition::Metadata {
+            mailbox,
+            annotation,
+            matcher,
+        } => {
+            validate_octets(mailbox)?;
+            validate_octets(annotation)?;
+            octets(&matcher.keys)?;
+            comparator(&matcher.comparator)
+        }
+        Condition::MetadataExists {
+            mailbox,
+            annotations,
+        } => {
+            validate_octets(mailbox)?;
+            octets(annotations)
+        }
         Condition::HasFlag { flags, .. } => octets(flags),
         Condition::Not(nested) => condition(nested),
         Condition::AllOf(values) | Condition::AnyOf(values) => {
