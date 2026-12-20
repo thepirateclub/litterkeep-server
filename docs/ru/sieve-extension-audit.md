@@ -2,7 +2,7 @@
 
 > **О документе.** Инвентарь современных расширений Sieve: что рекламируется, что реализовано внутри, что не начато.
 >
-> Навигация по документации — [docs/ru/README.md](README.md), сводная готовность — [STATUS.md](./STATUS.md).
+> Навигация по документации - [docs/ru/README.md](README.md), сводная готовность - [STATUS.md](./STATUS.md).
 
 ## Оглавление
 
@@ -22,16 +22,21 @@
 IANA registry и не заменяет отдельные acceptance для каждого расширения.
 
 Реальный `SIEVE` capability из `src/managesieve/session.rs`:
-`fileinto subaddress envelope copy vacation vacation-seconds`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox`.
 Проверка capability unit-тестом подтверждает именно этот список. Расширение
 считается поддержанным только когда оно рекламируется и имеет parser,
 валидацию, typed execution semantics и профильные тесты.
+
+Решение от 2026-12-20: `variables` не рекламируется. Byte-exact профиль
+RFC 5229 не принят, поэтому строка capability выше не меняется, а внутренний
+профиль остаётся доступным только скриптам, которые его не требуют. К
+рекламе возвращаемся только вместе с полной byte-valued приёмкой.
 
 ### Статус расширений и следующие необходимые границы
 
 | Capability | RFC | Статус в litterkeep | Следующая необходимая граница |
 |---|---|---|---|
-| `fileinto` | RFC 5228 | Реализовано, рекламируется | Сценарии `:create` и современные mailbox selectors остаются за пределами базовой поддержки. |
+| `fileinto` | RFC 5228 | Реализовано, рекламируется | Сценарии `:create` покрыты рекламируемой capability `mailbox`; современные mailbox selectors остаются за пределами базовой поддержки. |
 | `subaddress` | RFC 3598 | Реализовано, рекламируется | Проверить все допустимые recipient-part варианты и межклиентские адресные соглашения. |
 | `copy` | RFC 3894 | Реализовано, рекламируется | Проверить комбинации с actions и доставкой на независимом профиле. |
 | `vacation-seconds` | RFC 6131 | Реализовано, рекламируется | Остальные границы vacation и взаимодействие с расширениями требуют отдельного профиля. |
@@ -39,10 +44,10 @@ IANA registry и не заменяет отдельные acceptance для ка
 | `encoded-character` | [RFC 5228 §2.4.2.4](https://www.rfc-editor.org/rfc/rfc5228.html#section-2.4.2.4) | Частично: `parse_octets` декодирует `${hex:...}`/`${unicode:...}` во всех строковых token-ах после quoted escape и dot-unstuffing; matcher и fileinto/redirect actions хранят byte-valued аргументы; capability не рекламируется | Провести октеты через vacation/set и прочие AST/runtime границы; тестировать raw-byte ManageSieve scripts и полную RFC матрицу; только затем решать об advertisement. |
 | `body` | [RFC 5173](https://www.rfc-editor.org/rfc/rfc5173.html) | Не реализовано, не рекламируется | MIME-aware `:raw`, `:content`, `:text`; не допускать совпадений через границы частей и ограничить CPU/память. |
 | `reject`, `ereject` | [RFC 5429](https://www.rfc-editor.org/rfc/rfc5429.html) | Не реализовано, не рекламируется | Нужна Sieve evaluation до SMTP принятия DATA для protocol-level refusal; post-accept DSN не эквивалентен `ereject`. |
-| `imap4flags` | [RFC 5232](https://www.rfc-editor.org/rfc/rfc5232.html) | Не реализовано, не рекламируется | Реализовать `setflag`, `addflag`, `removeflag`, `hasflag` и `:flags` с durable mailbox flag mutation. |
-| IMAP events | [RFC 6785](https://www.rfc-editor.org/rfc/rfc6785.html) | Не реализовано, не рекламируется | Требуются IMAP flag support и определённый event context для Sieve execution. |
+| `imap4flags` | [RFC 5232](https://www.rfc-editor.org/rfc/rfc5232.html) | Реализовано, рекламируется: `setflag`, `addflag`, `removeflag`, `hasflag`, `keep :flags` и `fileinto :flags` пишут durable флаги и keywords mailbox link | Независимая клиентская совместимость и семантика флагов уже доставленного сообщения остаются за пределами профиля. |
+| IMAP events | [RFC 6785](https://www.rfc-editor.org/rfc/rfc6785.html) | Не реализовано, не рекламируется | Требуется определённый event context для Sieve execution; сами IMAP-флаги уже даёт рекламируемое расширение `imap4flags`. |
 | `mailboxid` | [RFC 9042](https://www.rfc-editor.org/rfc/rfc9042.html) | Не реализовано, не рекламируется | Требуются устойчивые mailbox OBJECTID, `:mailboxid` у `fileinto` и `mailboxidexists`. |
-| Mailbox metadata | [RFC 5490](https://www.rfc-editor.org/rfc/rfc5490.html) | Не реализовано, не рекламируется | `mailboxexists`, metadata tests и metadata-based processing. |
+| Mailbox metadata | [RFC 5490](https://www.rfc-editor.org/rfc/rfc5490.html) | Частично: capability `mailbox` рекламируется вместе с `fileinto :create` и `mailboxexists`; metadata tests и metadata-based processing не реализованы | Реализовать `metadata`/`metadataexists` и обработку на основе метаданных. |
 | Special-use delivery | [RFC 8579](https://www.rfc-editor.org/rfc/rfc8579.html) | Не реализовано, не рекламируется | Требуются `specialuse`, `:specialuse` и согласование с typed special-use каталогом. |
 
 ### Позиция сервера и история реализации

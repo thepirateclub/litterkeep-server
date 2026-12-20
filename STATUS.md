@@ -11,7 +11,7 @@ matrix is in [`docs/acceptance.tsv`](docs/acceptance.tsv).
 > at wire level. The project does not claim full RFC conformance and does not
 > claim interoperability with real mail clients and servers.
 
-**The Russian version of this page — [docs/ru/STATUS.md](docs/ru/STATUS.md).**
+**The Russian version of this page - [docs/ru/STATUS.md](docs/ru/STATUS.md).**
 
 ## How to read this document
 
@@ -24,32 +24,43 @@ every document:
 | **PARTIAL** | Deliberately limited semantics. `CAPABILITY` does not present it as a broader extension. The boundary is named explicitly. |
 | **NOT STARTED** | Not implemented and not advertised. |
 
-Review date: **2026-11-25**. Sources: `README.md`, `docs/imap-profile.md`,
+Review date: **2026-12-20**. Sources: `README.md`, `docs/imap-profile.md`,
 `docs/protocol-coverage.md`, `docs/sieve-extension-audit.md`,
-`docs/sieve-coverage.md`, `docs/acceptance.md`.
+`docs/sieve-coverage.md`, `docs/sieve-vacation.md`, `docs/operations.md`,
+`docs/acceptance.md`.
 
 ## Readiness summary
 
 | Subsystem | Status | What is confirmed | Details |
 |---|---|---|---|
 | SMTP submission | **PASS** | Implicit TLS and STARTTLS, `AUTH PLAIN`, `DSN` over EHLO, `MAIL RET`/`ENVID`, `RCPT NOTIFY`/`ORCPT`, DATA and BDAT, RFC 5321 phase timeouts. The full semantics of the resulting DSN notifications per route remain unconfirmed | [protocol-coverage](docs/protocol-coverage.md#smtp) |
-| IMAP4rev1 | **PARTIAL** | 21 command and property groups; the full profile is not closed yet, exact statuses are in the [matrix](docs/imap-profile.md) | [imap-profile](docs/imap-profile.md) |
+| IMAP4rev1 | **PARTIAL** | The command and property groups of the matrix; the full profile is not closed yet, exact statuses and boundaries are in the [matrix](docs/imap-profile.md) | [imap-profile](docs/imap-profile.md) |
 | IMAP4rev2 (RFC 9051) | **NOT STARTED** | The target baseline of the next stage. It cannot be advertised before the mandatory semantics and the wire acceptance are done | [imap-profile](docs/imap-profile.md) |
 | POP3 | **PASS** | STARTTLS/STLS and implicit TLS, `USER`/`PASS`, `RETR`/`DELE`, maildrop leases, UIDL across a restart | [protocol-coverage](docs/protocol-coverage.md#pop3) |
 | ManageSieve | **PASS** | STARTTLS, SASL PLAIN, SCRAM-SHA-1, SCRAM-SHA-256, SCRAM-SHA-256-PLUS, `CHECKSCRIPT`/`PUTSCRIPT`/`LISTSCRIPTS`/`GETSCRIPT`/`SETACTIVE`/`DELETESCRIPT`/`RENAMESCRIPT`, literals | [sieve-coverage](docs/sieve-coverage.md) |
 | Sieve | **PARTIAL** | Basic RFC 5228 profile, `fileinto`, `redirect`, `keep`/`discard`, header/address/size tests, diagnostics. The internal RFC 5229 profile and RFC 5228 `encoded-character` decoding are implemented but **not advertised** | [sieve-coverage](docs/sieve-coverage.md), [audit](docs/sieve-extension-audit.md) |
-| Filesystem storage | **PASS** | `litterkeep-store-v2` format, durable journals, atomic blob publication, recovery, `check`, `backup` | [storage-format](docs/storage-format.md) |
-| Outgoing delivery | **PASS** | Durable queue, single-flight scheduler on Linux, retry policy, local DSN after a permanent failure, TLS route with a pinned SAN and CA. Verified against an explicit relay peer; public DNS/MX and internet delivery were not tested | [protocol-coverage](docs/protocol-coverage.md#outbound-smtp) |
-| Operational tooling | **PASS** | `init`, `seed`, `runtime stats/tasks/resources/inspect/cancel`, `check`, `backup`, `sieve-errors` | [architecture](docs/architecture.md) |
+| Filesystem storage | **PASS** | `litterkeep-store-v2` format, durable journals, atomic blob publication, recovery, `check`, `backup`, `restore` | [storage-format](docs/storage-format.md) |
+| Outgoing delivery | **PASS** | Durable queue, single-flight scheduler on Linux, retry policy, local DSN after a permanent failure, TLS route with a pinned SAN and CA. Verified against an explicit relay peer; delivery over the public internet was not tested | [protocol-coverage](docs/protocol-coverage.md#outbound-smtp) |
+| Outgoing MX routing | **PARTIAL** | MX resolver and route selection: `/etc/resolv.conf` nameservers and options, MX sort by preference, CNAME chain, A/AAAA fallback, null MX, failover only on a connection error, at most 8 route pools. Covered by unit tests; delivery to a real remote MX was not tested | [operations](docs/operations.md#incoming-mx-and-mx-routing) |
+| Incoming MX listener | **PARTIAL** | `serve-mx` and `serve-mx-starttls`: SMTP without `AUTH`, without relay, local recipients only. Reactor tests; an independent wire run was not recorded | [operations](docs/operations.md#incoming-mx-and-mx-routing) |
+| Registry and offline administration | **PARTIAL** | Versioned checksummed registry, built-in test profile replaced by the first explicit domain, `user`/`domain`/`alias`, `must_change_password` gate, account quotas, aliases up to 8 hops. Covered by `src/admin_tests.rs` and `src/registry/tests.rs`; an independent observation of the CLI was not recorded (matrix T451) | [operations](docs/operations.md#accounts-domains-and-aliases) |
+| Configuration file | **PARTIAL** | Strict `server.conf` parser for limits, log, TLS material, DKIM and hooks, covered by unit tests; start-up effects were confirmed for limits, log and TLS rotation in the container run | [operations](docs/operations.md#configuration-file) |
+| DKIM signing | **PARTIAL** | RSA-2048 PKCS#1 v1.5 SHA-256 with relaxed/relaxed canonicalisation, `dkim-record` and `dkim-sign`; `src/dkim/tests.rs`. An independent verifier and a live delivery with signature validation were not recorded | [operations](docs/operations.md#dkim) |
+| Filter hooks | **PARTIAL** | Hook protocol v1 over a Unix-domain socket, verdict normalisation, quarantine only at `data_end`, 5-failure breaker; `src/hooks/tests.rs` and reactor tests. A live external filter run was not recorded | [operations](docs/operations.md#hooks) |
+| IMAP QUOTA (RFC 9208) | **PARTIAL** | `GETQUOTAROOT`, `GETQUOTA` and the `STORAGE` resource in 1024-octet units; `SETQUOTA` is always refused; wire tests only | [imap-profile](docs/imap-profile.md) |
+| IMAP METADATA (RFC 5464) | **PARTIAL** | `GETMETADATA`/`SETMETADATA` over a durable `LKMD` v1 journal with entry, value and count limits; wire tests only | [imap-profile](docs/imap-profile.md) |
+| Operational tooling | **PARTIAL** | `init`, `seed`, `check` and `backup` have independent runs; `user`/`domain`/`alias`, `restore`, `import-maildir`/`import-mailcow`, `sieve-errors` and the `runtime` control commands are covered by tests only (matrix T448-T451, T454) | [operations](docs/operations.md) |
+| POPPASSD | **PARTIAL** | Separate implicit-TLS service, POP3-like dialogue, rotation through the Admin layer; the dialogue and the rotation are covered by tests, a live wire run was not performed | [operations](docs/operations.md#poppassd) |
+| Maildir import and mailcow migration | **PARTIAL** | Offline Maildir++ import through the single Store owner with a resumable journal, mailcow vmail layout, aliases from an export, Sieve scripts. A migration from a live mailcow installation was not performed | [operations](docs/operations.md#maildir-import-and-mailcow-migration) |
 
 ## Acceptance in numbers
 
-The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 439 checks:
+The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 454 checks:
 
 | Status | Count | Meaning |
 |---|---:|---|
 | `PASS` | 349 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 79 | Only part of the boundary is confirmed, the rest is named explicitly |
+| `PARTIAL` | 94 | Only part of the boundary is confirmed, the rest is named explicitly |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
@@ -100,6 +111,14 @@ reusing UIDs and is denied after `EXAMINE`.
 The exact line-by-line matrix with the status and the verifiable boundary is in
 [`docs/imap-profile.md`](docs/imap-profile.md).
 
+RFC 9208 QUOTA and RFC 5464 METADATA are also served, in a deliberately limited
+form: `GETQUOTAROOT`/`GETQUOTA` with the `STORAGE` resource on the root `""`,
+`SETQUOTA` always refused, and `GETMETADATA`/`SETMETADATA` without options over
+the `/private/` and `/shared/` entries of a durable `LKMD` v1 journal. Both are
+covered by wire tests in `src/reactor/imap_quota_tests.rs` and
+`src/reactor/imap_metadata_tests.rs`; an independent network run was not
+recorded.
+
 ### POP3
 
 `serve-pop3-starttls` on 1110 and `serve-pop3-tls` on 1995. STLS is mandatory
@@ -120,7 +139,7 @@ implemented.
 ### Sieve
 
 The advertised capability is strictly limited to:
-`fileinto subaddress envelope copy vacation vacation-seconds`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox`.
 
 The RFC 5229 profile is implemented internally but **not advertised**: `set`,
 the `string` test, modifiers, expansion of variables into condition and action
@@ -142,7 +161,9 @@ A blob is published through a temporary file, `fsync`, an atomic rename and a
 directory sync. Mailbox links, flags, folders, subscriptions, Recent, Sieve,
 diagnostics, the queue and global transaction commits use framed append-only
 journals. A fully invalid frame counts as corruption, an incomplete tail is
-safely truncated.
+safely truncated. Metadata entries use their own append-only `LKMD` v1 journal,
+and `restore` writes a backup into a missing or empty destination and runs the
+checker on the result.
 
 A UID is monotonic within a mailbox and is never reused after EXPUNGE. COPY
 shares an immutable blob, MOVE publishes the destination and the source
@@ -159,10 +180,45 @@ fixtures on a repeated run. `check` takes the exclusive Store lock, performs
 the standard recovery and reads every blob referenced by a mailbox or a pending
 delivery; orphan blobs are only counted. `backup` requires a stopped Store
 owner.
+`user`, `domain` and `alias` edit the offline registry; `import-maildir` and
+`import-mailcow` import mail offline through the single Store owner; `restore`
+rebuilds a store from a backup; `dkim-record` and `dkim-sign` work with the DKIM
+key; `serve-poppassd-tls` changes passwords over implicit TLS. `server.conf` (or
+`LITTERKEEP_CONFIG`) sets limits, log policy, TLS material, DKIM and hooks.
 
 The runtime control socket returns only lifecycle metadata: task state,
 generation-protected IDs and held resources. Message bodies, passwords and TLS
 keys are neither returned nor logged.
+
+### Registry, administration and configuration
+
+Domains, accounts and aliases live in a versioned, checksummed registry under
+`<data-dir>/registry/` (`litterkeep-registry v1` records). An empty registry
+gives the built-in test profile: owned `test`, `litterkeep.test` and
+`xn--bcher-kva.test` with the primary `litterkeep.test`, and peer `peer.test`;
+the first explicit domain replaces it completely. `user add` creates an account
+in an owned domain with a password read from a file, optional `--quota` and
+optional `--must-change`; `--must-change` blocks protocol login until the
+password is changed with `user passwd` or through POPPASSD. Aliases resolve only
+inside owned domains, up to 8 hops, and are not logins. This is covered by
+`src/admin_tests.rs` and `src/registry/tests.rs`.
+
+### DKIM, hooks and MX
+
+With `dkim_key`, `dkim_selector` and `dkim_domain` configured, outgoing mail is
+signed with RSA-2048 PKCS#1 v1.5 SHA-256 and relaxed/relaxed canonicalisation;
+covered by `src/dkim/tests.rs`. With `hook_socket` configured, an external filter
+is consulted over a Unix-domain socket at `connect`, `mail_from`, `rcpt_to`,
+`data_end` and `outbound`; verdicts are accept, quarantine, reject and tempfail,
+quarantine is honored only at `data_end`, and 5 consecutive failures open a
+60-second breaker. Covered by `src/hooks/tests.rs` and reactor tests.
+
+`serve-mx` and `serve-mx-starttls` accept mail from other MTAs without `AUTH`
+and without relay, for local recipients only. The outgoing MX policy resolves
+recipient domains through `/etc/resolv.conf`, sorts MX records by preference,
+falls back to A/AAAA when no MX exists, and tries the next host only after a
+connection failure; the resolver and route selection are covered by unit tests.
+Delivery to a public MX over the internet was not verified.
 
 ## Partially implemented
 
@@ -175,6 +231,9 @@ keys are neither returned nor logged.
 | IMAP `FETCH`, `UID FETCH` | PARTIAL | A limited set of section and partial reads; the full RFC 3501 set is not closed |
 | IMAP `SEARCH`, `UID SEARCH` | PARTIAL | The evaluator is implemented, but no claim on the full RFC 9051 key group is made |
 | IMAP address groups | PARTIAL | `ENVELOPE` and the SEARCH address keys are implemented in part |
+| IMAP `QUOTA` (RFC 9208) | PARTIAL | `GETQUOTAROOT`, `GETQUOTA` and `STORAGE` in 1024-octet units; `SETQUOTA` is parsed and always refused |
+| IMAP `METADATA` (RFC 5464) | PARTIAL | `GETMETADATA`/`SETMETADATA` without options, `/private/` and `/shared/` entries only, limits 255/4096/64 |
+| Sieve `mailbox` (RFC 5490) | PARTIAL | Advertised with `fileinto :create` and `mailboxexists`; the metadata tests are not implemented |
 | Sieve `variables` (RFC 5229) | PARTIAL | The profile works internally, the capability is not advertised |
 | Sieve `encoded-character` | PARTIAL | The decoding works, the capability is not advertised |
 | POP3 authentication | PASS with a limit | A successful password is confirmed; other mechanisms are not |
@@ -188,10 +247,9 @@ keys are neither returned nor logged.
 | `UTF8=ONLY` | RFC 9755 | A separate profile: reject legacy modified UTF-7 and answer `NO [CANNOT]` for UTF-8-dependent commands before `ENABLE` |
 | Sieve `body` | RFC 5173 | MIME-aware `:raw`, `:content`, `:text` without matches across part boundaries, with CPU and memory limits |
 | Sieve `reject`, `ereject` | RFC 5429 | Sieve evaluation before SMTP accepts DATA; a post-accept DSN is not equivalent to `ereject` |
-| Sieve `imap4flags` | RFC 5232 | `setflag`, `addflag`, `removeflag`, `hasflag` and `:flags` with durable flag mutation |
-| Sieve IMAP events | RFC 6785 | IMAP flag support and a defined event context for the execution |
+| Sieve IMAP events | RFC 6785 | A defined event context for the Sieve execution |
 | Sieve `mailboxid` | RFC 9042 | Stable mailbox OBJECTIDs, `:mailboxid` on `fileinto` and `mailboxidexists` |
-| Sieve mailbox metadata | RFC 5490 | `mailboxexists`, metadata tests and metadata-based processing |
+| Sieve mailbox metadata | RFC 5490 | `metadata`, `metadataexists` and metadata-based processing (the `mailbox` capability with `fileinto :create` and `mailboxexists` is already advertised) |
 | Sieve special-use delivery | RFC 8579 | `specialuse`, `:specialuse` and agreement with the typed special-use catalog |
 
 The full inventory with the next necessary boundary for each extension is in
@@ -205,19 +263,26 @@ project.
 - **Not intended for the public internet.** It is considered a research-grade
   implementation. Before any external exposure it needs a front-end with real
   TLS and an anti-abuse policy.
-- **One Store owner.** A second parallel writer is rejected: `check`, `backup`
-  and `sieve-errors` open the Store as the single writer and therefore must not
-  run in parallel with the server.
+- **One Store owner.** A second parallel writer is rejected: `check`, `backup`,
+  `restore`, `sieve-errors` and the import commands work offline and therefore
+  must not run in parallel with the server. `user`, `domain` and `alias` edit the
+  registry without opening the Store, but a running server keeps its snapshot,
+  so they also require a stopped server.
 - **No automatic format migration.** Moving from earlier development formats to
   `litterkeep-store-v2` is not performed.
 - **Windows does not run the server.** The reactor relies on the Linux
   `poll(2)`; a Windows host is used for building, `fmt`, `clippy` and tests.
-- **Size limits.** DATA and the IMAP response are limited to 25 MiB, and the
-  immutable-blob budget in the data directory is also 25 MiB. An excess is
-  rejected before the temporary blob is created.
-- **Outgoing mail routing** accepts only an explicit numeric `IP:port`, which
-  excludes hidden blocking DNS from the transport worker.
-- **One route profile for a Sieve redirect** — the typed domain `peer.test`. A
+- **Size limits.** By default DATA and the IMAP response are limited to 25 MiB,
+  and the immutable-blob budget in the data directory is also 25 MiB. The
+  defaults can be raised in `server.conf` (`max_message_size` up to 1 GiB and
+  never above `blob_quota`, `blob_quota`); an excess is rejected before the
+  temporary blob is created.
+- **Outgoing mail routing.** A fixed route accepts only an explicit numeric
+  `IP:port`, which excludes hidden blocking DNS from the transport worker. The
+  MX policy resolves recipient domains through `/etc/resolv.conf`, prefers MX
+  records with an A/AAAA fallback and delivers over plaintext SMTP to port 25;
+  it never switches route after the SMTP exchange has started.
+- **One route profile for a Sieve redirect** - the typed domain `peer.test`. A
   forbidden route yields an implicit keep and a Sieve diagnostic, and a
   corrupted job gets the terminal code `5.7.1` instead of meaningless retries.
 
@@ -259,8 +324,10 @@ machine-readable matrix of the checks that were actually performed is
 | [`docs/protocol-coverage.md`](docs/protocol-coverage.md) | Detailed coverage of SMTP, IMAP, POP3, Sieve and outbound |
 | [`docs/imap-profile.md`](docs/imap-profile.md) | Line-by-line IMAP matrix with statuses |
 | [`docs/sieve-coverage.md`](docs/sieve-coverage.md) | Sieve and ManageSieve profile |
+| [`docs/sieve-vacation.md`](docs/sieve-vacation.md) | RFC 5230 vacation action and the remaining RFC gaps |
 | [`docs/sieve-extension-audit.md`](docs/sieve-extension-audit.md) | Inventory of Sieve extensions |
 | [`docs/unicode-data.md`](docs/unicode-data.md) | Pinned Unicode data version |
 | [`docs/acceptance.md`](docs/acceptance.md) | Final acceptance per task |
 | [`docs/acceptance.tsv`](docs/acceptance.tsv) | Machine-readable acceptance matrix |
-| [`GOAL.md`](GOAL.md) | Development journal per stage |
+| [`docs/operations.md`](docs/operations.md) | Control commands, TLS rotation, log, backup and restore, registry CLI, DKIM, hooks, MX |
+| [`GOAL.md`](GOAL.md) | Index of the development journal; parts in [docs/journal/](docs/journal/) |

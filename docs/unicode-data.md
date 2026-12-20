@@ -2,7 +2,7 @@
 
 > **About this document.** Pinned Unicode data version: NFC, IDNA2008, SASLprep, data sources and the data licence.
 >
-> Documentation navigation — [docs/README.md](README.md), project status — [STATUS.md](../STATUS.md).
+> Documentation navigation - [docs/README.md](README.md), project status - [STATUS.md](../STATUS.md).
 
 ## Pinned version
 

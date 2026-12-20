@@ -2,7 +2,7 @@
 
 > **About this document.** Line-by-line matrix of IMAP4rev1 and the target IMAP4rev2 with the status of every command group and its verifiable boundary.
 >
-> Documentation navigation — [docs/README.md](README.md), project status — [STATUS.md](../STATUS.md).
+> Documentation navigation - [docs/README.md](README.md), project status - [STATUS.md](../STATUS.md).
 
 ## Contents
 
@@ -24,7 +24,7 @@
   - [RFC 9755 obligations table](#rfc-9755-obligations-table)
   - [Open RFC 9755 obligations and UTF8=ONLY](#open-rfc-9755-obligations-and-utf8only)
 
-### Target versions and profile criteria
+## Target versions and profile criteria
 
 The server still advertises IMAP4rev1. The modern baseline targeted for the next
 stage is RFC 9051 IMAP4rev2; it cannot be advertised until the mandatory
@@ -36,7 +36,7 @@ The matrix fixes the actually executable profile, not a wish list.
 profile test exist. `PARTIAL` means deliberately limited semantics that
 CAPABILITY does not present as a broader extension.
 
-### Command matrix by session state
+## Command matrix by session state
 
 | State or section | Commands and properties | Status | Verifiable boundary |
 |---|---|---|---|
@@ -52,8 +52,18 @@ CAPABILITY does not present as a broader extension.
 | Selection | SELECT, EXAMINE | PASS | UIDVALIDITY, UIDNEXT, FLAGS includes the system flags and the keywords that exist in the mailbox; PERMANENTFLAGS includes `\\*` for new keywords only in a read-write selection; EXAMINE reports `PERMANENTFLAGS ()`; a repeated SELECT/EXAMINE closes the previous folder with `OK [CLOSED]` before the new responses, a successful selection includes a LIST with the canonical name and the special-use attribute of the mailbox, and a failed select leaves the authenticated state without a selected folder |
 | Message insertion | APPEND | PARTIAL | Bounded synchronizing literal and RFC 7888 `LITERAL+` non-synchronizing literals up to APPENDLIMIT (25 MiB); strict parenthesized system flags/keywords, quoted-string-only RFC date-time INTERNALDATE, APPENDUID after fsync; RFC 3502 §3.1 zero-length message literal returns tagged `NO` and cancels the whole APPEND/MULTIAPPEND without mailbox mutation; independent STARTTLS acceptance sends a valid first MULTIAPPEND message followed by `{0}`, verifies `NO`, then confirms after SELECT that no prefix was published; oversized non-synchronizing payload gets `BYE [TOOBIG]` and connection closure; oversized synchronizing APPEND is rejected with tagged TOOBIG before payload; MULTIAPPEND preserves per-message flags/keywords/date, advertises the extension and returns ordered APPENDUID; independent acceptance checks distinct flags and exact RFC822 bytes including NUL and 0xFF plus non-sync payload above 4096 octets |
 | Reading | FETCH, UID FETCH | PARTIAL | Grouped items, ALL/FAST/FULL with an RFC-compatible expansion of FULL into BODY, BODY and BODYSTRUCTURE, UID, the RFC822/RFC822.HEADER/RFC822.TEXT legacy items with the correct wire labels, BODY sections/partial and BINARY/BINARY.PEEK/BINARY.SIZE; decoded MIME leaf parts, Base64/QP, literal8 for NUL, decoded partial, UNKNOWN-CTE and the Seen effects are verified. UID FETCH always gets exactly one UID item regardless of the request list; a plain FETCH does not insert it without a request. Separate Rust unit tests and an independent Linux STARTTLS acceptance check this. After a durable Seen transition the BODY and BINARY FETCH include the updated FLAGS when they were not requested explicitly; BODY.PEEK, BINARY.PEEK and a repeated read without a change of FLAGS do not get them automatically. RFC 3516 BINARY is declared in CAPABILITY before STARTTLS, after TLS and after LOGIN. RFC 6532 message/global accepts the identity, Base64 and quoted-printable CTE with a separate source for the decoded nested ranges; an unknown CTE keeps the opaque octet-stream fallback. The full rev2 grammar remains |
+| Search | SEARCH, UID SEARCH | PARTIAL | All basic RFC 9051 SEARCH keys are recognised and evaluated; an exhaustive parser check enumerates every key. UTF-8 default, UTF-8/US-ASCII CHARSET, BADCHARSET, synchronizing string literals up to 64 KiB, ESEARCH RETURN ALL/COUNT/MIN/MAX, decoded MIME text and the exclusion of an unknown CTE from the text projection are verified; MIME text charset allowlist: US-ASCII, UTF-8, ISO-8859-1..10, ISO-8859-11, ISO-8859-13..16, TIS-620, IBM866, KOI8-R/U, GBK, GB18030, Big5, EUC-JP, ISO-2022-JP, Shift_JIS, EUC-KR, Windows-874, Windows-1250..1258; UTF-16/32 are excluded by the MIME suitability policy. Independent SMTP -> IMAP STARTTLS acceptance covers a Windows-874 body, 33 single-byte charset labels (29 mapping families, including RFC 1556 ISO-8859-6/8 E/I), GBK/GB18030, Big5/Big5-HKSCS, EUC-JP, ISO-2022-JP, Shift_JIS and EUC-KR bodies, as well as RFC 2047 Subject encoded-words UTF-16/32 and ISO-2022-JP with a UTF-8 SEARCH literal. The matrix contains 42 charset labels, including the IANA alias `csUTF8` for UTF-8. KOI8-R/U mappings are unit-tested over all the octets of RFC 1489/2319, the WHATWG GB18030 decoder is checked against all 23 940 two-byte pointers and the boundary four-byte ranges, Big5 against all 19 782 pointer positions and the four two-character exceptions, EUC-JP against both 8 836 wire pointer branches JIS 0208/0212, and half-width kana. Shift_JIS is tested against all 11 280 two-byte pointers, including the EUDC private-use extension, and against all the single octets; EUC-KR against all 23 940 two-byte pointer slots of its pinned WHATWG index. ISO-2022-JP state-machine unit tests cover ASCII, Roman, Katakana, JIS 0208 and the refusal without a final ASCII reset; SMTP -> IMAP wire tests separately confirm the text of every multibyte body. This is wire coverage of the listed variants, not of all MIME charsets and fields. RETURN SAVE and `$` SEARCH criterion work per session with SELECT/error reset and MIN/MAX selection; FETCH/UID FETCH and STORE/UID STORE `$` map saved UIDs to the active number space, COPY/UID COPY `$` resolve saved UIDs in their respective addressing modes, UID EXPUNGE `$` intersects saved UIDs with `\\Deleted`, empty sets are safe, and pipelined SEARCH SAVE followed by COPY is verified; ESEARCH and SEARCHRES are advertised; non-base extensions remain |
+| Flag mutation | STORE, UID STORE | PASS | System flags and case-insensitive keywords: replace/add/remove, SILENT, one durable batch, read-only denial; the parenthesized and unparenthesized forms are parsed without dropping the delimiters; nested/unbalanced lists and quoted flags are rejected. The UID STORE response includes the mandatory UID item, verified independently with a message whose UID 2 differs from the sequence number 1 |
+| Copy and move | COPY, UID COPY, MOVE, UID MOVE | PASS | Atomic links/tombstones, COPYUID, multi-session projection |
+| Deletion | EXPUNGE, UID EXPUNGE, CLOSE | PASS | Durable tombstones, UIDPLUS, sequence-map notifications |
+| Selection lifecycle | UNSELECT | PASS | Advertised and tested; returns to authenticated state without expunging `\\Deleted` |
+| Quota | GETQUOTAROOT, GETQUOTA, SETQUOTA | PARTIAL | RFC 9208: only the `STORAGE` resource in 1024-octet units (rounded up) and the root `""`; without a quota `GETQUOTAROOT` returns an empty `QUOTAROOT` list with OK and `GETQUOTA` returns `NO [NONEXISTENT] quota root does not exist`; an unknown mailbox gets `NO [NONEXISTENT] mailbox does not exist`; `SETQUOTA` is parsed and always answered `NO SETQUOTA is not permitted`; the quota comes from the registry account or `default_account_quota`; wire tests `src/reactor/imap_quota_tests.rs`, no independent network run recorded |
+| Metadata | GETMETADATA, SETMETADATA | PARTIAL | RFC 5464: `GETMETADATA <mailbox> (<entry>...)` and `SETMETADATA <mailbox> (<entry> <nstring\|NIL>...)` without options; entries only `/private/...` or `/shared/...`, name up to 255 octets, no trailing `/` and no `//`, printable ASCII without `*` and `%`; values up to 4096 octets; at most 64 entries per mailbox including deleted ones; `NIL` deletes; printable UTF-8 is quoted, otherwise a literal; an empty result answers `* METADATA <mailbox> LIST ()`; errors `NO [NONEXISTENT]`, `NO [METADATA TOOMANY] entry limit reached`, `NO [METADATA TOOBIG] metadata value is not accepted`; durable append-only `LKMD` v1 journal; wire tests `src/reactor/imap_metadata_tests.rs`, no independent network run recorded |
+| Synchronization | CHECK | PASS | Tagged completion after previously completed durable operations |
+| Waiting | IDLE, DONE | PASS | Event wakeup without a session thread and without a polling loop |
+| Special use | LIST SPECIAL-USE, RETURN, CREATE USE | PASS | Durable enum attributes, without a guess by the folder name |
 
-### message/global profile and MIME decoding
+## message/global profile and MIME decoding
 
 For `message/global` the `7bit`, `8bit`, `binary`, Base64 and quoted-printable
 CTEs build a nested structure; a non-identity CTE gets its own decoded source,
@@ -66,14 +76,6 @@ ENVELOPE and the section numbering are verified; an independent Linux STARTTLS b
 compares the encoded BODY[1], the decoded BODY[1.1], the nested UTF-8 header, BINARY and the full
 RFC822 literal. The Litterkeep app was not checked. This does not change CAPABILITY and does not
 advertise IMAP4rev2.
-| Search | SEARCH, UID SEARCH | PARTIAL | All basic RFC 9051 SEARCH keys are recognised and evaluated; an exhaustive parser check enumerates every key. UTF-8 default, UTF-8/US-ASCII CHARSET, BADCHARSET, synchronizing string literals up to 64 KiB, ESEARCH RETURN ALL/COUNT/MIN/MAX, decoded MIME text and the exclusion of an unknown CTE from the text projection are verified; MIME text charset allowlist: US-ASCII, UTF-8, ISO-8859-1..10, ISO-8859-11, ISO-8859-13..16, TIS-620, IBM866, KOI8-R/U, GBK, GB18030, Big5, EUC-JP, ISO-2022-JP, Shift_JIS, EUC-KR, Windows-874, Windows-1250..1258; UTF-16/32 are excluded by the MIME suitability policy. Independent SMTP -> IMAP STARTTLS acceptance covers a Windows-874 body, 33 single-byte charset labels (29 mapping families, including RFC 1556 ISO-8859-6/8 E/I), GBK/GB18030, Big5/Big5-HKSCS, EUC-JP, ISO-2022-JP, Shift_JIS and EUC-KR bodies, as well as RFC 2047 Subject encoded-words UTF-16/32 and ISO-2022-JP with a UTF-8 SEARCH literal. The matrix contains 42 charset labels, including the IANA alias `csUTF8` for UTF-8. KOI8-R/U mappings are unit-tested over all the octets of RFC 1489/2319, the WHATWG GB18030 decoder is checked against all 23 940 two-byte pointers and the boundary four-byte ranges, Big5 against all 19 782 pointer positions and the four two-character exceptions, EUC-JP against both 8 836 wire pointer branches JIS 0208/0212, and half-width kana. Shift_JIS is tested against all 11 280 two-byte pointers, including the EUDC private-use extension, and against all the single octets; EUC-KR against all 23 940 two-byte pointer slots of its pinned WHATWG index. ISO-2022-JP state-machine unit tests cover ASCII, Roman, Katakana, JIS 0208 and the refusal without a final ASCII reset; SMTP -> IMAP wire tests separately confirm the text of every multibyte body. This is wire coverage of the listed variants, not of all MIME charsets and fields. RETURN SAVE and `$` SEARCH criterion work per session with SELECT/error reset and MIN/MAX selection; FETCH/UID FETCH and STORE/UID STORE `$` map saved UIDs to the active number space, COPY/UID COPY `$` resolve saved UIDs in their respective addressing modes, UID EXPUNGE `$` intersects saved UIDs with `\\Deleted`, empty sets are safe, and pipelined SEARCH SAVE followed by COPY is verified; ESEARCH and SEARCHRES are advertised; non-base extensions remain |
-| Flag mutation | STORE, UID STORE | PASS | System flags and case-insensitive keywords: replace/add/remove, SILENT, one durable batch, read-only denial; the parenthesized and unparenthesized forms are parsed without dropping the delimiters; nested/unbalanced lists and quoted flags are rejected. The UID STORE response includes the mandatory UID item, verified independently with a message whose UID 2 differs from the sequence number 1 |
-| Copy and move | COPY, UID COPY, MOVE, UID MOVE | PASS | Atomic links/tombstones, COPYUID, multi-session projection |
-| Deletion | EXPUNGE, UID EXPUNGE, CLOSE | PASS | Durable tombstones, UIDPLUS, sequence-map notifications |
-| Selection lifecycle | UNSELECT | PASS | Advertised and tested; returns to authenticated state without expunging `\\Deleted` |
-| Synchronization | CHECK | PASS | Tagged completion after previously completed durable operations |
-| Waiting | IDLE, DONE | PASS | Event wakeup without a session thread and without a polling loop |
-| Special use | LIST SPECIAL-USE, RETURN, CREATE USE | PASS | Durable enum attributes, without a guess by the folder name |
 
 ## SEARCH key audit per RFC 9051
 
@@ -99,7 +101,7 @@ match the RFC:
 | NOT, OR, a parenthesised group and the implicit AND | The parser/evaluator are implemented |
 | HEADER, BODY, TEXT | The parser/evaluator and the MIME charset/transfer decoding are implemented; independent wire acceptance covers Windows-874, 33 single-byte charset labels (29 mapping families, including RFC 1556 ISO-8859-6/8 E/I) and the separate labels TIS-620/ISO-8859-11; the matrix contains 42 labels in total. The remaining body charsets are not part of these scenarios |
 | SUBJECT, FROM, TO, CC, BCC | The parser/evaluator use the same decoded ENVELOPE projection as FETCH ENVELOPE; the RFC 2047 Subject encoded-words UTF-16 and UTF-32 in generic/BE/LE forms are delivered independently and are found through a UTF-8 SEARCH literal. The address is compared by name, mailbox, host and `mailbox@host`, without the RFC 5322 wire delimiters. The obsolete null members are skipped without losing the mailbox order. The addr-spec delimiter is chosen outside a quoted local-part and a domain-literal; a quoted-pair inside a quoted display-name is decoded. An obsolete source-route is discarded before the target addr-spec is parsed. The CFWS around the dots of an obsolete dot-separated local-part/domain is normalised; the content of a quoted local-part and of a domain-literal is preserved. The trailing CFWS after the `;` of a group is separated from its content. The RFC 5322 groups are serialised as start/member/end address structures; the comments are removed before ENVELOPE/SEARCH. The remaining obsolete forms and the malformed syntax limit the shared parser |
-| Address groups and addr-spec | FETCH ENVELOPE, SEARCH address keys | PARTIAL | RFC 5322 group markers, empty groups, nested and trailing comments, obsolete null members, display-name quoted-pair, RFC 2047 encoded words in unquoted display phrases, quoted local-part containing `@`, source-route destination, obsolete CFWS around dots, and address SEARCH are covered; malformed encoded words remain visible and quoted display names remain literal; other obsolete forms and grammar mismatches remain limited |
+| Address groups and addr-spec | FETCH ENVELOPE and SEARCH address keys, status PARTIAL: RFC 5322 group markers, empty groups, nested and trailing comments, obsolete null members, display-name quoted-pair, RFC 2047 encoded words in unquoted display phrases, quoted local-part containing `@`, source-route destination, obsolete CFWS around dots, and address SEARCH are covered; malformed encoded words remain visible and quoted display names remain literal; other obsolete forms and grammar mismatches remain limited |
 | KEYWORD, UNKEYWORD | A typed parser/evaluator and the network checks are implemented; the keywords are part of APPEND v4 and the versioned flags journal v2. The old append v1-v3 and flags v1 are read as before; FETCH FLAGS, STORE and COPY/MOVE preserve the keywords. STORE updates both classes of flags with one checksum/commit frame |
 
 ### SEARCH profile boundaries and literal intake
@@ -242,18 +244,26 @@ does not close remaining APPEND grammar or the IMAP4rev2 profile.
 
 ### Advertised profile and claimed limitations
 
-CAPABILITY advertises `IMAP4rev1`, `IDLE`, `UIDPLUS`, `MOVE`, `SPECIAL-USE`,
-`BINARY` per RFC 3516, `NAMESPACE`, `UNSELECT`, `ENABLE`, `ESEARCH` and `SEARCHRES`.
-It also advertises RFC 2971 `ID`; the server returns `* ID NIL` and does not reveal
-the build or the host fingerprint. ENABLE ignores the unknown and the not yet supported extensions per the RFC. In the authenticated state
-`ENABLE UTF8=ACCEPT` activates the mode on the current connection and returns
-`ENABLED UTF8=ACCEPT`; the capability is advertised after the verification of its base
-contract, although the whole RFC 9755 profile is not closed yet. `APPENDLIMIT=26214400` advertises a single limit for the message size
-in octets; STATUS and LIST RETURN STATUS return the same value for every mailbox.
-`IMAP4rev2` is not claimed.
-`AUTH=PLAIN SASL-IR` is available only inside TLS. Before STARTTLS the server returns
-`LOGINDISABLED`; a plaintext listener without TLS also does not advertise the password
-mechanism and answers `PRIVACYREQUIRED` to LOGIN/AUTHENTICATE.
+CAPABILITY advertises exactly what the reactor can execute. After TLS the list is:
+
+`IMAP4rev1 IDLE UIDPLUS SPECIAL-USE QUOTA METADATA LIST-EXTENDED LIST-STATUS`
+`LITERAL+ MULTIAPPEND BINARY ID MOVE NAMESPACE UNSELECT ENABLE ESEARCH SEARCHRES`
+`PARTIAL UTF8=ACCEPT APPENDLIMIT=<max_message_size> AUTH=PLAIN SASL-IR`
+
+Before STARTTLS the same list carries `STARTTLS LOGINDISABLED` instead of
+`AUTH=PLAIN SASL-IR`; a plaintext listener without TLS carries `LOGINDISABLED`
+only. `APPENDLIMIT` advertises the current `max_message_size` in octets; STATUS and
+LIST RETURN STATUS return the same value for every mailbox. `BINARY` is advertised
+per RFC 3516. The RFC 2971 `ID` command returns `* ID NIL` and does not reveal the
+build or the host fingerprint. ENABLE ignores the unknown and the not yet supported
+extensions per the RFC; in the authenticated state `ENABLE UTF8=ACCEPT` activates
+the mode on the current connection and returns `ENABLED UTF8=ACCEPT`. The whole
+RFC 9755 profile is not closed yet. `IMAP4rev2` is not claimed. QUOTA and METADATA
+are PARTIAL: QUOTA exposes only the `STORAGE` resource in 1024-octet units and never
+accepts `SETQUOTA`; METADATA implements `GETMETADATA` and `SETMETADATA` without
+options over `/private/` and `/shared/` entries. LIST-EXTENDED, LIST-STATUS,
+LITERAL+ and MULTIAPPEND are declared together with their wire paths. A plaintext
+listener without TLS also answers `PRIVACYREQUIRED` to LOGIN/AUTHENTICATE.
 
 During a live delivery every already selected session gets its own `\Recent`.
 The first following SELECT atomically takes the durable candidate; the next SELECT
@@ -286,9 +296,8 @@ mailbox scalars must get tagged BAD; their independent STARTTLS acceptance
 also covers the recovery of the session through NOOP. The consecutive
 synchronizing literals in one SEARCH HEADER, including two continuations, are also
 verified; the trailing pipelined command is preserved. The unit and the wire acceptance
-confirmed the tagged BAD and the NOOP execution after the error. UTF8=ACCEPT is already
-switched through ENABLE, but it is not advertised through CAPABILITY before the full
-profile; IMAP4rev2 is not claimed.
+confirmed the tagged BAD and the NOOP execution after the error. UTF8=ACCEPT is advertised through
+CAPABILITY and switched through ENABLE; IMAP4rev2 is not claimed.
 Only the RFC `SP` counts as a command grammar separator: HTAB does not turn into a
 space between the tag and the verb, and a CTL is rejected in an atom. HTAB stays allowed
 in a quoted-string, while NUL/CR/LF are rejected there. These boundaries are covered by

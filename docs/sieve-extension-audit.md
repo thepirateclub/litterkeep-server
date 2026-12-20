@@ -2,7 +2,7 @@
 
 > **About this document.** Inventory of modern Sieve extensions: what is advertised, what is implemented inside, what is not started.
 >
-> Documentation navigation — [docs/README.md](README.md), project status — [STATUS.md](../STATUS.md).
+> Documentation navigation - [docs/README.md](README.md), project status - [STATUS.md](../STATUS.md).
 
 ## Contents
 
@@ -22,16 +22,21 @@ the compatibility with the modern Sieve clients. It is not a complete list of th
 IANA registry and does not replace the separate acceptance for each extension.
 
 The real `SIEVE` capability from `src/managesieve/session.rs`:
-`fileinto subaddress envelope copy vacation vacation-seconds`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox`.
 A unit test of the capability confirms exactly this list. An extension is
 considered supported only when it is advertised and has a parser,
 the validation, the typed execution semantics and the profile tests.
+
+Decision of 2026-12-20: `variables` stays unadvertised. The byte-exact RFC 5229
+profile is not accepted, so the capability string above does not change and the
+internal profile remains available only to scripts that do not require it. The
+advertisement is revisited only together with a full byte-valued acceptance.
 
 ### Status of the extensions and the next necessary boundaries
 
 | Capability | RFC | Status in litterkeep | Next necessary boundary |
 |---|---|---|---|
-| `fileinto` | RFC 5228 | Implemented, advertised | The `:create` scenarios and the modern mailbox selectors remain outside the basic support. |
+| `fileinto` | RFC 5228 | Implemented, advertised | The `:create` scenarios are covered by the advertised `mailbox` capability; the modern mailbox selectors remain outside the basic support. |
 | `subaddress` | RFC 3598 | Implemented, advertised | Check all the admissible recipient-part variants and the inter-client address conventions. |
 | `copy` | RFC 3894 | Implemented, advertised | Check the combinations with the actions and the delivery on an independent profile. |
 | `vacation-seconds` | RFC 6131 | Implemented, advertised | The remaining vacation boundaries and the interaction with the extensions require a separate profile. |
@@ -39,10 +44,10 @@ the validation, the typed execution semantics and the profile tests.
 | `encoded-character` | [RFC 5228 §2.4.2.4](https://www.rfc-editor.org/rfc/rfc5228.html#section-2.4.2.4) | Partial: `parse_octets` decodes `${hex:...}`/`${unicode:...}` in all the string tokens after the quoted escape and the dot-unstuffing; the matcher and the fileinto/redirect actions store the byte-valued arguments; the capability is not advertised | Run the octets through the vacation/set and the other AST/runtime boundaries; test the raw-byte ManageSieve scripts and the full RFC matrix; only then decide on the advertisement. |
 | `body` | [RFC 5173](https://www.rfc-editor.org/rfc/rfc5173.html) | Not implemented, not advertised | The MIME-aware `:raw`, `:content`, `:text`; do not allow the matches across the part boundaries and limit the CPU/memory. |
 | `reject`, `ereject` | [RFC 5429](https://www.rfc-editor.org/rfc/rfc5429.html) | Not implemented, not advertised | A Sieve evaluation before the SMTP acceptance of DATA is needed for the protocol-level refusal; a post-accept DSN is not equivalent to the `ereject`. |
-| `imap4flags` | [RFC 5232](https://www.rfc-editor.org/rfc/rfc5232.html) | Not implemented, not advertised | Implement the `setflag`, `addflag`, `removeflag`, `hasflag` and `:flags` with the durable mailbox flag mutation. |
-| IMAP events | [RFC 6785](https://www.rfc-editor.org/rfc/rfc6785.html) | Not implemented, not advertised | The IMAP flag support and a defined event context for the Sieve execution are required. |
+| `imap4flags` | [RFC 5232](https://www.rfc-editor.org/rfc/rfc5232.html) | Implemented, advertised: `setflag`, `addflag`, `removeflag`, `hasflag`, `keep :flags` and `fileinto :flags` write the durable mailbox link flags and keywords | The independent client interoperability and the flag semantics of an already delivered message remain outside this profile. |
+| IMAP events | [RFC 6785](https://www.rfc-editor.org/rfc/rfc6785.html) | Not implemented, not advertised | A defined event context for the Sieve execution is required; the IMAP flags themselves are provided by the already advertised `imap4flags` extension. |
 | `mailboxid` | [RFC 9042](https://www.rfc-editor.org/rfc/rfc9042.html) | Not implemented, not advertised | A stable mailbox OBJECTID, the `:mailboxid` of `fileinto` and the `mailboxidexists` are required. |
-| Mailbox metadata | [RFC 5490](https://www.rfc-editor.org/rfc/rfc5490.html) | Not implemented, not advertised | The `mailboxexists`, the metadata tests and the metadata-based processing. |
+| Mailbox metadata | [RFC 5490](https://www.rfc-editor.org/rfc/rfc5490.html) | Partial: the `mailbox` capability is advertised with `fileinto :create` and `mailboxexists`; the metadata tests and the metadata-based processing are not implemented | Implement `metadata`/`metadataexists` and the metadata-driven processing. |
 | Special-use delivery | [RFC 8579](https://www.rfc-editor.org/rfc/rfc8579.html) | Not implemented, not advertised | The `specialuse`, the `:specialuse` and the reconciliation with the typed special-use catalog are required. |
 
 ### Server position and implementation history

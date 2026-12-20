@@ -31,11 +31,23 @@ undisclosed bugs:
 - The server speaks STARTTLS and implicit TLS, but it does not enforce
   certificate trust for incoming sessions by default.
 - `init` creates local acceptance accounts with generated passwords in
-  `test-accounts.tsv`. This is a test bootstrap, not account provisioning.
+  `test-accounts.tsv`. This is a test bootstrap; real accounts, domains and
+  aliases are managed by the offline `user`, `domain` and `alias` commands
+  (see `docs/operations.md`).
 - The filesystem store keeps message blobs and journals on disk with a
   `litterkeep-store-v2` marker. There is no automatic migration from earlier
   development formats.
-- The outbound scheduler accepts only an explicit numeric `IP:port` route.
+- A fixed outgoing route accepts only an explicit numeric `IP:port`. The MX route
+  policy (`serve-all-mail-outbound-mx-starttls`) resolves recipient domains
+  through the system resolver in `/etc/resolv.conf` and delivers over
+  plaintext SMTP to the MX host on port 25.
+- The incoming MX listener (`serve-mx`, `serve-mx-starttls`) offers no `AUTH`
+  and no relay; it accepts mail for local recipients only.
+- With `hook_socket` configured, the external filter process receives envelope
+  fields and, at the DATA end and before an outgoing delivery, the raw message
+  body. That socket is a trusted component of the deployment.
+- DKIM signing uses a PEM RSA private key named by `server.conf`;
+  `must_change_password` accounts are refused until the password is changed.
 
 ## Deployment guidance
 

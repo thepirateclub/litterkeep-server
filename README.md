@@ -9,9 +9,9 @@ MIME and Sieve processing, its own filesystem store, and its own orchestration
 of tasks and resources. No off-the-shelf mail engine, protocol library or
 async runtime is used.
 
-**Project readiness summary — [STATUS.md](STATUS.md).**
-**Documentation navigation — [docs/README.md](docs/README.md).**
-**Russian version — [README.ru.md](README.ru.md).**
+**Project readiness summary - [STATUS.md](STATUS.md).**
+**Documentation navigation - [docs/README.md](docs/README.md).**
+**Russian version - [README.ru.md](README.ru.md).**
 
 ## Contents
 
@@ -42,7 +42,7 @@ async runtime is used.
 ### Sieve
 
 The advertised extensions are strictly limited to:
-`fileinto subaddress envelope copy vacation vacation-seconds`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox`.
 
 The RFC 5229 profile (`set`, the `string` test, expansion of variables into
 condition and action strings, `fileinto`/`redirect` targets, vacation strings,
@@ -60,6 +60,10 @@ matching and script actions.
 - An outgoing scheduler with single-flight delivery, a retry policy and a local
   notification to the sender after a permanent failure.
 - A control socket, an offline integrity check and a consistent backup.
+- An offline registry with the `user`, `domain` and `alias` commands, a
+  `server.conf` configuration file, DKIM signing of outgoing mail, an optional
+  external content filter over a Unix-domain socket, an incoming MX listener and
+  outbound MX routing through the system resolver.
 
 The full profile of every protocol and the verified boundaries are described in
 [docs/protocol-coverage.md](docs/protocol-coverage.md) and
@@ -70,7 +74,7 @@ The full profile of every protocol and the verified boundaries are described in
 | Item | Requirement |
 |---|---|
 | Language | Rust **1.97.0** (pinned in `rust-toolchain.toml` and `Cargo.toml`) |
-| Server OS | Linux — the reactor is built on `poll(2)` |
+| Server OS | Linux - the reactor is built on `poll(2)` |
 | Build OS | Any, including Windows: `fmt`, `clippy` and the tests run there |
 
 On Windows the project builds and tests, but `serve` and the other reactor
@@ -99,7 +103,9 @@ mode `0600`. Secrets are never printed to standard output. A repeated run
 validates the existing records and leaves both the password file and the PHC
 hashes byte-for-byte unchanged.
 
-This is a local acceptance bootstrap, not an account management mechanism.
+This is a local acceptance bootstrap; real accounts, domains and aliases are
+managed by the offline `user`, `domain` and `alias` commands, see
+[docs/operations.md](docs/operations.md).
 
 A separate opt-in command creates a Unicode recipient fixture for SMTPUTF8
 acceptance in its own `test-smtputf8-account.tsv` file, without touching the
@@ -111,8 +117,8 @@ litterkeep-server init-smtputf8-test --data-dir ./runtime
 
 ### 3. Generate a test PKI
 
-The certificate and key are given as DER files. The test material is produced
-by a one-off command:
+The certificate and key are accepted as DER or PEM files. The test material is
+produced by a one-off command:
 
 ```sh
 cargo run --locked --example make_test_pki -- ./test-pki
@@ -254,9 +260,11 @@ not returned to the pool.
 
 ### Route restrictions
 
-A route accepts only an explicit numeric `IP:port`. This excludes hidden
+A fixed route accepts only an explicit numeric `IP:port`. This excludes hidden
 blocking name resolution from the delivery worker. Establishing the connection
-is limited to five seconds.
+is limited to five seconds. The MX route policy
+(`serve-all-mail-outbound-mx-starttls`) resolves the recipient domain through
+the system resolver instead; see [docs/operations.md](docs/operations.md).
 
 The first fixed route profile allows a Sieve redirect only into the typed
 domain `peer.test`. The address is checked when the delivery plan is built and
@@ -287,73 +295,41 @@ real versioned wait in the shared orchestrator and is visible through
 
 ## Maintenance and diagnostics
 
+Control commands, TLS rotation, the structured log, online backup, restore,
+import, POPPASSD, systemd units and `server.conf` are described in
+[docs/operations.md](docs/operations.md). The short version:
+
 ### The control socket
 
 ```sh
-litterkeep-server runtime stats --data-dir /data
-litterkeep-server runtime tasks --data-dir /data
-litterkeep-server runtime resources --data-dir /data
+litterkeep-server runtime <stats|tasks|resources|health|metrics|tls-reload|shutdown> --data-dir /data
 litterkeep-server runtime inspect 2:1 --data-dir /data
 litterkeep-server runtime cancel 2:1 --data-dir /data
+litterkeep-server runtime backup ./data-backup --data-dir /data
 ```
 
-The server owns a local Unix-domain socket in its poll loop and returns only
-lifecycle metadata: task state, generation-protected identifiers and held
-resources. Message bodies, passwords and TLS keys are never returned. The
-socket lives in the process-local temporary directory, and an owner-only
-locator `/data/runtime.control` names it. This avoids an unbounded `bind(2)`
-stall on shared Docker Desktop folders. The command validates that the locator
-still lives inside the temporary directory before it connects.
+The reactor owns a local Unix-domain socket and returns only lifecycle metadata:
+task state, generation-protected identifiers and held resources. Message bodies,
+passwords and TLS keys are never returned. The socket lives in the process-local
+temporary directory, and an owner-only locator `/data/runtime.control` names it.
+`cancel` moves a task into cooperative cancellation; it never releases a foreign
+or still-in-use resource in advance. `backup` copies the data directory through
+the single Store owner while the server keeps serving.
 
-The `cancel` command moves a task into cooperative cancellation. For a client
-session the reactor closes the socket that actually belongs to it through a
-single cleanup path. An idle outgoing scheduler finishes immediately, while an
-active delivery keeps ownership until the current SMTP operation and its
-durable transition complete, then closes the worker channel, performs the
-`join` and removes the lifecycle metadata. An active SMTP socket is not
-interrupted by `cancel`: the wait is bounded by the timeout of the current
-phase, which can be up to 600 seconds. The command never releases a foreign or
-still-in-use resource in advance.
-
-### Integrity check
+### Offline commands
 
 ```sh
 litterkeep-server check --data-dir ./data
-```
-
-The offline check takes the exclusive Store lock, performs the standard
-recovery of unfinished records and reads every message blob referenced by a
-mailbox or by a pending outgoing delivery. Orphan blobs are only counted and
-are never deleted.
-
-### Backup
-
-```sh
 litterkeep-server backup --data-dir ./data --output ./data-backup
-litterkeep-server check --data-dir ./data-backup
-```
-
-A consistent backup is only allowed when the Store owner is stopped. The
-destination directory must not exist and must not be inside the source
-directory. The command copies the persistent data, syncs the copy and runs the
-checker itself.
-
-### Sieve diagnostics
-
-```sh
 litterkeep-server sieve-errors ./data/g08-sieve-diagnostics bob
 ```
 
-The command is offline: it opens the Store as the single writer and therefore
-must not run in parallel with the server. Every line contains the delivery
-transaction, the account, the script version that was actually executed and a
-typed error code.
-
-If the bounded Sieve executor rejects an already active version during
-delivery, the server applies an implicit keep and does not publish partially
-accumulated redirects or `fileinto` actions. The diagnostics journal is limited
-to 1 MiB; exhausting the quota rejects the transaction before SMTP success
-rather than accepting a message without the promised diagnostics.
+`check` takes the exclusive Store lock, performs recovery and reads every message
+blob referenced by a mailbox or a pending delivery; orphan blobs are only counted.
+`backup` requires a stopped writer, refuses an existing destination and runs the
+checker on the copy. `sieve-errors` and `restore` are offline too. The Sieve
+diagnostics journal is limited to 1 MiB; exhausting the quota rejects the
+transaction before SMTP success.
 
 ### Filling the test mailboxes
 
@@ -410,12 +386,16 @@ The actual device status and the interface limitations are recorded in
 
 ## Resource limits
 
-| Limit | Value |
+| Limit | Default |
 |---|---|
 | SMTP DATA and the IMAP response | 25 MiB |
 | Immutable blob budget per data directory | 25 MiB |
 | Sieve diagnostics journal | 1 MiB |
 | Store operation timeout | 5 minutes |
+
+The limits are defaults; `max_message_size`, `blob_quota` and
+`default_account_quota` (default 0, no quota) are set in `server.conf`, see
+[docs/operations.md](docs/operations.md).
 
 A binary attachment of 10 MiB still fits after MIME base64 encoding. The single
 storage writer reconstructs the actual usage at start-up and rejects a new
@@ -482,6 +462,7 @@ src/            server source, one module per profile
   sieve/        the Sieve parser and the bounded executor
 docs/           project documentation, start at docs/README.md
 docs/ru/        the same documentation in Russian
+docs/journal/   the development journal in parts, Russian
 tests/          unit, integration and black-box checks
 tools/          generators for the Unicode and charset tables
 docker/         the Linux verification image
@@ -506,10 +487,12 @@ examples/       make_test_pki and helper tools
 | [docs/protocol-coverage.md](docs/protocol-coverage.md) | Detailed protocol coverage |
 | [docs/imap-profile.md](docs/imap-profile.md) | IMAP4rev1 and IMAP4rev2 matrix with statuses |
 | [docs/sieve-coverage.md](docs/sieve-coverage.md) | Sieve and ManageSieve profile |
+| [docs/sieve-vacation.md](docs/sieve-vacation.md) | RFC 5230 vacation action and the remaining RFC gaps |
 | [docs/sieve-extension-audit.md](docs/sieve-extension-audit.md) | Inventory of Sieve extensions |
 | [docs/acceptance.md](docs/acceptance.md) | Final acceptance per task |
 | [docs/acceptance.tsv](docs/acceptance.tsv) | Machine-readable acceptance matrix |
-| [GOAL.md](GOAL.md) | Chronological development journal per stage |
+| [docs/operations.md](docs/operations.md) | Control commands, TLS rotation, log, backup and restore, registry CLI, DKIM, hooks, MX |
+| [GOAL.md](GOAL.md) | Index of the development journal; the parts are in [docs/journal/](docs/journal/) |
 
 ## Licence
 

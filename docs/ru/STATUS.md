@@ -2,7 +2,7 @@
 
 Страница отвечает на три вопроса: насколько сервер готов, что уже работает и
 проверено, а что ещё запланировано. Детальные протокольные профили остаются в
-[`docs/ru/`](README.md), машинно-читаемая матрица приёмки — в
+[`docs/ru/`](README.md), машинно-читаемая матрица приёмки - в
 [`docs/acceptance.tsv`](../acceptance.tsv).
 
 > **Коротко:** это самостоятельный почтовый сервер на Rust с собственными
@@ -10,6 +10,8 @@
 > и проверены SMTP submission, IMAP4rev1, POP3 и ManageSieve на уровне
 > wire-профиля. Проект не претендует на полноту RFC и не заявляет совместимости
 > с реальными почтовыми клиентами и серверами.
+
+**Английская версия этой страницы - [STATUS.md](../../STATUS.md).**
 
 ## Как читать этот документ
 
@@ -22,32 +24,43 @@
 | **PARTIAL** | Намеренно ограниченная семантика. `CAPABILITY` не выдаёт её за более широкое расширение. Граница названа явно. |
 | **NOT STARTED** | Не реализовано и не рекламируется. |
 
-Дата сверки: **2026-11-25**. Источники: `README.md`, `docs/imap-profile.md`,
-`docs/protocol-coverage.md`, `docs/sieve-extension-audit.md`,
-`docs/sieve-coverage.md`, `docs/acceptance.md`.
+Дата сверки: **2026-12-20**. Источники: `README.md`, `docs/ru/imap-profile.md`,
+`docs/ru/protocol-coverage.md`, `docs/ru/sieve-extension-audit.md`,
+`docs/ru/sieve-coverage.md`, `docs/ru/sieve-vacation.md`, `docs/ru/operations.md`,
+`docs/ru/acceptance.md`.
 
 ## Сводная готовность
 
 | Подсистема | Статус | Что подтверждено | Детали |
 |---|---|---|---|
 | SMTP submission | **PASS** | Implicit TLS и STARTTLS, `AUTH PLAIN`, `DSN` через EHLO, `MAIL RET`/`ENVID`, `RCPT NOTIFY`/`ORCPT`, DATA и BDAT, phase timeouts по RFC 5321. Полная семантика итоговых DSN-уведомлений по каждому маршруту остаётся неподтверждённой | [protocol-coverage](protocol-coverage.md#smtp) |
-| IMAP4rev1 | **PARTIAL** | 21 группа команд и свойств; полный профиль ещё не закрыт, точные статусы — в [матрице](imap-profile.md) | [imap-profile](imap-profile.md) |
+| IMAP4rev1 | **PARTIAL** | Группы команд и свойств из матрицы; полный профиль ещё не закрыт, точные статусы и границы - в [матрице](imap-profile.md) | [imap-profile](imap-profile.md) |
 | IMAP4rev2 (RFC 9051) | **NOT STARTED** | Целевой baseline следующего этапа. Объявлять нельзя до выполнения обязательной семантики и сетевой приёмки | [imap-profile](imap-profile.md) |
 | POP3 | **PASS** | STARTTLS/STLS и implicit TLS, `USER`/`PASS`, `RETR`/`DELE`, maildrop leases, UIDL через restart | [protocol-coverage](protocol-coverage.md#pop3) |
 | ManageSieve | **PASS** | STARTTLS, SASL PLAIN, SCRAM-SHA-1, SCRAM-SHA-256, SCRAM-SHA-256-PLUS, `CHECKSCRIPT`/`PUTSCRIPT`/`LISTSCRIPTS`/`GETSCRIPT`/`SETACTIVE`/`DELETESCRIPT`/`RENAMESCRIPT`, literals | [sieve-coverage](sieve-coverage.md) |
 | Sieve | **PARTIAL** | Базовый RFC 5228 профиль, `fileinto`, `redirect`, `keep`/`discard`, header/address/size tests, diagnostics. Внутренний профиль RFC 5229 и декодирование RFC 5228 `encoded-character` реализованы, но **не рекламируются** | [sieve-coverage](sieve-coverage.md), [audit](sieve-extension-audit.md) |
-| Файловое хранилище | **PASS** | Формат `litterkeep-store-v2`, durable journals, atomic blob publish, recovery, `check`, `backup` | [storage-format](storage-format.md) |
-| Исходящая доставка | **PASS** | Durable очередь, single-flight scheduler на Linux, retry policy, локальный DSN после permanent failure, TLS route с закреплённым SAN и CA. Проверен явный relay peer; публичные DNS/MX и доставка в интернет не проверялись | [protocol-coverage](protocol-coverage.md#outbound-smtp) |
-| Эксплуатационный контур | **PASS** | `init`, `seed`, `runtime stats/tasks/resources/inspect/cancel`, `check`, `backup`, `sieve-errors` | [architecture](architecture.md) |
+| Файловое хранилище | **PASS** | Формат `litterkeep-store-v2`, durable journals, atomic blob publish, recovery, `check`, `backup`, `restore` | [storage-format](storage-format.md) |
+| Исходящая доставка | **PASS** | Durable очередь, single-flight scheduler на Linux, retry policy, локальный DSN после permanent failure, TLS route с закреплённым SAN и CA. Проверен явный relay peer; доставка в публичный интернет не проверялась | [protocol-coverage](protocol-coverage.md#outbound-smtp) |
+| Исходящая MX-маршрутизация | **PARTIAL** | MX-resolver и выбор маршрута: nameserver и options из `/etc/resolv.conf`, сортировка MX по preference, цепочка CNAME, откат на A/AAAA, null MX, перебор только при ошибке соединения, не больше 8 пулов маршрутов. Покрыто unit-тестами; доставка на реальный удалённый MX не проверялась | [operations](operations.md#входящий-mx-и-mx-маршрутизация) |
+| Входящий MX-слушатель | **PARTIAL** | `serve-mx` и `serve-mx-starttls`: SMTP без `AUTH`, без релея, только локальные получатели. Тесты реактора; независимый wire-прогон не зафиксирован | [operations](operations.md#входящий-mx-и-mx-маршрутизация) |
+| Реестр и офлайн-администрирование | **PARTIAL** | Версионированный реестр с контрольными суммами, встроенный тестовый профиль заменяется первым явным доменом, `user`/`domain`/`alias`, блокировка `must_change_password`, квоты учётных записей, алиасы до 8 переходов. Покрыто `src/admin_tests.rs` и `src/registry/tests.rs`; независимое наблюдение CLI не зафиксировано (матрица T451) | [operations](operations.md#учётные-записи-домены-и-алиасы) |
+| Файл конфигурации | **PARTIAL** | Строгий парсер `server.conf` для лимитов, журнала, TLS-материала, DKIM и hooks покрыт unit-тестами; действие при старте подтверждено для лимитов, журнала и ротации TLS в контейнерном прогоне | [operations](operations.md#файл-конфигурации) |
+| Подпись DKIM | **PARTIAL** | RSA-2048 PKCS#1 v1.5 SHA-256 с канонизацией relaxed/relaxed, `dkim-record` и `dkim-sign`; `src/dkim/tests.rs`. Независимый верификатор и живая доставка с проверкой подписи не зафиксированы | [operations](operations.md#dkim) |
+| Hooks фильтра | **PARTIAL** | Протокол hooks v1 через Unix-domain socket, нормализация вердикта, карантин только в `data_end`, размыкание цепи после 5 отказов; `src/hooks/tests.rs` и тесты реактора. Живой прогон с внешним фильтром не зафиксирован | [operations](operations.md#hooks) |
+| IMAP QUOTA (RFC 9208) | **PARTIAL** | `GETQUOTAROOT`, `GETQUOTA` и ресурс `STORAGE` в единицах по 1024 октета; `SETQUOTA` всегда отвергается; только wire-тесты | [imap-profile](imap-profile.md) |
+| IMAP METADATA (RFC 5464) | **PARTIAL** | `GETMETADATA`/`SETMETADATA` через durable журнал `LKMD` v1 с ограничениями имени, значения и числа entry; только wire-тесты | [imap-profile](imap-profile.md) |
+| Эксплуатационный контур | **PARTIAL** | `init`, `seed`, `check` и `backup` имеют независимые прогоны; `user`/`domain`/`alias`, `restore`, `import-maildir`/`import-mailcow`, `sieve-errors` и команды `runtime` покрыты только тестами (матрица T448-T451, T454) | [operations](operations.md) |
+| POPPASSD | **PARTIAL** | Отдельный сервис на implicit TLS, POP3-подобный диалог, ротация через слой Admin; диалог и ротация покрыты тестами, живой прогон по сети не выполнялся | [operations](operations.md#poppassd) |
+| Импорт Maildir и миграция с mailcow | **PARTIAL** | Офлайн-импорт Maildir++ через единственного владельца Store с возобновляемым журналом, раскладка vmail mailcow, алиасы из выгрузки, Sieve-скрипты. Миграция с живой установки mailcow не выполнялась | [operations](operations.md#импорт-maildir-и-миграция-с-mailcow) |
 
 ## Приёмка в цифрах
 
-Матрица [`docs/acceptance.tsv`](../acceptance.tsv) содержит 439 проверок:
+Матрица [`docs/acceptance.tsv`](../acceptance.tsv) содержит 454 проверок:
 
 | Статус | Сколько | Значение |
 |---|---:|---|
 | `PASS` | 349 | Проверка выполнена и подтверждена независимым наблюдением |
-| `PARTIAL` | 79 | Подтверждена только часть границы, остальное названо явно |
+| `PARTIAL` | 94 | Подтверждена только часть границы, остальное названо явно |
 | `SUPERSEDED` | 7 | Ранняя контрольная точка, заменена более поздней проверкой |
 | `BLOCKED` | 1 | Проверка не могла быть выполнена по внешней причине |
 | `FAIL` | 1 | Проверка выполнена и не прошла |
@@ -94,8 +107,15 @@ ORCPT=...`, завершение DATA и отказ тех же параметр
 папки; `EXPUNGE` перестраивает sequence numbers, не переиспользуя UID, и
 запрещён после `EXAMINE`.
 
-Точная построчная матрица со статусом и проверяемой границей — в
+Точная построчная матрица со статусом и проверяемой границей - в
 [`docs/ru/imap-profile.md`](imap-profile.md).
+
+RFC 9208 QUOTA и RFC 5464 METADATA тоже обслуживаются, в намеренно
+ограниченном виде: `GETQUOTAROOT`/`GETQUOTA` с ресурсом `STORAGE` на корне `""`,
+`SETQUOTA` всегда отвергается, а `GETMETADATA`/`SETMETADATA` без options работают
+по entry `/private/` и `/shared/` durable журнала `LKMD` v1. Оба покрыты
+wire-тестами `src/reactor/imap_quota_tests.rs` и
+`src/reactor/imap_metadata_tests.rs`; независимый сетевой прогон не зафиксирован.
 
 ### POP3
 
@@ -115,7 +135,7 @@ SCRAM-SHA-256 и SCRAM-SHA-256-PLUS при наличии TLS 1.3 exporter, си
 ### Sieve
 
 Рекламируемая capability строго ограничена:
-`fileinto subaddress envelope copy vacation vacation-seconds`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox`.
 
 Внутренне реализован, но **не рекламируется** профиль RFC 5229: `set`, тест
 `string`, modifier-ы, раскрытие переменных в condition/action strings, цели
@@ -136,6 +156,9 @@ Blob публикуется через temporary file, `fsync`, atomic rename и
 Mailbox links, флаги, папки, подписки, Recent, Sieve, diagnostics, очередь и
 global transaction commits используют framed append-only journals. Полный
 неверный frame считается corruption, неполный tail безопасно обрезается.
+Metadata entries используют собственный append-only журнал `LKMD` v1, а
+`restore` пишет бэкап только в отсутствующее или пустое назначение и запускает
+checker на результате.
 
 UID монотонен внутри mailbox и не переиспользуется после EXPUNGE. COPY делит
 immutable blob, MOVE публикует destination и source tombstone одной
@@ -150,11 +173,46 @@ transaction. Автоматической миграции с ранних dev-�
 запуске. `check` берёт эксклюзивную блокировку Store, выполняет штатное
 восстановление и читает каждый blob, на который ссылается mailbox или ожидающая
 доставка; orphan blobs только подсчитываются. `backup` требует остановленного
-Store owner-а.
+Store owner-а. `user`, `domain` и `alias` меняют офлайн-реестр; `import-maildir` и
+`import-mailcow` импортируют почту офлайн через единственного владельца Store;
+`restore` восстанавливает хранилище из бэкапа; `dkim-record` и `dkim-sign`
+работают с DKIM-ключом; `serve-poppassd-tls` меняет пароли по implicit TLS.
+`server.conf` (или `LITTERKEEP_CONFIG`) задаёт лимиты, политику журнала,
+TLS-материал, DKIM и hooks.
 
 Runtime control socket возвращает только метаданные жизненного цикла: состояние
 задачи, generation-protected ID и удерживаемые ресурсы. Тела писем, пароли и
 TLS-ключи не возвращаются и не логируются.
+
+### Реестр, администрирование и конфигурация
+
+Домены, учётные записи и алиасы лежат в версионированном реестре с контрольными
+суммами в `<data-dir>/registry/` (записи `litterkeep-registry v1`). При пустом
+реестре действует встроенный тестовый профиль: `owned` домены `test`,
+`litterkeep.test` и `xn--bcher-kva.test` с основным `litterkeep.test`, и `peer`
+домен `peer.test`; первый явно добавленный домен заменяет его целиком. `user add`
+создаёт учётную запись в `owned` домене с паролем из файла, необязательными
+`--quota` и `--must-change`; `--must-change` блокирует протокольный вход, пока
+пароль не сменён через `user passwd` или POPPASSD. Алиасы разрешаются только внутри
+`owned` доменов, до 8 переходов, и не являются логинами. Это покрыто
+`src/admin_tests.rs` и `src/registry/tests.rs`.
+
+### DKIM, hooks и MX
+
+Когда заданы `dkim_key`, `dkim_selector` и `dkim_domain`, исходящая почта
+подписывается RSA-2048 PKCS#1 v1.5 SHA-256 с канонизацией relaxed/relaxed; покрыто
+`src/dkim/tests.rs`. Когда задан `hook_socket`, внешний фильтр опрашивается через
+Unix-domain socket в точках `connect`, `mail_from`, `rcpt_to`, `data_end` и
+`outbound`; вердикты - accept, quarantine, reject и tempfail, quarantine
+действует только в `data_end`, а 5 подряд отказов размыкают цепь на 60 секунд.
+Покрыто `src/hooks/tests.rs` и тестами реактора.
+
+`serve-mx` и `serve-mx-starttls` принимают почту от других MTA без `AUTH` и без
+релея, только для локальных получателей. Исходящая MX-политика разрешает домены
+получателей через `/etc/resolv.conf`, сортирует MX-записи по preference,
+откатывается на A/AAAA при отсутствии MX и пробует следующий хост только после
+ошибки соединения; resolver и выбор маршрута покрыты unit-тестами. Доставка на
+публичный MX через интернет не проверялась.
 
 ## Частично реализовано
 
@@ -167,6 +225,9 @@ TLS-ключи не возвращаются и не логируются.
 | IMAP `FETCH`, `UID FETCH` | PARTIAL | Ограниченный набор section/partial reads; полный RFC 3501 набор не закрыт |
 | IMAP `SEARCH`, `UID SEARCH` | PARTIAL | Evaluator реализован, но заявка на полный RFC 9051 key group не сделана |
 | IMAP address groups | PARTIAL | `ENVELOPE` и SEARCH address keys реализованы частично |
+| IMAP `QUOTA` (RFC 9208) | PARTIAL | `GETQUOTAROOT`, `GETQUOTA` и `STORAGE` в единицах по 1024 октета; `SETQUOTA` разбирается и всегда отвергается |
+| IMAP `METADATA` (RFC 5464) | PARTIAL | `GETMETADATA`/`SETMETADATA` без options, только entry `/private/` и `/shared/`, пределы 255/4096/64 |
+| Sieve `mailbox` (RFC 5490) | PARTIAL | Рекламируется с `fileinto :create` и `mailboxexists`; metadata-тесты не реализованы |
 | Sieve `variables` (RFC 5229) | PARTIAL | Профиль работает внутренне, capability не рекламируется |
 | Sieve `encoded-character` | PARTIAL | Декодирование работает, capability не рекламируется |
 | POP3 аутентификация | PASS с ограничением | Подтверждён успешный пароль; прочие механизмы не подтверждены |
@@ -180,13 +241,12 @@ TLS-ключи не возвращаются и не логируются.
 | `UTF8=ONLY` | RFC 9755 | Отдельный профиль: reject legacy modified UTF-7 и `NO [CANNOT]` для UTF-8-зависимых команд до `ENABLE` |
 | Sieve `body` | RFC 5173 | MIME-aware `:raw`, `:content`, `:text` без совпадений через границы частей, с ограничением CPU и памяти |
 | Sieve `reject`, `ereject` | RFC 5429 | Оценка Sieve до SMTP-принятия DATA; post-accept DSN не эквивалентен `ereject` |
-| Sieve `imap4flags` | RFC 5232 | `setflag`, `addflag`, `removeflag`, `hasflag` и `:flags` с durable мутацией флагов |
-| Sieve IMAP events | RFC 6785 | Поддержка IMAP-флагов и определённый event context для исполнения |
+| Sieve IMAP events | RFC 6785 | Определённый event context для исполнения Sieve |
 | Sieve `mailboxid` | RFC 9042 | Устойчивые mailbox OBJECTID, `:mailboxid` у `fileinto` и `mailboxidexists` |
-| Sieve mailbox metadata | RFC 5490 | `mailboxexists`, metadata-тесты и обработка по metadata |
+| Sieve mailbox metadata | RFC 5490 | `metadata`, `metadataexists` и обработка по metadata (capability `mailbox` с `fileinto :create` и `mailboxexists` уже рекламируется) |
 | Sieve special-use delivery | RFC 8579 | `specialuse`, `:specialuse` и согласование с typed special-use каталогом |
 
-Полный инвентарь расширений с указанием следующей необходимой границы — в
+Полный инвентарь расширений с указанием следующей необходимой границы - в
 [`docs/ru/sieve-extension-audit.md`](sieve-extension-audit.md).
 
 ## Осознанные ограничения
@@ -197,18 +257,24 @@ TLS-ключи не возвращаются и не логируются.
   реализацией. Перед внешним exposure требуется front-end с настоящим TLS и
   политикой против спама.
 - **Один владелец Store.** Параллельный второй writer отклоняется: `check`,
-  `backup` и `sieve-errors` открывают Store как единственный writer и потому
-  не должны идти параллельно с сервером.
+  `backup`, `restore`, `sieve-errors` и команды импорта работают офлайн и потому
+  не должны идти параллельно с сервером. `user`, `domain` и `alias` меняют реестр
+  без открытия Store, но работающий сервер держит его снимок, поэтому тоже
+  требуют остановленного сервера.
 - **Нет автоматической миграции формата.** Переход на `litterkeep-store-v2` из
   ранних dev-форматов не выполняется.
 - **Windows не запускает сервер.** Реактор опирается на Linux `poll(2)`;
   Windows-хост используется для сборки, `fmt`, `clippy` и тестов.
-- **Ограничения по размеру.** DATA и ответ IMAP ограничены 25 MiB, бюджет
-  immutable-blob в каталоге данных — тоже 25 MiB. Превышение отклоняется до
-  создания временного blob.
-- **Маршрутизация исходящей почты** принимает только явный числовой `IP:port`:
-  скрытый blocking DNS из transport worker-а исключён.
-- **Один route-профиль для Sieve redirect** — типизированный домен `peer.test`.
+- **Ограничения по размеру.** По умолчанию DATA и ответ IMAP ограничены 25 MiB,
+  бюджет immutable-blob в каталоге данных - тоже 25 MiB. Значения по умолчанию
+  поднимаются в `server.conf` (`max_message_size` до 1 GiB и не больше
+  `blob_quota`, `blob_quota`); превышение отклоняется до создания временного blob.
+- **Маршрутизация исходящей почты.** Фиксированный маршрут принимает только явный
+  числовой `IP:port`: скрытый blocking DNS из transport worker-а исключён.
+  MX-политика разрешает домены получателей через `/etc/resolv.conf`, предпочитает
+  MX-записи с откатом на A/AAAA и доставляет открытым SMTP на порт 25; после
+  начала SMTP-обмена маршрут не меняется.
+- **Один route-профиль для Sieve redirect** - типизированный домен `peer.test`.
   Запрещённый route даёт implicit keep и Sieve diagnostic, а повреждённый job
   получает terminal `5.7.1`, а не бессмысленный retry.
 
@@ -222,22 +288,23 @@ cargo build --locked --release --bin litterkeep-server
 cargo run --locked -- help
 ```
 
-Закреплённый тулчейн — Rust **1.97.0** (`rust-toolchain.toml`), он же в
+Закреплённый тулчейн - Rust **1.97.0** (`rust-toolchain.toml`), он же в
 `Cargo.toml` и в Docker-образе `rust:1.97-bookworm`.
 
-Тот же набор выполняется в CI на каждом пуше: `fmt` и `clippy` — на ubuntu и
-windows, тесты — на ubuntu и windows, плюс release-сборка. Бейдж вверху
+Тот же набор выполняется в CI на каждом пуше: `fmt` и `clippy` - на ubuntu и
+windows, тесты - на ubuntu и windows, плюс release-сборка. Бейдж вверху
 README показывает текущее состояние.
 
 Черновые black-box проверки лежат в `tests/blackbox/`. Они требуют живого
 сервера и Linux-окружения; README описывает порядок запуска. Машинно-читаемая
-матрица фактически выполненных проверок — `docs/acceptance.tsv`.
+матрица фактически выполненных проверок - `docs/acceptance.tsv`.
 
 ## Где искать подробности
 
 | Документ | О чём |
 |---|---|
 | [`docs/ru/README.md`](README.md) | Навигация по документации и порядок чтения |
+| [`README.md`](../../README.md) | Та же навигация по документации на английском |
 | [`docs/ru/architecture.md`](architecture.md) | Процесс, владение ресурсами, долговечность |
 | [`docs/ru/runtime-lifecycle.md`](runtime-lifecycle.md) | Задачи, ожидание, пробуждение, отмена |
 | [`docs/ru/storage-format.md`](storage-format.md) | Формат файлового хранилища и recovery |
@@ -248,8 +315,10 @@ README показывает текущее состояние.
 | [`docs/ru/protocol-coverage.md`](protocol-coverage.md) | Подробное покрытие SMTP, IMAP, POP3, Sieve, outbound |
 | [`docs/ru/imap-profile.md`](imap-profile.md) | Построчная матрица IMAP со статусами |
 | [`docs/ru/sieve-coverage.md`](sieve-coverage.md) | Профиль Sieve и ManageSieve |
+| [`docs/ru/sieve-vacation.md`](sieve-vacation.md) | RFC 5230 vacation и оставшиеся RFC-пробелы |
 | [`docs/ru/sieve-extension-audit.md`](sieve-extension-audit.md) | Инвентарь расширений Sieve |
 | [`docs/ru/unicode-data.md`](unicode-data.md) | Закреплённая версия Unicode data |
 | [`docs/ru/acceptance.md`](acceptance.md) | Итоговая приёмка по задачам |
 | [`docs/acceptance.tsv`](../acceptance.tsv) | Машинно-читаемая матрица приёмки |
-| [`GOAL.md`](../../GOAL.md) | Журнал разработки по этапам |
+| [`docs/ru/operations.md`](operations.md) | Команды управления, ротация TLS, журнал, бэкап и восстановление, реестр, DKIM, hooks, MX |
+| [`GOAL.md`](../../GOAL.md) | Оглавление журнала разработки; части в [docs/journal/](../../docs/journal/) |

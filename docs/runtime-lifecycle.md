@@ -2,7 +2,7 @@
 
 > **About this document.** Task lifecycle: ownership, waiting and wake-up, cancellation and cleanup, observability.
 >
-> Documentation navigation — [docs/README.md](README.md), project status — [STATUS.md](../STATUS.md).
+> Documentation navigation - [docs/README.md](README.md), project status - [STATUS.md](../STATUS.md).
 
 ## Ownership
 
@@ -32,6 +32,16 @@ the same cooperative path.
 `runtime stats`, `tasks`, `resources`, `inspect` and `cancel` work through an
 owner-only locator. They return IDs, states and counters, but never passwords,
 keys, message bodies or resource values.
+
+The same socket carries `health`, `metrics`, `tls-reload`, `shutdown` and
+`backup`. `health` answers `HEALTH ok sessions=<n> tls=<plain|implicit|starttls>`
+without internals, and `metrics` renders Prometheus text with only the counters
+the reactor really keeps: uptime, active sessions, tasks and resources per state,
+ready queue depth, wait registrations and tracked events. `tls-reload` applies
+new certificate and key material to new sessions, `shutdown` stops the process
+gracefully after flushing pending control answers, and `backup` copies the data
+directory through the single Store owner while the server keeps serving. None of
+them returns a secret or a resource value.
 
 ---
 

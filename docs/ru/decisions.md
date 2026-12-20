@@ -2,7 +2,7 @@
 
 > **О документе.** Почему сервер устроен именно так: принятые решения, их обоснование и цена.
 >
-> Навигация по документации — [docs/ru/README.md](README.md), сводная готовность — [STATUS.md](./STATUS.md).
+> Навигация по документации - [docs/ru/README.md](README.md), сводная готовность - [STATUS.md](./STATUS.md).
 
 ## Исполнение и ожидания
 
@@ -19,10 +19,10 @@ Storage completion будит poll-loop Unix socket-ом, не отдельны�
 Производственные unsafe-границы ограничены двумя Linux FFI-модулями, каждый из
 которых снимает запрет unsafe только для себя:
 
-- `src/platform/linux_poll.rs` — вызов `poll(2)`. Перед вызовом создаётся живой
+- `src/platform/linux_poll.rs` - вызов `poll(2)`. Перед вызовом создаётся живой
   contiguous `repr(C)` массив дескрипторов, а функция заимствует их только на
   время syscall.
-- `src/platform/linux_lock.rs` — вызов `flock(2)` для advisory writer lock.
+- `src/platform/linux_lock.rs` - вызов `flock(2)` для advisory writer lock.
   Дескриптор принадлежит live `File`, а `flock` не получает им владение.
 
 Остальной crate запрещает unsafe через `#![deny(unsafe_code)]` в `src/lib.rs`,

@@ -2,19 +2,19 @@
 
 > **About this document.** Production dependencies, the allowlist of the technical specification and the project's own primitives instead of third-party crates.
 >
-> Documentation navigation — [docs/README.md](README.md), project status — [STATUS.md](../STATUS.md).
+> Documentation navigation - [docs/README.md](README.md), project status - [STATUS.md](../STATUS.md).
 
 ## Production dependencies
 
-The server binary has exactly two direct production dependencies from the
-allowlist of the technical specification. The mail protocols, MIME, Sieve, the
-file Store, the queue, the reactor and the lifecycle orchestration are
-implemented in this repository.
+The server binary has three direct production dependencies: `rustls`, `argon2`
+and `ring`. The mail protocols, MIME, Sieve, the file Store, the queue, the
+reactor and the lifecycle orchestration are implemented in this repository.
 
 | Dependency | Version | Features | Purpose |
 |---|---:|---|---|
 | `rustls` | 0.23.45 | `std`, `ring`, `tls12` | TLS server/client state and the cryptographic verification of certificates. `ring` is the only chosen backend. |
 | `argon2` | 0.6.0 | `alloc`, `password-hash`, `getrandom` | Argon2id PHC password records and cryptographically secure salts. |
+| `ring` | 0.17.14 | default | RSA-2048 PKCS#1 v1.5 SHA-256 signatures for DKIM. The same crate and version that `rustls` already uses as its crypto backend. |
 
 `rcgen 0.14.10` is only a dev-dependency. It is available to
 `examples/make_test_pki.rs` for the one-time issuance of a test CA and does not
@@ -24,10 +24,9 @@ end up in the ordinary runtime server binary.
 
 ### SCRAM-SHA-1: hash, HMAC and PBKDF2
 
-RFC 5804 §2.1 requires SCRAM-SHA-1. The allowlist of production dependencies
-still permits only `rustls` and `argon2`; the hash/HMAC API of the pinned
-rustls backend is not the public API of the application, and the direct use of a
-transitive crate is inadmissible. In `src/sasl/sha1.rs`,
+RFC 5804 §2.1 requires SCRAM-SHA-1. No additional dependency was added for it:
+the hash/HMAC API of the pinned rustls backend is not the public API of the
+application, and the direct use of a transitive crate is inadmissible. In `src/sasl/sha1.rs`,
 `src/sasl/hmac_sha1.rs` and `src/sasl/pbkdf2_sha1.rs` the own safe-Rust
 primitives are added without a new dependency. Their narrow
 checks are compared with the known answers of RFC 3174, RFC 2202 and RFC 6070.
@@ -57,6 +56,7 @@ of `.phc2` now safely creates it during the backfill; the legacy `.phc`
 migration publishes the sidecar before the new record. An unsuccessful login
 does not change the files. T327 added a bounded-worker path for reading the
 sidecar by the single Accounts owner; the full exchange is wired in T328.
+
 ### SCRAM protocol: attributes, client and server
 
 For the preparation of the protocol layer the module `scram_attributes` parses

@@ -2,12 +2,12 @@
 
 > **About this document.** Final acceptance per task: what was confirmed and how. The machine-readable matrix is in acceptance.tsv.
 >
-> Documentation navigation — [docs/README.md](README.md), project status — [STATUS.md](../STATUS.md).
+> Documentation navigation - [docs/README.md](README.md), project status - [STATUS.md](../STATUS.md).
 
 ## The matrix format
 
-The full acceptance is in [`acceptance.tsv`](acceptance.tsv) — it is a TSV
-without escaping, 439 data rows plus the column header:
+The full acceptance is in [`acceptance.tsv`](acceptance.tsv) - it is a TSV
+without escaping, 454 data rows plus the column header:
 
 | Column | Value |
 |---|---|
@@ -21,7 +21,7 @@ The `status` values and their actual count in the current matrix:
 | Status | Count | Value |
 |---|---:|---|
 | `PASS` | 349 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 79 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
+| `PARTIAL` | 94 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
@@ -166,6 +166,17 @@ the forwarding of the MAIL/RCPT DSN parameters for one source recipient and
 the Deferred multi-origin up to MAIL/RCPT. The RFC 6533 UTF-8 ORCPT is encoded
 as 7-bit-safe unitext. The reaction to a peer without DSN, the downstream
 SUCCESS/DELAY reports and the multi-origin forwarding policy remain incomplete.
+
+## Subsystems of waves 1-6, T451-T462
+
+T451-T462 record the subsystems added in waves 1-6 that had no matrix row before:
+the registry and the offline admin CLI, the `server.conf` parser, PEM material and
+TLS rotation, log policy and the lifecycle control commands, the hook protocol v1
+with quarantine, DKIM signing, the incoming MX listener, outgoing MX routing,
+IMAP QUOTA, IMAP METADATA, Sieve `imap4flags` with `fileinto :create`, and the
+recorded decision not to advertise Sieve `variables`. Every row is `PARTIAL`:
+the behaviour is covered by unit and reactor tests and by the wave 6 gate, and
+the boundary that was not observed independently is named in `evidence`.
 
 ---
 

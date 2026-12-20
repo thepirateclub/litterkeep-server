@@ -2,18 +2,19 @@
 
 > **О документе.** Production-зависимости, allowlist технического задания и собственные примитивы вместо сторонних crate.
 >
-> Навигация по документации — [docs/ru/README.md](README.md), сводная готовность — [STATUS.md](./STATUS.md).
+> Навигация по документации - [docs/ru/README.md](README.md), сводная готовность - [STATUS.md](./STATUS.md).
 
 ## Production-зависимости
 
-Серверный бинарник имеет ровно две прямые production-зависимости из allowlist
-технического задания. Почтовые протоколы, MIME, Sieve, файловый Store, очередь,
-reactor и lifecycle orchestration реализованы в этом репозитории.
+Серверный бинарник имеет три прямые production-зависимости: `rustls`, `argon2`
+и `ring`. Почтовые протоколы, MIME, Sieve, файловый Store, очередь, reactor и
+lifecycle orchestration реализованы в этом репозитории.
 
 | Зависимость | Версия | Features | Назначение |
 |---|---:|---|---|
 | `rustls` | 0.23.45 | `std`, `ring`, `tls12` | TLS server/client state и криптографическая проверка сертификатов. `ring` является единственным выбранным backend. |
 | `argon2` | 0.6.0 | `alloc`, `password-hash`, `getrandom` | Argon2id PHC password records и криптографически безопасные соли. |
+| `ring` | 0.17.14 | default | RSA-2048 PKCS#1 v1.5 SHA-256 подписи для DKIM. Тот же crate и версия, которые `rustls` уже использует как crypto backend. |
 
 `rcgen 0.14.10` является только dev-dependency. Она доступна
 `examples/make_test_pki.rs` для однократного выпуска test CA и не попадает в
@@ -23,10 +24,9 @@ reactor и lifecycle orchestration реализованы в этом репоз
 
 ### SCRAM-SHA-1: hash, HMAC и PBKDF2
 
-RFC 5804 §2.1 требует SCRAM-SHA-1. Allowlist production dependencies по-прежнему
-разрешает только `rustls` и `argon2`; hash/HMAC API закреплённого rustls backend
-не является публичным API приложения, а прямое использование транзитивного
-crate недопустимо. В `src/sasl/sha1.rs`, `src/sasl/hmac_sha1.rs` и
+RFC 5804 §2.1 требует SCRAM-SHA-1. Новая зависимость для этого не понадобилась:
+hash/HMAC API закреплённого rustls backend не является публичным API
+приложения, а прямое использование транзитивного crate недопустимо. В `src/sasl/sha1.rs`, `src/sasl/hmac_sha1.rs` и
 `src/sasl/pbkdf2_sha1.rs` добавлены собственные safe-Rust примитивы без новой
 зависимости. Их узкие
 проверки сравниваются с RFC 3174, RFC 2202 и RFC 6070 известными ответами.
@@ -55,6 +55,7 @@ SCRAM sidecar, но успешная проверка `.phc2` теперь бе�
 backfill; legacy `.phc` миграция публикует sidecar до новой записи. Неуспешный
 вход не меняет файлы. T327 добавил bounded-worker путь для чтения sidecar
 единственным Accounts owner-ом; полный exchange подключён в T328.
+
 ### SCRAM-протокол: атрибуты, client и server
 
 Для подготовки протокольного слоя модуль `scram_attributes` разбирает только
@@ -95,7 +96,7 @@ SHA-1 и TLS channel binding требования безопасности. SCRA
 `hmac_sha256`, одноблочный `pbkdf2_sha256`, `ScramSha256Verifier` и отдельный
 versioned `ScramSha256Record`. Они не добавляют прямых production dependencies.
 SHA-256 сверяется с RFC 6234, HMAC с RFC 4231, PBKDF2 с RFC 7914 §11, а полный
-client proof/server signature — с примером RFC 7677 §3; iteration count
+client proof/server signature - с примером RFC 7677 §3; iteration count
 ограничен значением 200000. Аккаунты сохраняют SHA-256 verifier в отдельном
 sidecar и предоставляют его через типизированный запрос единственного Accounts
 worker; запрос не выводит секрет в Debug. POP3 и ManageSieve используют

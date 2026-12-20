@@ -2,7 +2,7 @@
 
 > **О документе.** Закреплённая версия Unicode data: NFC, IDNA2008, SASLprep, источники и лицензия данных.
 >
-> Навигация по документации — [docs/ru/README.md](README.md), сводная готовность — [STATUS.md](./STATUS.md).
+> Навигация по документации - [docs/ru/README.md](README.md), сводная готовность - [STATUS.md](./STATUS.md).
 
 ## Закреплённая версия
 

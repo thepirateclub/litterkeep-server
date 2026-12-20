@@ -1,0 +1,479 @@
+# Goal ledger, часть 21 из 27
+
+Фрагмент хронологического журнала [GOAL.md](../../GOAL.md): записи 552-579
+в исходном порядке файла. Записи отражают состояние на дату записи.
+
+### 2026-09-19: G03 crypto dependency and credential checkpoint
+
+- Added only the allowlisted direct dependencies: `rustls 0.23.45` with
+  `default-features = false` and the single `ring` provider, plus `argon2
+  0.6.0` for Argon2id PHC password records and OS CSPRNG salts. `cargo tree`
+  was inspected and the complete graph is locked.
+- `auth::Credential` creates and verifies Argon2id PHC records. Its unit test
+  proves the correct password is accepted and a different password rejected.
+  It is now connected to bounded worker authentication and IMAP session
+  completions, but TLS and full admission controls remain incomplete.
+
+### 2026-09-19: IMAP password verification PASS
+
+- `init /runtime` creates the documented fixture account `bob` with password
+  `test-password`. Linux Docker `litterkeep-g03` was initialized on the named
+  test volume and used for the independent Python test.
+- PASS: `imaplib` LOGIN for Bob succeeded during the SMTP-to-IMAP attachment
+  SHA-256 test. A second independent `imaplib` call with password `wrong`
+  received `NO authentication failed`.
+- This checkpoint does not prove TLS, SMTP AUTH, account isolation or bounded
+  admission, so G03 remains RUNNING.
+
+### 2026-09-19: Linux writer-lock crash recovery PASS
+
+- Linux storage now keeps a real advisory exclusive `flock(2)` on
+  `writer.lock` for the lifetime of the sole `Store` owner. The file itself is
+  deliberately retained: the kernel releases the lock when the process exits,
+  including an ungraceful termination, while a second live writer is refused.
+- PASS in Docker on the named `litterkeep-lock-test` volume: a running server
+  was terminated with `docker kill`; `writer.lock` was confirmed to remain;
+  another server using the same volume became healthy. The independent Python
+  SMTP to IMAP attachment test then passed with SHA-256
+  `3434bddb77229b18aab16f5a2894661d44505548389f84c11bce6d6b50efa4a4`.
+- Windows retains the portable create-new sentinel fallback. It has not been
+  validated as crash-safe and is not claimed to have the Linux guarantee.
+- G02 remains RUNNING: durable directory metadata syncing, cross-platform
+  exclusive locking, quota and queue recovery acceptance are still missing.
+
+### 2026-09-19: IMAP authorization boundary PASS
+
+- `SELECT`, `EXAMINE` and `FETCH` now obtain the mailbox only from the account
+  recorded after a successful worker completion. Before `LOGIN` the reactor
+  returns tagged `NO authenticate first` and does not enqueue a storage read.
+- PASS in the current Linux Docker server with
+  `tests/blackbox/imap_requires_login.py`. This is a raw standard-library TCP
+  client, not `imaplib`: the latter refuses to send SELECT while it is in its
+  own NONAUTH state and therefore cannot be evidence of the server response.
+- The independent SMTP to IMAP MIME attachment checksum regression also passed.
+  G03 remains RUNNING because the service is still plaintext and does not yet
+  have SMTP AUTH, TLS or admission controls.
+
+### 2026-09-19: TLS material boundary PASS
+
+- `tls::ServerMaterial` читает только DER leaf certificate и PKCS#8 private
+  key, затем передаёт их непосредственно разрешённому `rustls 0.23.45` для
+  валидации пары. Нет самописной криптографии и нет дополнительного PEM crate.
+- PASS: unit-тесты подтверждают, что отсутствующие файлы не маскируются, а
+  пустой DER не создаёт `ServerConfig`; полный `cargo test --locked` дал 19
+  успешных тестов, Clippy с `-D warnings` прошёл.
+- Это не TLS-сетевой результат. `ServerConfig` еще не подключён к
+  неблокирующему reactor, поэтому TLS handshake, частичные records, таймауты и
+  проверка независимым клиентом остаются NOT RUN.
+
+### 2026-09-19: TLS record boundary PASS
+
+- Добавлена `tls_transport::ServerTls`, владеющая только `rustls`
+  `ServerConnection`, а не TCP. Она ограничивает encrypted input 64 KiB,
+  накапливает неполный TLS record и вызывает `process_new_packets` только для
+  полного record. `WouldBlock` при отсутствии plaintext во время handshake не
+  закрывает живую сессию.
+- PASS: `partial_client_hello_is_buffered` передаёт ClientHello двумя частями,
+  подтверждая, что первая часть не попадает в обработку как повреждённый record.
+  Полный набор `cargo test --locked` содержит 20 успешных тестов.
+- Reactor пока использует plaintext `TcpStream`; соединение `ServerTls` с его
+  lifecycle, poll interest, handshake timeout и внешним TLS-клиентом остается
+  NOT RUN.
+
+### 2026-09-19: outbound SMTP dialogue checkpoint
+
+- CLI `deliver` читает RFC822-файл и вызывает собственный исходящий SMTP
+  transport. PASS: Windows-клиент `cargo run --locked -- deliver` передал
+  `tests/fixtures/outbound.eml` работающему Linux Docker серверу на порту 2525;
+  после этого независимый SMTP to IMAP MIME-тест снова прошел.
+- Неудачная попытка запустить клиент вторым Docker-контейнером через Docker
+  Desktop network namespace зависла и не считается приемкой Linux-клиента.
+  TLS, durable queue integration, retry и pool для G09 остаются NOT RUN.
+- PASS дополнительно: `tests/blackbox/imap_outbound_fixture.py` через
+  независимый Python `imaplib` нашёл Subject fixture, переданного `deliver`, и
+  сравнил полученные RFC822 bytes с `tests/fixtures/outbound.eml`.
+
+### 2026-09-19: G04 local-recipient routing checkpoint
+
+- SMTP больше не записывает каждое принятое сообщение в жёстко заданный
+  mailbox `bob`. После `RCPT` reactor передаёт local-part в ограниченный
+  `StorageWorker`; только его проверка существующего account добавляет
+  получателя в envelope. Неизвестный или неразбираемый локальный адрес
+  получает `550` на RCPT, до DATA и до публикации blob.
+- После терминатора DATA worker повторно проверяет весь список получателей,
+  затем фиксирует письмо в каждом mailbox и только его completion разрешает
+  `250 queued`. Unit-тест доказывает, что неизвестный второй получатель не
+  даёт частичной записи. Транзакция забирает список RCPT ровно один раз.
+- PASS в отдельном чистом Linux Docker volume
+  `litterkeep-recipient-routing-test`: собран образ
+  `litterkeep-server:recipient-routing`; созданы `bob/test-password` и
+  `alice/alice-password`; `python tests/blackbox/smtp_recipient_routing.py
+  127.0.0.1 2527 2145` подтвердил доставку только Alice и `550` неизвестному
+  получателю. Затем `python tests/blackbox/smtp_imap_attachment.py 127.0.0.1
+  2527 2145` снова подтвердил attachment SHA-256
+  `3434bddb77229b18aab16f5a2894661d44505548389f84c11bce6d6b50efa4a4`.
+- PASS на Windows: `cargo fmt --check`; `cargo test --locked` (24 passed);
+  `cargo clippy --locked --all-targets -- -D warnings`. Кросс-проверка target
+  `x86_64-unknown-linux-gnu` не выполнена: на host отсутствует
+  `x86_64-linux-gnu-gcc`, нужный transitive `ring`; это не заменяет Linux
+  Docker build и run, которые прошли.
+- G04 остаётся NOT RUN: защищённый submission listener, cleanup оборванной
+  DATA с отдельной проверкой, лимит получателей, Received/Return-Path и
+  гарантии повторного локального delivery ещё не завершены. G03 также NOT RUN,
+  поскольку настоящий TLS и SMTP AUTH не подключены к reactor.
+
+### 2026-09-19: G04 abandoned DATA checkpoint
+
+- Добавлен независимый raw-TCP тест `tests/blackbox/smtp_abandoned_data.py`.
+  Он получает ответы на EHLO, MAIL, RCPT и DATA, отправляет незавершённое тело,
+  закрывает TCP без терминатора и читает Bob mailbox отдельным `imaplib`.
+- PASS в новом чистом Linux Docker volume: тест подтвердил zero messages после
+  разрыва, затем маршрут Alice и SMTP-to-IMAP attachment regression снова
+  прошли. Разрыв DATA очищает только session buffer и не публикует blob.
+
+### 2026-09-19: G04 basic SMTP command checkpoint
+
+- SMTP FSM различает HELO и EHLO, отвечает на NOOP и принимает RFC-совместимый
+  пустой reverse-path `MAIL FROM:<>`; RCPT всё ещё требует непустой path.
+- PASS: `cargo test --locked` (25 passed), Clippy и format; в Linux Docker
+  независимый `tests/blackbox/smtp_basic_commands.py` подтвердил HELO, NOOP,
+  пустой MAIL, RSET и QUIT. SMTP-to-IMAP attachment regression также PASS.
+
+### 2026-09-19: reactor I/O boundary checkpoint
+
+- Выделен `reactor/session_io.rs`: он владеет только неблокирующими TCP read и
+  write шагами session. Poll-loop, protocol FSM и storage completion остались
+  отдельными владельцами. Это подготавливает точную границу для TLS transport.
+- PASS: `reactor.rs` содержит 229 строк, `session_io.rs` 48 строк; format,
+  `cargo test --locked` (25 passed) и Clippy прошли. При чтении больше нет
+  прямого индексирования массива для фактически принятой длины.
+
+### 2026-09-19: G04 relay-policy and recipient-bound checkpoint
+
+- Envelope ограничен 100 получателями. Лимит проверяется самой SMTP
+  транзакцией и не обходится асинхронной проверкой account у storage worker.
+- На SMTP boundary domain преобразуется в `LocalRoute`. Только `test` и
+  `litterkeep.test` попадают в local delivery policy; внешний домен получает
+  `550` на RCPT до DATA. Это не заменяет будущую queue-маршрутизацию peer.
+- PASS: `cargo test --locked` (26 passed), format и Clippy. Linux Docker
+  `smtp_recipient_routing.py` подтвердил адрес Alice, отказ неизвестного
+  mailbox и отказ `alice@outside.test`. Первый запуск теста намеренно не был
+  засчитан: старый volume содержал письмо Alice и строгая проверка `== 1`
+  упала. После удаления только созданного тестового volume сценарий PASS.
+
+### 2026-09-19: граница локальной delivery-policy
+
+- `reactor/protocol.rs` снова укладывается в лимит 300 строк: обработка SMTP и
+  IMAP команд осталась в нём, а единственная ответственность
+  `reactor/local_delivery.rs` теперь состоит в преобразовании SMTP path в
+  локальный mailbox по ограниченной policy. `reactor.rs` перестал назначать
+  session через прямое индексирование `Vec` и получает переиспользуемый слот
+  через `get_mut`.
+- PASS: `cargo fmt --check`; `cargo test --locked` (26 passed); `cargo clippy
+  --locked --all-targets -- -D warnings`; `git diff --check`.
+- Это локальное соблюдение правил исходников, а не подтверждение нового
+  протокольного рубежа. G03 и G04 сохраняют статус NOT RUN, так как TLS ещё не
+  присоединён к reactor.
+
+### 2026-09-19: implicit-TLS reactor checkpoint
+
+- `serve-tls` запускает implicit-TLS listener-ы с документированными default
+  портами 1465/1993. Каждая session владеет отдельным `ServerTls`, plaintext
+  protocol output и TLS wire output разделены, а SMTP/IMAP greeting не попадает
+  в сеть до завершения handshake. Poll interest учитывает `rustls` wants-read
+  и wants-write, поэтому TLS не создаёт поток на соединение и не теряет
+  partial I/O.
+- `examples/make_test_pki.rs` использует разрешённый только в dev-dependency
+  `rcgen 0.14.10`: выпуск создаёт CA, отдельный leaf с DNS/IP SAN и DER-ключом
+  для `serve`; повторный запуск не заменяет существующий CA. Первый выпуск
+  обнаружил одинаковый default DN у CA и leaf, затем исправлены разные subject
+  DN и Authority Key Identifier. Эта исправленная цепочка принята строгим
+  клиентом.
+- PASS в Linux Docker: образ `litterkeep-server:tls-reactor`, volume
+  `litterkeep-tls-reactor-test`, listener 2993. Независимый стандартный Python
+  `tls_imap_login.py` доверил `ca.pem`, проверил IP SAN `127.0.0.1` и выполнил
+  IMAP LOGIN Bob. `tls_imap_rejections.py` подтвердил отказ неизвестного CA и
+  неверного пароля. PASS также: `cargo test --locked` (26 passed), Clippy и
+  format.
+- G03 остаётся NOT RUN: отсутствуют SMTP AUTH, ограничение времени handshake,
+  admission control и STARTTLS; результат доказывает только implicit TLS IMAP
+  transport и защищённую проверку действующих IMAP credentials.
+
+### 2026-09-19: TLS SMTP AUTH PLAIN submission checkpoint
+
+- SMTP AUTH PLAIN теперь разбирается на протокольной границе, а пароль
+  проверяет bounded storage worker. Reactor не читает credential-файлы и не
+  получает владение store. Успешный completion связывает account с конкретной
+  session и её generation.
+- TLS EHLO рекламирует только реализованный `AUTH PLAIN`. Plaintext listener
+  AUTH не рекламирует и отвечает `538`. Защищённый submission требует AUTH до
+  MAIL/RCPT/DATA и разрешает envelope sender только для вошедшего локального
+  account. Отдельный peer listener сохраняет возможность пустого reverse-path.
+- SMTP и IMAP state transitions разделены по файлам. Новый
+  `reactor/smtp_protocol.rs` содержит 239 строк, `reactor/protocol.rs` 165
+  строк; `mod.rs` не добавлялся.
+- PASS на Windows: `cargo fmt --check`; `cargo test --locked` (29 passed);
+  `cargo clippy --locked --all-targets -- -D warnings`; `git diff --check`.
+- PASS в новом Linux Docker image `litterkeep-server:smtp-auth` и чистом volume
+  `litterkeep-smtp-auth-test`: стандартный Python `SMTP_SSL.login` отправил от
+  Alice письмо Bob, отдельный `IMAP4_SSL` получил MIME-вложение, байты совпали.
+  SHA-256: `ae8cbf6572ca0f8f11c8890b0eb2eb081bd0c42fa8c92286a4bc1983737c7e66`.
+- PASS `smtp_auth_policy.py`: неверный пароль получил `535`, MAIL до AUTH
+  получил `530`, sender Bob под Alice получил `553`, plaintext AUTH получил
+  `538`, а plaintext EHLO не объявил AUTH.
+- G03 остаётся NOT RUN: отсутствуют handshake timeout, полноценный admission
+  control и STARTTLS. G04 также остаётся NOT RUN до Received/Return-Path,
+  идемпотентности delivery и остальных критериев этапа.
+
+### 2026-09-19: повторный аудит правил исходников
+
+- Устранено прямое позиционное чтение первого сообщения в store-тесте. Старые
+  Python blackbox-клиенты больше не читают `sys.argv[n]`, а используют
+  `argparse` и именованные поля. Присваивание MIME-заголовков через mapping API
+  `EmailMessage` не является индексированием массива.
+- Составные логические цепочки заменены исчерпывающим `match` или `if let` в
+  MIME base64, queue, SMTP path, orchestrator ownership/wakeup, Sieve mailbox,
+  store mailbox и recovery. Внешние строковые состояния queue уже переводятся
+  в `State`, домены в `LocalRoute`, а SMTP reply в новых тестах в `Reply`.
+- PASS: все Rust/Python файлы не превышают 300 строк, `mod.rs` отсутствует;
+  `cargo fmt --check`; `cargo test --locked` (29 passed); `cargo clippy
+  --locked --all-targets -- -D warnings`; все изменённые Python CLI приняли
+  `--help`; `git diff --check`.
+
+### 2026-09-19: TLS handshake deadline checkpoint
+
+- Каждая implicit-TLS session получает отдельный пятиисекундный handshake
+  deadline. Reactor вычисляет ближайший deadline и передаёт его в `poll(2)`,
+  поэтому не использует heartbeat, busy-loop или поток-таймер на соединение.
+- После пробуждения отдельный `reactor/deadline.rs` удаляет только session, у
+  которой rustls всё ещё находится в handshake и deadline истёк. Завершённый
+  handshake снимает deadline и дальше живёт по протокольным правилам.
+- PASS в Linux Docker image `litterkeep-server:handshake-timeout`:
+  `tls_handshake_timeout.py` открыл TCP и не послал ClientHello; сервер закрыл
+  его через 5.013 секунды. Сразу после освобождения slot полный TLS SMTP AUTH
+  to IMAP attachment сценарий и вся негативная AUTH policy снова прошли.
+- PASS на Windows для доступных целей: format, 29 unit tests, Clippy. Unit-тест
+  Linux-only deadline модуля на Windows не компилируется и отдельно не
+  засчитывается; фактическое Linux-поведение подтверждено blackbox-тестом.
+- G03 остаётся NOT RUN: требуется доказать общий admission limit и исчерпание
+  лимита без утечки, а также реализовать обязательный STARTTLS-профиль задания.
+
+### 2026-09-19: TLS admission acceptance checkpoint
+
+- Независимый `tls_admission_limit.py` открыл 256 незавершённых TLS sessions.
+  257-е соединение было немедленно закрыто сервером, то есть ограничение
+  проверено по сетевому поведению, а не по наличию `MAX_SESSIONS` в исходнике.
+- После handshake deadline тест подтвердил закрытие всех 256 соединений. Затем
+  стандартный TLS SMTP AUTH to IMAP attachment сценарий снова прошёл, что
+  подтверждает освобождение и безопасное повторное использование session slot.
+- Реализованные части критерия G03 теперь имеют независимые доказательства:
+  TLS trust/SAN, верный и неверный пароль, AUTH только под TLS, handshake
+  timeout, buffer bounds и connection admission. G03 остаётся RUNNING, потому
+  что его зависимость G02 ещё не завершена и итоговый профиль также требует
+  STARTTLS. Статусы ранее начатых G01-G05/G09 в верхней таблице исправлены с
+  вводящего в заблуждение `NOT RUN` на `RUNNING`.
+
+### 2026-09-19: durable directory sync and crash checkpoint
+
+- После синхронизации временного blob и атомарного rename storage worker теперь
+  вызывает Linux `fsync` каталога `blobs`. После синхронизации mailbox journal
+  он также синхронизирует каталог `mailboxes`. Эта блокирующая работа остаётся
+  вне reactor в единственном storage worker-е.
+- PASS в Linux Docker image `litterkeep-server:durable-dir`: независимый
+  TLS SMTP-клиент дождался финального success для письма с бинарным вложением;
+  процесс был завершён `docker kill` с exit code 137; новый процесс открыл тот
+  же volume и независимый TLS IMAP-клиент нашёл то же письмо и точные байты.
+- Это доказательство сохранности при аварии процесса после подтверждённого
+  commit, а не заявление о моделировании физической потери питания или лжи
+  накопителя. G02 остаётся RUNNING: текстовый journal нужно заменить требуемым
+  binary framing, добавить атомарный multi-recipient transaction и дисковую
+  квоту с проверенными отказами.
+
+### 2026-09-19: versioned binary journal and UID index checkpoint
+
+- Mailbox journal переведён с текстовых строк на собственный binary frame:
+  magic `LKJF`, version 1, big-endian sequence UID, transaction id, bounded
+  payload length, payload, FNV-1a checksum и отдельный commit marker. Decoder
+  использует проверяемый cursor и не индексирует недоверенный массив напрямую.
+- Recovery выполняет один линейный проход `O(n)`: недописанный последний frame
+  обрезается до начала frame, а полный frame с неверными magic/version/length,
+  transaction id/checksum/commit marker останавливает открытие store. Поиск
+  следующего случайного magic не выполняется.
+- Добавлен долговечный `format-version`. Неизвестный или старый неразмеченный
+  store с mail data получает диагностируемый отказ; автоматического мигратора
+  пока нет. Это намеренная несовместимость прежних временных test volumes.
+- Оптимизирован hot path: single-writer восстанавливает `next UID` каждого
+  mailbox один раз при старте и хранит его в `HashMap`. Append использует в
+  среднем `O(1)` lookup и обновляет cache только после durable commit, вместо
+  повторного полного replay и накопительного `O(n^2)` поведения.
+- PASS: 31 Windows unit test, format и Clippy. В чистом Linux Docker volume
+  проверены marker, binary prefix `4c 4b 4a 46 00 01`, последовательные
+  `bob-1.eml`..`bob-3.eml`, kill с exit 137, recovery и повторный SMTP AUTH to
+  IMAP attachment с совпавшими байтами.
+- G02 остаётся RUNNING: один общий атомарный multi-recipient transaction,
+  failpoint matrix и дисковая quota ещё отсутствуют.
+
+### 2026-09-19: bounded blob quota checkpoint
+
+- Добавлен отдельный `Quota` budget неизменяемых blobs с документированным
+  пределом 25 MiB. При старте он одним линейным проходом учитывает все файлы,
+  включая orphan; далее single writer делает `O(1)` preflight и обновление
+  счётчика. Проверка выполняется до создания временного файла.
+- Unit-тест с budget 4 bytes подтвердил `StorageFull` для сообщения 5 bytes,
+  пустой mailbox и отсутствие temp/final blob после отказа. Полный набор вырос
+  до 32 tests; format и Clippy прошли.
+- PASS Linux Docker build `litterkeep-server:blob-quota`. Новый бинарник открыл
+  ранее созданный version-1 store и повторил независимый TLS SMTP AUTH to IMAP
+  attachment сценарий с точным совпадением байтов.
+- G02 остаётся RUNNING до атомарного multi-recipient transaction и failpoint
+  matrix. Квота пока ограничивает blobs, но не journal/accounts metadata; это
+  явно не заявляется полной квотой всего filesystem tree.
+
+### 2026-09-19: atomic multi-recipient Unit of Work checkpoint
+
+- Store format обновлён до `litterkeep-store-v2`. Один transaction ID теперь
+  публикует один immutable `message-<id>.eml` и несколько mailbox links. Все
+  mailbox frames синхронизируются раньше единственного global commit frame в
+  `journal/transactions.log`; materialized view обновляется только после него.
+- Повторный RCPT одному mailbox дедуплицируется с сохранением порядка первого
+  появления. Один blob совместно используется всеми mailbox links, поэтому
+  объём вложения не умножается на число локальных получателей.
+- При ошибке после публикации blob writer переходит из типизированного
+  `Writable` в `Poisoned` и больше не принимает изменения до recovery. UID и
+  transaction ID из незавершённых frames не переиспользуются после restart,
+  но сами frames без global commit остаются невидимыми.
+- PASS 35 unit tests. Failpoint после первого mailbox frame подтвердил: нет
+  частичной видимости Bob/Alice, повторная запись отвергается poisoned writer,
+  recovery продолжает с новым UID. Проверены format и Clippy.
+- PASS в чистом Linux Docker volume: независимый TLS SMTP-клиент отправил один
+  DATA для Alice и Bob; оба TLS IMAP-клиента получили идентичные RFC822 bytes и
+  вложение. На диске был ровно один blob, два mailbox journal по 51 byte и один
+  commit frame 26 bytes. После `docker kill` exit 137 оба link сохранились;
+  обычный attachment regression также прошёл.
+- На этом checkpoint G02 сохранял RUNNING из-за незавершённой зависимости G01.
+  Реализованный multi-recipient commit больше не являлся причиной удерживать
+  этап незавершённым; полная failpoint matrix относится к G10.
+
+### 2026-09-19: G01 и G02 PASS, реальные session leases
+
+- Reactor теперь регистрирует каждую живую TCP/TLS `Session` как значение
+  `ResourceLease<Session>`. `TaskId` является владельцем эксклюзивного lease,
+  а не записью в параллельном журнале наблюдения. I/O, storage completion и
+  deadline получают session только через lease.
+- Все terminal-пути EOF, I/O error и handshake timeout вызывают единый
+  `Orchestrator::close`: реальный socket/TLS resource уничтожается, а task,
+  resource, ready и wait metadata удаляются. Admission использует фактический
+  `resource_count`, поэтому registry является источником решения, а не логом.
+- PASS три последовательных цикла независимого Linux blackbox-теста: по 256
+  незавершённых TLS sessions, немедленный отказ 257-й, quiescence после
+  пятиисекундного deadline и успешный новый TLS-клиент. Тест посылает первый
+  байт TLS record до измерения overflow, чтобы не зависеть от TCP backlog.
+- PASS Docker Linux test target `litterkeep-server:linux-tests`: 38/38. В него
+  входят реальный `UnixStream` wake через `poll(2)`, округление deadline,
+  double-issue, lost-wake, cancellation ownership и удаление terminal registry
+  records. На Windows PASS 36/36, format и Clippy с `-D warnings`.
+- G01 получает PASS: один poll-reactor обслуживает idle sessions без потока на
+  соединение, реальный ресурс находится во владении lease, а обязательные wake
+  и ownership-тесты прошли на Linux. Файл модели состояний отделён в
+  `runtime/model.rs`; `mod.rs` нет, каждый Rust/Python файл не длиннее 300 строк.
+- G02 получает PASS по критериям этапа: durable binary journal и immutable blob
+  пережили kill/restart, второй writer отвергается единым кроссплатформенным
+  `AlreadyExists`, а принятый commit завершается storage worker даже после
+  отмены requester. Полная failpoint matrix остаётся обязательной для G10 и не
+  объявлена выполненной.
+- Текущий этап остаётся G03. Его implicit TLS, AUTH, admission и timeout уже
+  проверены, но обязательный STARTTLS-профиль ещё не реализован, поэтому G03
+  сохраняет RUNNING.
+
+### 2026-09-19: SMTP STARTTLS transport checkpoint
+
+- Добавлен отдельный типизированный `TlsMode::StartTls`, а SMTP parser получил
+  `Command::StartTls`. До upgrade EHLO рекламирует STARTTLS и не рекламирует
+  AUTH; после успешного handshake клиент обязан повторить EHLO и получает AUTH.
+- Upgrade выполняется только после полной plaintext-записи ответа `220`.
+  Накопленный plaintext input очищается, envelope и authentication сбрасываются,
+  затем session создаёт новый `ServerTls` с тем же ограниченным handshake
+  deadline. TLS records остаются в существующем poll-reactor без нового потока.
+- PASS стандартным Python `smtplib.SMTP.starttls()` с проверкой цепочки и SAN:
+  Alice прошла AUTH, отправила Bob MIME-письмо, отдельный IMAP-клиент прочитал
+  его, SHA-256 вложения `f3a25aa93aa2fbba28d79260535bbd6a5eb0fc1c24a8b0f04e12b484c1dfe363`.
+- PASS: Windows 37/37, format, Clippy; Docker Linux target 39/39. Все исходники
+  сохраняют лимит 300 строк, `mod.rs` не добавлен.
+- На этом checkpoint G03 оставался RUNNING: SMTP STARTTLS был проверен, но IMAP
+  STARTTLS и его независимый клиентский сценарий ещё не были реализованы.
+  Implicit TLS для обоих клиентских протоколов уже был проверен.
+
+### 2026-09-19: G03 PASS, IMAP STARTTLS
+
+- IMAP parser переводит `STARTTLS` в отдельный `Command::StartTls`. До upgrade
+  CAPABILITY объявляет `STARTTLS LOGINDISABLED`, а LOGIN возвращает
+  `NO [PRIVACYREQUIRED]`; пароль не передаётся storage worker по plaintext.
+- После tagged `OK` transport переключается на тот же неблокирующий rustls FSM,
+  который использует SMTP. Plaintext input очищается, authentication state
+  сбрасывается, handshake получает ограниченный deadline и остаётся реальным
+  ресурсом lifecycle lease.
+- PASS независимым стандартным `imaplib.IMAP4.starttls()`: неизвестный CA
+  отвергнут, plaintext LOGIN отвергнут, доверенный CA и IP SAN приняты, Bob
+  вошёл и прочитал доставленное через SMTP STARTTLS MIME-вложение. SHA-256:
+  `f3a25aa93aa2fbba28d79260535bbd6a5eb0fc1c24a8b0f04e12b484c1dfe363`.
+- PASS Windows: 38/38, format, Clippy. PASS Docker Linux: 40/40, включая poll,
+  deadline и оба typed STARTTLS parser tests.
+- G03 получает PASS: независимо проверены implicit TLS и STARTTLS, доверие и
+  отказ неизвестному CA, правильный и неправильный пароль, plaintext policy,
+  handshake timeout, ограничение буферов, admission и освобождение resources.
+  Текущий последовательный этап теперь G04.
+
+### 2026-09-19: G04 PASS, envelope trace headers
+
+- SMTP transaction теперь передаёт в delivery типизированный `Envelope` с
+  reverse-path и уже принятыми RCPT. Получатели по-прежнему не извлекаются из
+  `To`, `Cc` или `Bcc`.
+- Отдельный `smtp_trace.rs` добавляет `Return-Path` и `Received` перед исходными
+  RFC822 bytes. Дата вычисляется за O(1) без таблиц с прямым индексированием;
+  исходное MIME-тело не разбирается и не сериализуется повторно.
+- Unit-тесты проверили обычный и пустой reverse-path, сохранение исходного Bcc и
+  нулевого байта. PASS Windows 40/40 и Docker Linux 42/42, format и Clippy.
+- PASS независимым SMTP/IMAP STARTTLS blackbox: Alice отправила Bob вложение,
+  сохранённый RFC822 начинается с envelope-derived `Return-Path` и `Received`,
+  а SHA-256 вложения остался
+  `f3a25aa93aa2fbba28d79260535bbd6a5eb0fc1c24a8b0f04e12b484c1dfe363`.
+- G04 получает PASS по критерию этапа: Alice -> Bob, успех DATA только после
+  durable storage completion, сохранность после kill/restart и отсутствие
+  публикации оборванной DATA уже проверены предыдущими checkpoint. Расширенная
+  матрица потери финального ответа и storage failpoints остаётся в G10 и не
+  объявлена выполненной. Текущий последовательный этап теперь G05.
+
+### 2026-09-19: G05 MIME byte-boundary checkpoint
+
+- Вместо прежнего UTF-8-only map добавлен отдельный байтовый header parser.
+  Он сохраняет порядок и повторы полей, точные raw ranges и body offset,
+  выполняет unfolding continuation lines и отвергает bare LF. Бинарное значение
+  одного поля больше не делает недоступным весь RFC822 source.
+- Добавлен отдельный однопроходный quoted-printable decoder: hex octets, CRLF
+  soft breaks, строгий отказ bare CR/LF, усечённых и неверных escape. Алгоритм
+  работает за O(n) и выделяет не больше начального размера encoded input.
+- PASS Windows: 44/44, format, Clippy; лимит 300 строк и запрет `mod.rs`
+  соблюдены. G05 остаётся RUNNING: multipart line delimiters, MIME parameters,
+  encoded-word, charset profiles и IMAP BODYSTRUCTURE ещё не готовы и не
+  объявляются проверенными.
+
+### 2026-09-19: G05 charset, encoded-word и parameter checkpoint
+
+- Внешние имена charset преобразуются в `Charset::UsAscii`, `Utf8` или
+  `Iso8859_1`; неизвестный профиль не угадывается. US-ASCII и UTF-8 проверяются
+  строго, Latin-1 отображается по байтам без повреждения raw source.
+- Отдельный encoded-word decoder поддерживает B и Q, underscore-space и hex
+  escapes. Неверная оболочка, неизвестная transfer encoding, charset или Q
+  escape дают диагностируемый отказ.
+- Structured parameter parser переводит известные media types в enum, учитывает
+  quoted semicolon и escape, extended value, упорядоченные RFC 2231 segments и
+  percent encoding. Пропущенный segment и неизвестный charset отклоняются.
+- PASS 49 Windows unit tests, format и Clippy. Независимый blackbox запустил
+  собранный `mime_probe` и сравнил encoded UTF-8 subject и кириллический
+  `filename*0*`/`filename*1*` с Python `email`: результаты совпали.
+- G05 остаётся RUNNING до line-aware multipart дерева, вложенности, raw ranges
+  частей и IMAP ENVELOPE/BODYSTRUCTURE.
+
+---
+
+[GOAL.md](../../GOAL.md) · [Навигация по документации](../README.md)

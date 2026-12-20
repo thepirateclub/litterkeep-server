@@ -2,7 +2,7 @@
 
 > **About this document.** Connecting a mail client: the verified profile and the actual result on a device.
 >
-> Documentation navigation — [docs/README.md](README.md), project status — [STATUS.md](../STATUS.md).
+> Documentation navigation - [docs/README.md](README.md), project status - [STATUS.md](../STATUS.md).
 
 ## The verified profile
 

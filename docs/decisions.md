@@ -2,7 +2,7 @@
 
 > **About this document.** Why the server is built the way it is: the decisions taken, their rationale and their cost.
 >
-> Documentation navigation — [docs/README.md](README.md), project status — [STATUS.md](../STATUS.md).
+> Documentation navigation - [docs/README.md](README.md), project status - [STATUS.md](../STATUS.md).
 
 ## Execution and waiting
 
@@ -20,10 +20,10 @@ and the absence of a lost wake between observation and parking.
 Production unsafe boundaries are limited to two Linux FFI modules, each of which
 lifts the unsafe ban for itself only:
 
-- `src/platform/linux_poll.rs` — the `poll(2)` call. Before the call a live
+- `src/platform/linux_poll.rs` - the `poll(2)` call. Before the call a live
   contiguous `repr(C)` array of descriptors is created, and the function borrows
   them only for the duration of the syscall.
-- `src/platform/linux_lock.rs` — the `flock(2)` call for the advisory writer
+- `src/platform/linux_lock.rs` - the `flock(2)` call for the advisory writer
   lock. The descriptor belongs to a live `File`, and `flock` takes no ownership
   of it.
 
