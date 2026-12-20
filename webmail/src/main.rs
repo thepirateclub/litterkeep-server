@@ -1,22 +1,18 @@
-use std::net::SocketAddr;
 use std::process::ExitCode;
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let bind = std::env::args()
-        .nth(1)
-        .unwrap_or_else(|| "127.0.0.1:8080".to_owned());
-    let address: SocketAddr = match bind.parse() {
-        Ok(address) => address,
+    let config = match litterkeep_webmail::config::from_env() {
+        Ok(config) => config,
         Err(error) => {
-            eprintln!("litterkeep-webmail: invalid bind address {bind}: {error}");
+            eprintln!("litterkeep-webmail: configuration error: {error:?}");
             return ExitCode::FAILURE;
         }
     };
-    let listener = match tokio::net::TcpListener::bind(address).await {
+    let listener = match tokio::net::TcpListener::bind(config.bind).await {
         Ok(listener) => listener,
         Err(error) => {
-            eprintln!("litterkeep-webmail: cannot bind {address}: {error}");
+            eprintln!("litterkeep-webmail: cannot bind {}: {error}", config.bind);
             return ExitCode::FAILURE;
         }
     };
