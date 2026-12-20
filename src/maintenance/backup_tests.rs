@@ -27,6 +27,7 @@ fn restored_store_preserves_uid_and_exact_message_bytes() {
 
     let report = backup(&root, &copy).expect("backup");
     assert!(report.files > 0);
+    assert!(!copy.join("writer.lock").exists());
     let restored = Store::open(&copy).expect("restored store");
     let messages = restored.messages("bob").expect("messages");
     let message = messages.first().expect("restored message");
@@ -72,6 +73,8 @@ fn restore_rebuilds_a_working_store_from_a_backup() {
 
     let report = restore(&copy, &target).expect("restore");
     assert_eq!(report.message_links, 1);
+    assert!(!copy.join("writer.lock").exists());
+    assert!(!target.join("writer.lock").exists());
     let restored = Store::open(&target).expect("restored store");
     let messages = restored.messages("bob").expect("messages");
     let message = messages.first().expect("restored message");

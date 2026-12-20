@@ -78,6 +78,7 @@ pub fn snapshot(
         }
     };
     let check = check(&destination)?;
+    discard_verification_lock(&destination)?;
     Ok(BackupReport {
         files,
         bytes,
@@ -111,7 +112,21 @@ pub fn restore(source: impl AsRef<Path>, destination: impl AsRef<Path>) -> io::R
         let _ = fs::remove_dir_all(&destination);
         return Err(error);
     }
-    check(&destination)
+    let report = check(&destination)?;
+    discard_verification_lock(&destination)?;
+    Ok(report)
+}
+
+/// Удаляет lock-файл, который `check` создаёт, открывая копию как Store.
+///
+/// Снимок и восстановленный каталог не должны содержать артефакт проверки:
+/// рабочий lock появляется только при первом открытии Store сервером.
+fn discard_verification_lock(root: &Path) -> io::Result<()> {
+    match fs::remove_file(root.join("writer.lock")) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 /// Разрешает родителя через ОС, не пытаясь canonicalize ещё не созданный путь.
