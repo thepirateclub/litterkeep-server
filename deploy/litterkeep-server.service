@@ -9,6 +9,9 @@ Type=notify
 User=litterkeep
 Group=litterkeep
 StateDirectory=litterkeep
+# Порты 25, 143, 110 и 4190 ниже 1024; остальные capabilities отбрасываются.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 ExecStart=/usr/local/bin/litterkeep-server serve-all-mail-outbound-mx-starttls 0.0.0.0:25 0.0.0.0:143 0.0.0.0:110 0.0.0.0:4190 /var/lib/litterkeep /etc/litterkeep/tls/cert.pem /etc/litterkeep/tls/key.pem
 ExecReload=/usr/local/bin/litterkeep-server runtime tls-reload --data-dir /var/lib/litterkeep
 ExecStop=/usr/local/bin/litterkeep-server runtime shutdown --data-dir /var/lib/litterkeep
@@ -16,10 +19,12 @@ Restart=on-failure
 RestartSec=5
 LimitNOFILE=65536
 NoNewPrivileges=true
-PrivateTmp=true
+# Control-сокет создаётся в temp_dir процесса, а путь к нему хранит locator
+# runtime.control в data-dir. PrivateTmp спрятал бы сокет от CLI-команд
+# runtime health, metrics, tls-reload, shutdown и backup.
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/litterkeep
+ReadWritePaths=/var/lib/litterkeep /tmp
 
 [Install]
 WantedBy=multi-user.target
