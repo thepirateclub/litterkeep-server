@@ -6,4 +6,5 @@ pub mod api;
 pub mod config;
 pub mod imap;
 pub mod net;
+pub mod sieve;
 pub mod smtp;
