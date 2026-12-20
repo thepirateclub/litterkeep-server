@@ -1,8 +1,14 @@
 use super::filters::filters_response;
 use super::flags::{DeletePlan, delete_plan};
 use super::send::{AttachmentRequest, MessageRequest, outgoing_from};
+use crate::api::{router, test_state};
 use crate::error::ApiError;
 use crate::sieve::SieveScript;
+use axum::body::{Body, to_bytes};
+use axum::http::{Request, StatusCode, header};
+use std::path::PathBuf;
+use std::time::Duration;
+use tower::ServiceExt;
 fn request(content: &str) -> MessageRequest {
     MessageRequest {
         to: vec!["bob@litterkeep.test".to_owned()],
@@ -94,4 +100,66 @@ fn filters_response_embeds_active_script_source() {
             "active": {"name": "main", "source": "keep;"}
         })
     );
+}
+
+fn json_request(method: &str, uri: &str, cookie: &str, body: &str) -> Request<Body> {
+    Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::COOKIE, cookie)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_owned()))
+        .expect("request")
+}
+#[tokio::test]
+async fn write_routes_reject_invalid_uid_with_json_envelope() {
+    let state = test_state(PathBuf::new(), Duration::from_secs(60));
+    let id = state
+        .sessions
+        .insert("alice@litterkeep.test".to_owned(), b"secret".to_vec())
+        .expect("session id");
+    let cookie = format!("lk_session={}", id.as_str());
+    let routes = [
+        (
+            "PUT",
+            "/api/drafts/Drafts/{uid}",
+            r#"{"to":[],"subject":"Report","text":"Body"}"#,
+        ),
+        ("DELETE", "/api/drafts/Drafts/{uid}", ""),
+        (
+            "POST",
+            "/api/mailboxes/INBOX/messages/{uid}/flags",
+            r#"{"add":[],"remove":[]}"#,
+        ),
+        (
+            "POST",
+            "/api/mailboxes/INBOX/messages/{uid}/move",
+            r#"{"destination":"Archive"}"#,
+        ),
+        ("DELETE", "/api/mailboxes/INBOX/messages/{uid}", ""),
+    ];
+    for uid in ["abc", "0"] {
+        for (method, pattern, body) in routes {
+            let uri = pattern.replace("{uid}", uid);
+            let response = router(state.clone())
+                .oneshot(json_request(method, &uri, &cookie, body))
+                .await
+                .expect("response");
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{method} {uri}");
+            let bytes = to_bytes(response.into_body(), usize::MAX)
+                .await
+                .expect("body");
+            let value: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
+            assert_eq!(
+                value,
+                serde_json::json!({
+                    "error": {
+                        "code": "bad_request",
+                        "message": "uid must be a positive integer"
+                    }
+                }),
+                "{method} {uri}"
+            );
+        }
+    }
 }

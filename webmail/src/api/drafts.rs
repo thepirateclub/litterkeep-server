@@ -42,9 +42,10 @@ pub(crate) async fn create_draft(
 pub(crate) async fn update_draft(
     State(state): State<AppState>,
     Auth(session): Auth,
-    Path((mailbox, uid)): Path<(String, u32)>,
+    Path((mailbox, uid_text)): Path<(String, String)>,
     body: Result<Json<MessageRequest>, JsonRejection>,
 ) -> Result<StatusCode, ApiError> {
+    let uid = super::messages::parse_uid(&uid_text)?;
     let Json(request) = body?;
     let account = session.account.clone();
     let limit = state.config.max_body_bytes;
@@ -65,8 +66,9 @@ pub(crate) async fn update_draft(
 pub(crate) async fn delete_draft(
     State(state): State<AppState>,
     Auth(session): Auth,
-    Path((mailbox, uid)): Path<(String, u32)>,
+    Path((mailbox, uid_text)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
+    let uid = super::messages::parse_uid(&uid_text)?;
     with_client(&state, &session, move |client| {
         client.select(&mailbox)?;
         client.store_flags(uid, &[], &["\\Deleted".to_owned()])?;
