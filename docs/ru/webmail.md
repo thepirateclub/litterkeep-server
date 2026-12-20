@@ -1,6 +1,6 @@
 # Веб-почта и совместимость клиентов
 
-> **О документе.** Roundcube как отдельный compose-сервис, живой прогон 2026-12-20 и границы совместимости клиентов.
+> **О документе.** Roundcube как отдельный compose-сервис, Thunderbird 162.0 по IMAP в изолированном профиле, живые прогоны и границы совместимости клиентов.
 >
 > Навигация по документации - [docs/ru/README.md](README.md), сводная готовность - [STATUS.md](./STATUS.md).
 
@@ -69,11 +69,12 @@ Roundcube строит список папок по подписанным па�
 учётной записи на `LIST "" "*"` и помечает специальные папки флагами `\Sent`,
 `\Drafts`, `\Trash`, `\Junk` и `\Archive`. На `LIST "" "*" RETURN (SUBSCRIBED)`
 он возвращает тот же полный список и добавляет `\Subscribed` только подписанным
-папкам (на стенде `Sent` получила `(\Subscribed \Sent)`); `LIST (SUBSCRIBED)` и
-`LSUB` возвращают только `Sent`. У новой учётной записи подписан только `Sent`
-(`LSUB` отдаёт только его), а Roundcube всё равно показывает `INBOX`, поэтому
-список папок состоит из `INBOX` и `Sent`, пока остальные папки не подписаны в
-Settings > Folders. Это штатное поведение Roundcube, а не дефект сервера.
+папкам (на стенде T475 `Sent` получила `(\Subscribed \Sent)`); `LIST (SUBSCRIBED)`
+и `LSUB` возвращают только подписанные папки. При создании учётной записи список
+подписок пуст; на стенде T477 `LSUB` и `LIST (SUBSCRIBED)` не вернули ни одной
+записи для alice, bob и qa. На стенде T475 подписанной была `Sent`, поэтому
+Roundcube показывал `INBOX` и `Sent`, а остальные папки появляются после подписки
+в Settings > Folders. Это штатное поведение Roundcube, а не дефект сервера.
 
 ## Запуск сервиса
 
@@ -128,6 +129,40 @@ python tests/blackbox/webmail_acceptance.py \
 - независимый IMAP: `LIST` несёт флаги special-use, а `SELECT`, `SEARCH`,
   `FETCH` и число писем согласуются с тем, что показал веб-интерфейс.
 
+## Проверка клиента Thunderbird
+
+Thunderbird 162.0 (Windows release build 20261203224436) проверен по IMAP против
+Linux-релиза сервера с STARTTLS в изолированном временном профиле, запущенном с
+`-no-remote -headless -profile`. Открытая сессия Thunderbird в обычном профиле
+пользователя не затрагивается: `-no-remote` оставляет тестовый процесс отдельным,
+а `-headless` запускает его без окна. Прогон автоматизирует
+`tests/blackbox/thunderbird_acceptance.py`:
+
+```sh
+python tests/blackbox/thunderbird_acceptance.py \
+  --thunderbird /path/to/thunderbird \
+  --ca /path/to/ca.pem \
+  --accounts /path/to/data-dir/test-accounts.tsv \
+  --imap-port 143 --smtp-port 25
+```
+
+Скрипт засевает письмо с кириллической темой и телом по SMTP и подтверждает его
+по IMAP независимым читателем. Он запускает Thunderbird один раз для инициализации
+профиля, импортирует тестовый CA в `cert9.db` через NSS API установленного
+Thunderbird, пишет SDR-шифрованные логины для `imap://127.0.0.1` и
+`smtp://127.0.0.1` в `logins.json` и запускает Thunderbird снова с протокольным
+журналом IMAP и SMTP. Живой прогон 2026-12-20 против Linux-стенда (матрица T477)
+завершился результатом `thunderbird: passed=22 failed=0`: STARTTLS, AUTHENTICATE
+PLAIN, `ID ("name" "Thunderbird" "version" "162.0")`, `ENABLE UTF8=ACCEPT`,
+`LIST (SUBSCRIBED) "" "*" RETURN (SPECIAL-USE)`, `SELECT "INBOX"`, `UID FETCH`
+флагов, заголовков и полного тела и `NAMESPACE` только с OK tagged-ответами
+(BAD=0, NO=0); локальные `ImapMail/127.0.0.1/INBOX` (mbox) и `INBOX.msf` содержат
+засеянные тему и тело. У свежей учётной записи не было подписок, и Thunderbird
+принял пустой список без ошибок.
+
+В этом этапе не проверялись: SMTP submission через Thunderbird, плагин
+ManageSieve, UI-действия (флаги, перемещение, удаление, поиск) и вложения.
+
 ## Границы
 
 В этом этапе не проверялись:
@@ -141,8 +176,10 @@ python tests/blackbox/webmail_acceptance.py \
 - фактическая перезагрузка хоста и автозапуск Roundcube после неё (политика
   рестарта задана, но перезагрузка не проверялась);
 - Docker Compose, проверялся только `podman-compose` 1.6.0;
-- Thunderbird 161 и сторонние мобильные клиенты, см. матрицу T476. Более
-  ранний прогон на TECNO CH6i использовал собственный Android-клиент проекта.
+- SMTP submission через Thunderbird, плагин ManageSieve, UI-действия и вложения,
+  см. матрицу T477 (IMAP проверен);
+- сторонние мобильные клиенты, см. матрицу T476. Более ранний прогон на TECNO
+  CH6i использовал собственный Android-клиент проекта.
 
 ---
 

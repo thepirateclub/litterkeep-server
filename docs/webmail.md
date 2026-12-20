@@ -1,6 +1,6 @@
 # Webmail and client interoperability
 
-> **About this document.** Roundcube as a separate compose service, the live run of 2026-12-20 and the client compatibility boundaries.
+> **About this document.** Roundcube as a separate compose service, Thunderbird 162.0 over IMAP in an isolated profile, the live runs and the client compatibility boundaries.
 >
 > Documentation navigation - [docs/README.md](README.md), project status - [STATUS.md](../STATUS.md).
 
@@ -71,12 +71,13 @@ Roundcube builds its folder list from subscribed folders. The server itself
 returns every folder of the account on `LIST "" "*"` and marks special folders
 with `\Sent`, `\Drafts`, `\Trash`, `\Junk` and `\Archive`. On
 `LIST "" "*" RETURN (SUBSCRIBED)` it returns the same full list and adds
-`\Subscribed` only to subscribed folders (on the stand `Sent` became
-`(\Subscribed \Sent)`); `LIST (SUBSCRIBED)` and `LSUB` return only `Sent`.
-A fresh account has only `Sent` subscribed (`LSUB` returns only it), yet
-Roundcube still shows `INBOX`, so the folder list holds `INBOX` and `Sent`
-until the remaining folders are subscribed in Settings > Folders. This is normal
-Roundcube behaviour, not a server defect.
+`\Subscribed` only to subscribed folders (on the T475 stand `Sent` became
+`(\Subscribed \Sent)`); `LIST (SUBSCRIBED)` and `LSUB` return only subscribed
+folders. Account creation starts with an empty subscription list; on the T477
+stand `LSUB` and `LIST (SUBSCRIBED)` returned no entries for alice, bob and
+qa. On the T475 stand `Sent` was subscribed, so Roundcube showed `INBOX` and
+`Sent`, and the remaining folders appear after subscription in Settings >
+Folders. This is normal Roundcube behaviour, not a server defect.
 
 ## Starting the service
 
@@ -132,6 +133,41 @@ The live run of 2026-12-20 against the compose stand (matrix T475) finished with
   `SEARCH`, `FETCH` and the message count agree with what the web interface
   showed.
 
+## Thunderbird client verification
+
+Thunderbird 162.0 (Windows release build 20261203224436) was checked over IMAP
+against the Linux release server with STARTTLS, in an isolated temporary profile
+started with `-no-remote -headless -profile`. A Thunderbird session open under
+the normal user profile is not touched: `-no-remote` keeps the test process
+separate, and `-headless` runs it without a window.
+`tests/blackbox/thunderbird_acceptance.py` automates the run:
+
+```sh
+python tests/blackbox/thunderbird_acceptance.py \
+  --thunderbird /path/to/thunderbird \
+  --ca /path/to/ca.pem \
+  --accounts /path/to/data-dir/test-accounts.tsv \
+  --imap-port 143 --smtp-port 25
+```
+
+The script seeds a message with a Cyrillic subject and body over SMTP and
+confirms it over IMAP with an independent reader. It starts Thunderbird once to
+initialise the profile, imports the test CA into `cert9.db` through the NSS API
+of the installed Thunderbird, writes SDR-encrypted logins for `imap://127.0.0.1`
+and `smtp://127.0.0.1` into `logins.json`, and starts Thunderbird again with
+IMAP and SMTP protocol logging. The live run of 2026-12-20 against the Linux
+stand (matrix T477) finished with `thunderbird: passed=22 failed=0`: STARTTLS,
+AUTHENTICATE PLAIN, `ID ("name" "Thunderbird" "version" "162.0")`,
+`ENABLE UTF8=ACCEPT`, `LIST (SUBSCRIBED) "" "*" RETURN (SPECIAL-USE)`,
+`SELECT "INBOX"`, `UID FETCH` of flags, headers and the full body, and
+`NAMESPACE` with only OK tagged responses (BAD=0, NO=0); the local
+`ImapMail/127.0.0.1/INBOX` mbox and `INBOX.msf` contain the seeded subject and
+body. The fresh account had no subscriptions, and Thunderbird accepted the empty
+list without errors.
+
+Not verified in this stage: Thunderbird SMTP submission, the ManageSieve add-on,
+UI actions (flags, move, delete, search) and attachments.
+
 ## Boundaries
 
 Not verified in this stage:
@@ -145,8 +181,10 @@ Not verified in this stage:
 - an actual host reboot and Roundcube autostart after it (the restart policy
   is set, but a reboot was not exercised);
 - Docker Compose, only `podman-compose` 1.6.0 was exercised;
-- Thunderbird 161 and third-party mobile clients, see matrix T476. The earlier
-  TECNO CH6i run used the project's own Android client.
+- Thunderbird SMTP submission, the ManageSieve add-on, UI actions and
+  attachments, see matrix T477 (IMAP was verified);
+- third-party mobile clients, see matrix T476. The earlier TECNO CH6i run used
+  the project's own Android client.
 
 ---
 

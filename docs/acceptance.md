@@ -7,7 +7,7 @@
 ## The matrix format
 
 The full acceptance is in [`acceptance.tsv`](acceptance.tsv) - it is a TSV
-without escaping, 468 data rows plus the column header:
+without escaping, 469 data rows plus the column header:
 
 | Column | Value |
 |---|---|
@@ -20,7 +20,7 @@ The `status` values and their actual count in the current matrix:
 
 | Status | Count | Value |
 |---|---:|---|
-| `PASS` | 355 | The check was performed and confirmed by an independent observation |
+| `PASS` | 356 | The check was performed and confirmed by an independent observation |
 | `PARTIAL` | 102 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
@@ -447,11 +447,14 @@ Two findings were recorded. The server refuses high-bit body octets without
 1.7.7, which sends 8bit without that MAIL parameter, is configured with
 `force_7bit = true` in `roundcube.inc.php`; the server behaviour stays as
 covered by `tests/blackbox/smtp_size_declaration.py`. Roundcube lists
-subscribed folders, so a fresh account shows INBOX and Sent until the remaining
-folders are subscribed in Settings > Folders; the server returns all account
-folders with special-use flags on `LIST "" "*"`, adds `\Subscribed` only to
-subscribed folders on `LIST "" "*" RETURN (SUBSCRIBED)`, and `LIST (SUBSCRIBED)`
-and `LSUB` return only `Sent`.
+subscribed folders. On the T475 stand `Sent` was subscribed, so Roundcube showed
+INBOX and Sent; the remaining folders appear after subscription in Settings >
+Folders. Account creation itself starts with an empty subscription list
+(confirmed on a fresh stand in T477: `LSUB` and `LIST (SUBSCRIBED)` returned no
+entries for alice, bob and qa). The server returns all account folders with
+special-use flags on `LIST "" "*"`, adds `\Subscribed` only to subscribed
+folders on `LIST "" "*" RETURN (SUBSCRIBED)`, and `LIST (SUBSCRIBED)` and `LSUB`
+return only subscribed folders.
 
 Not verified: a public CA-issued certificate, a TLS reverse proxy and remote
 browser access, attachment upload and download through Roundcube, backup and
@@ -461,18 +464,46 @@ was exercised).
 
 ## Client compatibility, T476
 
-The only third-party mail client exercised against the server in this stage is
-the Roundcube 1.7.7 webmail from T475, which drives IMAP, SMTP submission and
-ManageSieve filters through the PHP libraries it uses, including PEAR Net_IMAP
-and Net_SMTP. The earlier TECNO CH6i run used
-the project's own Android client (clean G12 run) and is not third-party
-compatibility evidence. Thunderbird 161 was installed on the Windows
-workstation, but it was not exercised: a Thunderbird session was already open
-on the workstation, `-headless` exits without initialising a profile and
-`--headless` opens the GUI. Third-party mobile clients were not tested because
-no Android device was attached. No client discrepancy beyond the two T475
-findings was found. T476 stays PARTIAL: Roundcube 1.7.7 is confirmed,
-Thunderbird 161 and third-party mobile clients remain unverified.
+In the T476 run the only third-party mail client exercised against the server
+was the Roundcube 1.7.7 webmail from T475, which drives IMAP, SMTP submission
+and ManageSieve filters through the PHP libraries it uses, including PEAR
+Net_IMAP and Net_SMTP. The earlier TECNO CH6i run used the project's own Android
+client (clean G12 run) and is not third-party compatibility evidence.
+Thunderbird 162.0 was installed on the Windows workstation, but the T476 run did
+not exercise it: a Thunderbird session was already open on the workstation, and
+an attempt without `-no-remote` ended without initialising a separate profile.
+Thunderbird 162.0 IMAP compatibility was later verified in an isolated profile
+in T477 (see below). Third-party mobile clients were not tested because no
+Android device was attached. No client discrepancy beyond the two T475 findings
+was found. T476 stays PARTIAL because third-party mobile clients remain
+unverified.
+
+## Thunderbird client compatibility, T477
+
+Thunderbird 162.0 (Windows release build 20261203224436) was exercised against
+the Linux release server built from the current HEAD over STARTTLS, in an
+isolated temporary profile started with `-no-remote -headless -profile`. The
+script `tests/blackbox/thunderbird_acceptance.py` seeds a message with a
+Cyrillic subject and body over SMTP, confirms it over IMAP with an independent
+reader, initialises the profile, imports the test CA into `cert9.db` through the
+NSS API of the installed Thunderbird, writes SDR-encrypted logins for
+`imap://127.0.0.1` and `smtp://127.0.0.1` into `logins.json` and starts
+Thunderbird with IMAP and SMTP protocol logging. The live run of 2026-12-20
+finished with `thunderbird: passed=22 failed=0`.
+
+The protocol log shows STARTTLS, AUTHENTICATE PLAIN, `ID ("name" "Thunderbird"
+"version" "162.0")`, `ENABLE UTF8=ACCEPT`, `LIST (SUBSCRIBED) "" "*" RETURN
+(SPECIAL-USE)`, `SELECT "INBOX"`, `UID FETCH 1:* (FLAGS)`, UID FETCH of
+`BODY.PEEK[HEADER.FIELDS (...)]` and `BODY.PEEK[]`, and `NAMESPACE`; all tagged
+responses were OK (BAD=0, NO=0). The local mbox `ImapMail/127.0.0.1/INBOX`
+contains the seeded subject and body, and `INBOX.msf` contains the subject. The
+fresh account had no subscriptions (`LSUB` and `LIST (SUBSCRIBED)` returned no
+entries for alice, bob and qa); Thunderbird accepted the empty list without
+errors.
+
+Not verified: Thunderbird SMTP submission, the ManageSieve add-on, UI actions
+(flags, move, delete, search), attachments and third-party mobile clients. T476
+stays PARTIAL for mobile clients.
 
 ---
 
