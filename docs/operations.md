@@ -350,7 +350,14 @@ MX resolver rules (`src/dns.rs`, `src/outbound_route.rs`):
 - Connection pools are kept per route, at most 8; the oldest pool is evicted.
 
 Covered by unit tests (`src/dns/tests.rs`, `src/outbound_route.rs`, the reactor
-tests of the MX listener). Delivery to the public internet and to a real remote
+tests of the MX listener).
+
+A live run of 2026-12-20 drove `serve-mx` from an independent client
+(`tests/blackbox/mx_inbound_acceptance.py`): EHLO without `AUTH` and without
+`STARTTLS`, `AUTH PLAIN` refused with `502`, a local recipient accepted, an
+unknown local recipient and a foreign domain refused with `550`, `DATA`
+accepted with `250`, and the delivered message read back over IMAP STARTTLS
+after a process restart. Delivery to the public internet and to a real remote
 MX was not verified.
 
 ## DKIM
