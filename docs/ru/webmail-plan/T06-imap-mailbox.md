@@ -338,8 +338,11 @@ fn bracketed<'a>(line: &'a str, marker: &str) -> Option<&'a str> {
 Измените `webmail/src/imap/mod.rs`: замените `use std::collections::BTreeSet;` на `use std::collections::{BTreeSet, VecDeque};` и добавьте после `collect_untagged`:
 
 ```rust
+/// Строка untagged-ответа и очередь её литералов.
+type ResponseLine = (String, VecDeque<Vec<u8>>);
+
 /// Пары «строка и её литералы» из untagged-списка ответа.
-fn response_lines(response: &Response) -> Result<Vec<(String, VecDeque<Vec<u8>>)>, ImapError> {
+fn response_lines(response: &Response) -> Result<Vec<ResponseLine>, ImapError> {
     let mut lines = Vec::new();
     let mut index = 0;
     while let Some(Untagged::Line(line)) = response.untagged.get(index) {
