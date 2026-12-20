@@ -69,6 +69,13 @@ per record or `... ok ...`.
 - `domain remove` refuses the last owned domain, a domain that still has
   accounts and a domain that still has aliases.
 
+A live run of 2026-12-20 (`tests/blackbox/registry_cli_acceptance.py`) observed
+the CLI and a running server: the listings and `check` matched the records on
+disk, a `must_change_password` account was refused at IMAP login, a message to
+an alias was delivered to the target mailbox, a second Store writer was refused,
+and a `user add` issued while the server was running stayed invisible to the
+running snapshot until the restart.
+
 Commands:
 
 ```
