@@ -61,6 +61,7 @@ pub(super) enum TestWord {
     MailboxExists,
     Metadata,
     MetadataExists,
+    SpecialUseExists,
     Unknown,
 }
 
@@ -83,6 +84,7 @@ impl TestWord {
             "mailboxexists" => Self::MailboxExists,
             "metadata" => Self::Metadata,
             "metadataexists" => Self::MetadataExists,
+            "specialuse_exists" => Self::SpecialUseExists,
             _ => Self::Unknown,
         }
     }
@@ -129,6 +131,7 @@ pub(super) enum CapabilityWord {
     Mailbox,
     Imap4Flags,
     MboxMetadata,
+    SpecialUse,
     Unknown,
 }
 
@@ -148,6 +151,7 @@ impl CapabilityWord {
             "mailbox" => Self::Mailbox,
             "imap4flags" => Self::Imap4Flags,
             "mboxmetadata" => Self::MboxMetadata,
+            "special-use" => Self::SpecialUse,
             _ => Self::Unknown,
         }
     }
@@ -177,6 +181,7 @@ pub(super) enum FileIntoTag {
     Copy,
     Create,
     Flags,
+    SpecialUse,
     Unknown,
 }
 
@@ -187,6 +192,7 @@ impl FileIntoTag {
             ":copy" => Self::Copy,
             ":create" => Self::Create,
             ":flags" => Self::Flags,
+            ":specialuse" => Self::SpecialUse,
             _ => Self::Unknown,
         }
     }

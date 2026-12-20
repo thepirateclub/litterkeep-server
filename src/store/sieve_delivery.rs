@@ -146,7 +146,18 @@ impl Store {
             }
             for folder in plan.folders {
                 if folder.create && !self.folder_exists(account, &folder.name) {
-                    self.create_folder(account, &folder.name)?;
+                    match folder
+                        .special_use
+                        .as_deref()
+                        .and_then(super::SpecialUse::parse_attribute)
+                    {
+                        Some(special) => {
+                            self.create_special_folder(account, &folder.name, special)?;
+                        }
+                        None => {
+                            self.create_folder(account, &folder.name)?;
+                        }
+                    }
                 }
                 mailboxes.push(self.resolve_folder(account, &folder.name)?);
                 metadata.push(append_metadata(&folder.flags));

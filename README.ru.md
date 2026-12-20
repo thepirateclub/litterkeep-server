@@ -42,7 +42,7 @@
 ### Sieve
 
 Рекламируемые расширения строго ограничены:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use`.
 
 Внутренне реализованы, но **не рекламируются** профиль RFC 5229 (`set`, проверка
 `string`, раскрытие переменных в строках условий и действий, цели

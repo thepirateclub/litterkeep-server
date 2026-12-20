@@ -67,6 +67,15 @@ impl Store {
         self.folders.resolve(account, name).is_ok()
     }
 
+    /// Возвращает типизированный special-use существующей папки без snapshot.
+    pub fn folder_special_use(&mut self, account: &str, name: &str) -> Option<super::SpecialUse> {
+        let key = self.folders.resolve(account, name).ok()?;
+        self.folders
+            .info_by_storage_key(account, &key)
+            .ok()?
+            .special_use
+    }
+
     /// Разрешает имя и читает snapshot одним последовательным действием writer-а.
     pub fn snapshot_folder(&mut self, account: &str, name: &str) -> io::Result<ResolvedMailbox> {
         let key = self.resolve_folder(account, name)?;

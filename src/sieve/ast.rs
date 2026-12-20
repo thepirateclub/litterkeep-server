@@ -22,6 +22,8 @@ pub enum Capability {
     Imap4Flags,
     /// RFC 5490 mailbox metadata tests.
     MboxMetadata,
+    /// RFC 8579 special-use mailbox test and fileinto argument.
+    SpecialUse,
     Unsupported(String),
 }
 
@@ -73,6 +75,8 @@ pub enum Action {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FileIntoAction {
     pub mailbox: Vec<u8>,
+    /// RFC 8579 `:specialuse` attribute, раскрываемый при Variables.
+    pub special_use: Option<Vec<u8>>,
     pub copy: bool,
     pub create: bool,
     pub flags: Option<Vec<Vec<u8>>>,
@@ -158,6 +162,11 @@ pub enum Condition {
     MetadataExists {
         mailbox: Vec<u8>,
         annotations: Vec<Vec<u8>>,
+    },
+    /// RFC 8579 `specialuse_exists`: атрибуты ящика или любого ящика владельца.
+    SpecialUseExists {
+        mailbox: Option<Vec<u8>>,
+        attributes: Vec<Vec<u8>>,
     },
     /// RFC 5232 `hasflag`.
     HasFlag {

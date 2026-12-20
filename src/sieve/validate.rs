@@ -57,6 +57,10 @@ pub(super) fn script(script: &Script) -> Result<(), &'static str> {
         .requires
         .iter()
         .any(|value| matches!(value, Capability::MboxMetadata));
+    let special_use = script
+        .requires
+        .iter()
+        .any(|value| matches!(value, Capability::SpecialUse));
     let policy = ValidationPolicy {
         fileinto,
         copy,
@@ -66,6 +70,7 @@ pub(super) fn script(script: &Script) -> Result<(), &'static str> {
         mailbox,
         imap4flags,
         mboxmetadata,
+        special_use,
     };
     commands(&script.commands, 0, &mut count, policy)?;
     vacation_validation::actions(&script.commands, vacation, vacation_seconds, variables)
@@ -87,6 +92,7 @@ struct ValidationPolicy {
     mailbox: bool,
     imap4flags: bool,
     mboxmetadata: bool,
+    special_use: bool,
 }
 
 fn commands(
@@ -132,6 +138,12 @@ fn action_valid(action: &Action, policy: ValidationPolicy) -> Result<(), &'stati
             }
             if target.create && !policy.mailbox {
                 return Err("mailbox extension must be required");
+            }
+            if let Some(attribute) = target.special_use.as_ref() {
+                if !policy.special_use {
+                    return Err("special-use extension must be required");
+                }
+                special_use_attribute(attribute, policy.variables)?;
             }
             if let Some(flags) = target.flags.as_ref() {
                 if !policy.imap4flags {
@@ -181,6 +193,18 @@ fn metadata_annotation(value: &[u8], variables: bool) -> Result<(), &'static str
         Ok(name) if variables && name.contains("${") => Ok(()),
         Ok(name) if crate::metadata_entry::valid_entry(name) => Ok(()),
         _ => Err("invalid sieve metadata annotation"),
+    }
+}
+
+/// Проверяет special-use атрибут; шаблон с переменной раскрывается runtime.
+fn special_use_attribute(value: &[u8], variables: bool) -> Result<(), &'static str> {
+    match std::str::from_utf8(value) {
+        Err(_) => Ok(()),
+        Ok(attribute) if variables && attribute.contains("${") => Ok(()),
+        Ok(attribute) if crate::special_use::SpecialUse::valid_attribute_syntax(attribute) => {
+            Ok(())
+        }
+        _ => Err("invalid sieve special-use attribute"),
     }
 }
 
@@ -329,6 +353,23 @@ fn condition_valid(
             annotations
                 .iter()
                 .try_for_each(|annotation| metadata_annotation(annotation, policy.variables))
+        }
+        Condition::SpecialUseExists {
+            mailbox,
+            attributes,
+        } => {
+            if !policy.special_use {
+                return Err("special-use extension must be required");
+            }
+            if let Some(mailbox) = mailbox {
+                fileinto_target(mailbox)?;
+            }
+            if attributes.is_empty() {
+                return Err("empty sieve special-use attribute list");
+            }
+            attributes
+                .iter()
+                .try_for_each(|attribute| special_use_attribute(attribute, policy.variables))
         }
         Condition::HasFlag { flags, .. } if !policy.imap4flags => {
             Err("imap4flags extension must be required")

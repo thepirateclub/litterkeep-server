@@ -35,7 +35,6 @@ fn selected_unimplemented_extension_requirements_fail_closed() {
         "require \"body\"; keep;",
         "require \"reject\"; keep;",
         "require \"mailboxid\"; keep;",
-        "require \"special-use\"; keep;",
     ] {
         assert!(
             parse(source).is_err(),

@@ -19,11 +19,21 @@ pub(super) fn metadata(
     captures: &mut MatchVariables,
     queries: &mut dyn MailboxQueries,
 ) -> Result<bool, ExecutionError> {
-    let mailbox = expand_text(mailbox, store, captures.octets(), variables_enabled)?;
+    let mailbox = variable_arguments::expand_octet_text(
+        mailbox,
+        store,
+        captures.octets(),
+        variables_enabled,
+    )?;
     if !safe_name(&mailbox) {
         return Ok(false);
     }
-    let annotation = expand_text(annotation, store, captures.octets(), variables_enabled)?;
+    let annotation = variable_arguments::expand_octet_text(
+        annotation,
+        store,
+        captures.octets(),
+        variables_enabled,
+    )?;
     if !crate::metadata_entry::valid_entry(&annotation) {
         return Err(ExecutionError::VariableRuntime);
     }
@@ -45,38 +55,30 @@ pub(super) fn metadata_exists(
     captures: &MatchVariables,
     queries: &mut dyn MailboxQueries,
 ) -> Result<bool, ExecutionError> {
-    let mailbox = expand_text(mailbox, store, captures.octets(), variables_enabled)?;
+    let mailbox = variable_arguments::expand_octet_text(
+        mailbox,
+        store,
+        captures.octets(),
+        variables_enabled,
+    )?;
     if !safe_name(&mailbox) {
         return Ok(false);
     }
     let mut names = Vec::with_capacity(annotations.len());
     for annotation in annotations {
-        let expanded = variable_arguments::expand_octet_string(
+        let name = variable_arguments::expand_octet_text(
             annotation,
             store,
             captures.octets(),
             variables_enabled,
         )?;
-        let name = std::str::from_utf8(&expanded).map_err(|_| ExecutionError::VariableRuntime)?;
-        if !crate::metadata_entry::valid_entry(name) {
+        if !crate::metadata_entry::valid_entry(&name) {
             return Err(ExecutionError::VariableRuntime);
         }
-        names.push(name.to_owned());
+        names.push(name);
     }
     let values = queries.mailbox_metadata(&mailbox, &names);
     Ok(names
         .iter()
         .all(|name| values.iter().any(|(candidate, _)| candidate == name)))
-}
-
-fn expand_text(
-    value: &[u8],
-    store: &VariableStore,
-    captures: &[Vec<u8>],
-    variables_enabled: bool,
-) -> Result<String, ExecutionError> {
-    let expanded =
-        variable_arguments::expand_octet_string(value, store, captures, variables_enabled)?;
-    let text = std::str::from_utf8(&expanded).map_err(|_| ExecutionError::VariableRuntime)?;
-    Ok(text.to_owned())
 }

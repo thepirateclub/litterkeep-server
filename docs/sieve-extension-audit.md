@@ -22,7 +22,7 @@ the compatibility with the modern Sieve clients. It is not a complete list of th
 IANA registry and does not replace the separate acceptance for each extension.
 
 The real `SIEVE` capability from `src/managesieve/session.rs`:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use`.
 A unit test of the capability confirms exactly this list. An extension is
 considered supported only when it is advertised and has a parser,
 the validation, the typed execution semantics and the profile tests.
@@ -49,7 +49,7 @@ acceptance.
 | IMAP events | [RFC 6785](https://www.rfc-editor.org/rfc/rfc6785.html) | Not implemented, not advertised | A defined event context for the Sieve execution is required; the IMAP flags themselves are provided by the already advertised `imap4flags` extension. |
 | `mailboxid` | [RFC 9042](https://www.rfc-editor.org/rfc/rfc9042.html) | Not implemented, not advertised | A stable mailbox OBJECTID, the `:mailboxid` of `fileinto` and the `mailboxidexists` are required. |
 | Mailbox metadata | [RFC 5490](https://www.rfc-editor.org/rfc/rfc5490.html) | Implemented, advertised: the `mailbox` capability provides `fileinto :create` and `mailboxexists`; `mboxmetadata` provides `metadata` and `metadataexists` over the durable Store annotations of the delivering account | The `servermetadata` capability of the same RFC, a live ManageSieve wire run of a metadata script and client interoperability remain outside this profile. |
-| Special-use delivery | [RFC 8579](https://www.rfc-editor.org/rfc/rfc8579.html) | Not implemented, not advertised | The `specialuse`, the `:specialuse` and the reconciliation with the typed special-use catalog are required. |
+| Special-use delivery | [RFC 8579](https://www.rfc-editor.org/rfc/rfc8579.html) | Implemented, advertised: `specialuse_exists` checks the special-use attributes of a named mailbox or of the account's mailboxes, and `fileinto :specialuse` resolves the mailbox through the typed Store folder catalog, prefers the positional default mailbox when it carries the attribute, and assigns the attribute to a mailbox created by `:create` after a fallback | Constant attribute literals are checked on upload, so an invalid literal is rejected earlier than the runtime check of RFC 8579 §4; a substituted template is checked at runtime. A live ManageSieve wire run and client interoperability remain outside this profile. |
 
 ### Server position and implementation history
 

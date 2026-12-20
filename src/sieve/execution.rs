@@ -19,6 +19,8 @@ pub const MAX_REDIRECTS_PER_EVALUATION: usize = 16;
 pub struct PlannedFolder {
     pub name: String,
     pub create: bool,
+    /// RFC 8579 атрибут, назначаемый создаваемой fallback-папке.
+    pub special_use: Option<String>,
     pub flags: FlagSet,
 }
 
@@ -288,10 +290,40 @@ fn apply(action: &Action, state: &mut ExecutionState<'_>) -> Result<(), Executio
             state.plan.discard = true;
         }
         Action::FileInto(target) => {
-            let name = dynamic::expand_octets(&target.mailbox, state)?;
-            if !super::validate::safe_name(&name) {
-                return Err(ExecutionError::VariableRuntime);
-            }
+            let default_name = dynamic::expand_octets(&target.mailbox, state)?;
+            let (name, special_use) = match target.special_use.as_ref() {
+                Some(attribute) => {
+                    let attribute = dynamic::expand_octets(attribute, state)?;
+                    if !crate::special_use::SpecialUse::valid_attribute_syntax(&attribute) {
+                        return Err(ExecutionError::VariableRuntime);
+                    }
+                    let holders = state.queries.special_use_mailboxes(&attribute);
+                    if holders.is_empty() {
+                        if !super::validate::safe_name(&default_name) {
+                            return Err(ExecutionError::VariableRuntime);
+                        }
+                        (default_name, Some(attribute))
+                    } else {
+                        let chosen = match holders
+                            .iter()
+                            .find(|name| same_mailbox(name, &default_name))
+                        {
+                            Some(name) => name.clone(),
+                            None => holders
+                                .first()
+                                .cloned()
+                                .ok_or(ExecutionError::VariableRuntime)?,
+                        };
+                        (chosen, None)
+                    }
+                }
+                None => {
+                    if !super::validate::safe_name(&default_name) {
+                        return Err(ExecutionError::VariableRuntime);
+                    }
+                    (default_name, None)
+                }
+            };
             let flags = match target.flags.as_ref() {
                 Some(list) => flag_set(list, state)?,
                 None => state.flags.clone(),
@@ -302,6 +334,7 @@ fn apply(action: &Action, state: &mut ExecutionState<'_>) -> Result<(), Executio
             state.plan.folders.push(PlannedFolder {
                 name,
                 create: target.create,
+                special_use,
                 flags,
             });
         }
@@ -359,6 +392,14 @@ fn apply(action: &Action, state: &mut ExecutionState<'_>) -> Result<(), Executio
 
 fn variable_error(_error: VariableError) -> ExecutionError {
     ExecutionError::VariableRuntime
+}
+
+/// Сравнивает имена ящиков с учётом особого INBOX и NFC-канонизации.
+fn same_mailbox(left: &str, right: &str) -> bool {
+    if left.eq_ignore_ascii_case("INBOX") || right.eq_ignore_ascii_case("INBOX") {
+        return left.eq_ignore_ascii_case(right);
+    }
+    crate::unicode::nfc::normalize(left) == crate::unicode::nfc::normalize(right)
 }
 
 /// Разбирает flag-list с раскрытием Variables в точке действия.

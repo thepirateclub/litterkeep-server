@@ -84,6 +84,18 @@ pub(super) fn expand_octet_string(
     }
 }
 
+/// Раскрывает один octet string как UTF-8 текст runtime-аргумента.
+pub(super) fn expand_octet_text(
+    value: &[u8],
+    store: &VariableStore,
+    captures: &[Vec<u8>],
+    enabled: bool,
+) -> Result<String, ExecutionError> {
+    let expanded = expand_octet_string(value, store, captures, enabled)?;
+    let text = std::str::from_utf8(&expanded).map_err(|_| ExecutionError::VariableRuntime)?;
+    Ok(text.to_owned())
+}
+
 /// Раскрывает envelope-part string и сверяет результат с поддерживаемым enum.
 pub(super) fn expand_envelope_part(
     selector: &EnvelopePartSelector,

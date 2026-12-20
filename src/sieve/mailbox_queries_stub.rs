@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 pub(super) struct StubMailboxQueries {
     folders: Vec<String>,
     metadata: BTreeMap<(String, String), Vec<u8>>,
+    special_use: BTreeMap<String, String>,
 }
 
 impl StubMailboxQueries {
@@ -20,6 +21,16 @@ impl StubMailboxQueries {
     pub(super) fn with_annotation(mut self, mailbox: &str, entry: &str, value: &[u8]) -> Self {
         self.metadata
             .insert((mailbox.to_owned(), entry.to_owned()), value.to_vec());
+        self
+    }
+
+    /// Добавляет существующий ящик с special-use атрибутом.
+    pub(super) fn with_special_use(mut self, mailbox: &str, attribute: &str) -> Self {
+        if !self.folders.iter().any(|folder| folder == mailbox) {
+            self.folders.push(mailbox.to_owned());
+        }
+        self.special_use
+            .insert(mailbox.to_owned(), attribute.to_owned());
         self
     }
 }
@@ -40,6 +51,28 @@ impl MailboxQueries for StubMailboxQueries {
                     .get(&(mailbox.to_owned(), entry.clone()))
                     .map(|value| (entry.clone(), value.clone()))
             })
+            .collect()
+    }
+
+    fn mailbox_attributes(&mut self, mailbox: &str) -> Vec<String> {
+        if !self.mailbox_exists(mailbox) {
+            return Vec::new();
+        }
+        self.special_use
+            .get(mailbox)
+            .map(|attribute| vec![attribute.clone()])
+            .unwrap_or_default()
+    }
+
+    fn special_use_mailboxes(&mut self, attribute: &str) -> Vec<String> {
+        self.folders
+            .iter()
+            .filter(|folder| {
+                self.special_use
+                    .get(folder.as_str())
+                    .is_some_and(|value| value.eq_ignore_ascii_case(attribute))
+            })
+            .cloned()
             .collect()
     }
 }

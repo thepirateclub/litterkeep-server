@@ -22,7 +22,7 @@
 IANA registry и не заменяет отдельные acceptance для каждого расширения.
 
 Реальный `SIEVE` capability из `src/managesieve/session.rs`:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use`.
 Проверка capability unit-тестом подтверждает именно этот список. Расширение
 считается поддержанным только когда оно рекламируется и имеет parser,
 валидацию, typed execution semantics и профильные тесты.
@@ -49,7 +49,7 @@ capability, а внутренний профиль остаётся доступ
 | IMAP events | [RFC 6785](https://www.rfc-editor.org/rfc/rfc6785.html) | Не реализовано, не рекламируется | Требуется определённый event context для Sieve execution; сами IMAP-флаги уже даёт рекламируемое расширение `imap4flags`. |
 | `mailboxid` | [RFC 9042](https://www.rfc-editor.org/rfc/rfc9042.html) | Не реализовано, не рекламируется | Требуются устойчивые mailbox OBJECTID, `:mailboxid` у `fileinto` и `mailboxidexists`. |
 | Mailbox metadata | [RFC 5490](https://www.rfc-editor.org/rfc/rfc5490.html) | Реализовано, рекламируется: capability `mailbox` даёт `fileinto :create` и `mailboxexists`; `mboxmetadata` даёт `metadata` и `metadataexists` поверх долговечных аннотаций Store доставляемой учётной записи | Capability `servermetadata` из того же RFC, живой ManageSieve wire-прогон metadata-скрипта и клиентская совместимость остаются за пределами профиля. |
-| Special-use delivery | [RFC 8579](https://www.rfc-editor.org/rfc/rfc8579.html) | Не реализовано, не рекламируется | Требуются `specialuse`, `:specialuse` и согласование с typed special-use каталогом. |
+| Special-use delivery | [RFC 8579](https://www.rfc-editor.org/rfc/rfc8579.html) | Реализовано, рекламируется: `specialuse_exists` проверяет special-use атрибуты указанного ящика или ящиков учётной записи, а `fileinto :specialuse` выбирает ящик через типизированный каталог папок Store, предпочитает позиционный ящик по умолчанию, если атрибут назначен ему, и назначает атрибут ящику, созданному через `:create` после отката | Постоянные литералы атрибута проверяются при загрузке, поэтому недопустимый литерал отвергается раньше runtime-проверки RFC 8579 §4; подставленный шаблон проверяется во время выполнения. Живой ManageSieve wire-прогон и клиентская совместимость остаются за пределами профиля. |
 
 ### Позиция сервера и история реализации
 

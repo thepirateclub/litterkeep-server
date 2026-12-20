@@ -7,7 +7,7 @@
 ## The matrix format
 
 The full acceptance is in [`acceptance.tsv`](acceptance.tsv) - it is a TSV
-without escaping, 461 data rows plus the column header:
+without escaping, 462 data rows plus the column header:
 
 | Column | Value |
 |---|---|
@@ -21,7 +21,7 @@ The `status` values and their actual count in the current matrix:
 | Status | Count | Value |
 |---|---:|---|
 | `PASS` | 354 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 96 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
+| `PARTIAL` | 97 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
@@ -253,6 +253,35 @@ on Windows Rust 1.97.0: 1331 passed, 4 ignored. T469 stays PARTIAL: the parser,
 validation, bounded execution and the Store delivery are covered by tests, while an independent
 ManageSieve wire run of a metadata script, a third-party client and the
 `servermetadata` capability of RFC 5490 were not exercised.
+
+## Sieve special-use, T470
+
+Step 4 of the operations plan added the RFC 8579 `special-use` capability to the
+internal Sieve profile and the ManageSieve advertisement. `specialuse_exists`
+accepts an optional mailbox and a list of use-attr attributes: with a mailbox it
+is true only when that mailbox carries all listed attributes, without a mailbox
+it is true only when every listed attribute belongs to at least one account
+mailbox. `fileinto :specialuse` resolves the attribute through the typed Store
+folder catalog, must use the positional default mailbox when it carries the
+attribute, otherwise uses the first catalog mailbox carrying it, and after a
+fallback assigns the attribute to the mailbox created by `:create` when the
+attribute is one of the typed values. Constant attribute literals are checked
+on upload, and a template substituted under `variables` is checked at runtime.
+The advertised `SIEVE` capability is now
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use`.
+
+Covered by `src/sieve/special_use_tests.rs` (5 tests),
+`src/store/sieve_special_use_tests.rs` (4 tests through the real delivery path),
+the updated ManageSieve capability test and the affected parser suite. The
+2026-12-20 gate ran `cargo fmt --check`, strict
+`cargo clippy --locked --all-targets -- -D warnings` and the full library suite
+on Windows Rust 1.97.0: 1340 passed, 4 ignored. T470 stays PARTIAL: the
+plan-level fallback field is covered, while a Sieve-created folder with a known
+attribute cannot be reached through the public Store because default accounts
+recreate the five special-use folders; the Store `create_special_folder` path
+is covered by existing Store tests. An independent ManageSieve wire run of a
+special-use script and a third-party client were not exercised; the blackbox
+Python capability expectations were updated but not executed.
 
 ---
 

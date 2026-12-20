@@ -239,14 +239,9 @@ pub(super) fn mutated(
 }
 
 pub(super) fn special_use(value: Option<crate::store::SpecialUse>) -> &'static str {
-    match value {
-        Some(crate::store::SpecialUse::Inbox) | None => "",
-        Some(crate::store::SpecialUse::Sent) => "\\Sent",
-        Some(crate::store::SpecialUse::Drafts) => "\\Drafts",
-        Some(crate::store::SpecialUse::Trash) => "\\Trash",
-        Some(crate::store::SpecialUse::Junk) => "\\Junk",
-        Some(crate::store::SpecialUse::Archive) => "\\Archive",
-    }
+    value
+        .and_then(crate::store::SpecialUse::wire_attribute)
+        .unwrap_or("")
 }
 
 pub(super) fn quote(value: &str, mode: imap::tokenizer::StringMode) -> String {

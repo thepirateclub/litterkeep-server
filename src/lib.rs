@@ -98,6 +98,7 @@ pub mod sieve;
 pub mod smtp;
 pub(crate) mod smtp_reply_diagnostic;
 pub mod smtp_trace;
+pub mod special_use;
 pub mod storage_worker;
 pub mod store;
 #[cfg(unix)]

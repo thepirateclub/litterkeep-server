@@ -15,16 +15,7 @@ mod names;
 
 pub(super) const MAX_NAME: usize = 120;
 
-/// Семантика стандартной папки не выводится из локализованного имени.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SpecialUse {
-    Inbox,
-    Sent,
-    Drafts,
-    Trash,
-    Junk,
-    Archive,
-}
+pub use crate::special_use::SpecialUse;
 
 /// Стабильная запись каталога; filesystem key строится только из account и ID.
 #[derive(Clone, Debug, Eq, PartialEq)]

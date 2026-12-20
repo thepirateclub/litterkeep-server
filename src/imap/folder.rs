@@ -112,14 +112,7 @@ fn parse_use(tokens: &mut impl Iterator<Item = Token>) -> Option<crate::store::S
 }
 
 fn special_use(value: &str) -> Option<crate::store::SpecialUse> {
-    match value.to_ascii_uppercase().as_str() {
-        "\\SENT" => Some(crate::store::SpecialUse::Sent),
-        "\\DRAFTS" => Some(crate::store::SpecialUse::Drafts),
-        "\\TRASH" => Some(crate::store::SpecialUse::Trash),
-        "\\JUNK" => Some(crate::store::SpecialUse::Junk),
-        "\\ARCHIVE" => Some(crate::store::SpecialUse::Archive),
-        _ => None,
-    }
+    crate::store::SpecialUse::parse_attribute(value)
 }
 
 pub fn parse_delete(mut tokens: impl Iterator<Item = Token>) -> Command {

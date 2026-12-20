@@ -7,6 +7,9 @@ pub(super) fn action(action: &Action) -> Result<(), &'static str> {
     match action {
         Action::FileInto(target) => {
             validate_octets(&target.mailbox)?;
+            if let Some(attribute) = target.special_use.as_ref() {
+                validate_octets(attribute)?;
+            }
             match target.flags.as_ref() {
                 Some(flags) => octets(flags),
                 None => Ok(()),
@@ -81,6 +84,15 @@ pub(super) fn condition(value: &Condition) -> Result<(), &'static str> {
         } => {
             validate_octets(mailbox)?;
             octets(annotations)
+        }
+        Condition::SpecialUseExists {
+            mailbox,
+            attributes,
+        } => {
+            if let Some(mailbox) = mailbox {
+                validate_octets(mailbox)?;
+            }
+            octets(attributes)
         }
         Condition::HasFlag { flags, .. } => octets(flags),
         Condition::Not(nested) => condition(nested),

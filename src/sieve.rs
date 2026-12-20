@@ -55,6 +55,9 @@ mod parser_values;
 #[path = "sieve/redirect_limit_tests.rs"]
 mod redirect_limit_tests;
 #[cfg(test)]
+#[path = "sieve/special_use_tests.rs"]
+mod special_use_tests;
+#[cfg(test)]
 #[path = "sieve/tests.rs"]
 mod tests;
 #[path = "sieve/vacation_identity.rs"]

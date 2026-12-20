@@ -380,3 +380,7 @@ include!("sieve_origin_queue_tests.rs");
 #[cfg(test)]
 #[path = "sieve_metadata_tests.rs"]
 mod metadata_tests;
+
+#[cfg(test)]
+#[path = "sieve_special_use_tests.rs"]
+mod special_use_tests;

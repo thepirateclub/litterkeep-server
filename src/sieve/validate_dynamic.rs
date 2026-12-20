@@ -22,6 +22,7 @@ pub(super) fn has_string_selector(condition: &Condition) -> bool {
         | Condition::Size { .. }
         | Condition::MailboxExists(_)
         | Condition::MetadataExists { .. }
+        | Condition::SpecialUseExists { .. }
         | Condition::HasFlag { .. } => false,
     }
 }

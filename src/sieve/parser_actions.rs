@@ -15,6 +15,7 @@ mod variables_action;
 pub(super) fn fileinto(input: &mut VecDeque<Token>) -> Result<Action, &'static str> {
     let mut action = FileIntoAction {
         mailbox: Vec::new(),
+        special_use: None,
         copy: false,
         create: false,
         flags: None,
@@ -41,6 +42,13 @@ pub(super) fn fileinto(input: &mut VecDeque<Token>) -> Result<Action, &'static s
                 }
                 let _ = input.pop_front();
                 action.flags = Some(octet_string_list(input)?);
+            }
+            FileIntoTag::SpecialUse => {
+                if action.special_use.is_some() {
+                    return Err("duplicate sieve fileinto tag");
+                }
+                let _ = input.pop_front();
+                action.special_use = Some(one_octet_string(input)?);
             }
             FileIntoTag::Unknown if tag.starts_with(':') => {
                 return Err("unsupported sieve fileinto tag");

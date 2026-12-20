@@ -1,6 +1,6 @@
 //! Подготовка безопасного Sieve delivery plan и его fallback диагностики.
 
-use super::super::{Store, sieve_diagnostics};
+use super::super::{SpecialUse, Store, sieve_diagnostics};
 use crate::sieve;
 use std::io;
 
@@ -55,6 +55,28 @@ impl sieve::MailboxQueries for StoreMailboxQueries<'_> {
         self.store
             .mailbox_metadata(self.account, mailbox, entries)
             .unwrap_or_default()
+    }
+
+    fn mailbox_attributes(&mut self, mailbox: &str) -> Vec<String> {
+        self.store
+            .folder_special_use(self.account, mailbox)
+            .and_then(SpecialUse::wire_attribute)
+            .map(|attribute| vec![attribute.to_owned()])
+            .unwrap_or_default()
+    }
+
+    fn special_use_mailboxes(&mut self, attribute: &str) -> Vec<String> {
+        let Some(wanted) = SpecialUse::parse_attribute(attribute) else {
+            return Vec::new();
+        };
+        match self.store.folders(self.account) {
+            Ok(folders) => folders
+                .into_iter()
+                .filter(|folder| folder.special_use == Some(wanted))
+                .map(|folder| folder.name)
+                .collect(),
+            Err(_) => Vec::new(),
+        }
     }
 }
 

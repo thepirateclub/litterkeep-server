@@ -7,6 +7,8 @@ use crate::sieve::matching::{self, MatchOutcome};
 use crate::sieve::variables::VariableStore;
 #[path = "execution_condition_metadata.rs"]
 mod metadata;
+#[path = "execution_condition_special_use.rs"]
+mod special_use;
 #[path = "execution_condition_variables.rs"]
 mod variable_arguments;
 
@@ -182,6 +184,17 @@ pub(super) fn matches(
         } => metadata::metadata_exists(
             mailbox,
             annotations,
+            context.variables_enabled,
+            store,
+            variables,
+            queries,
+        ),
+        Condition::SpecialUseExists {
+            mailbox,
+            attributes,
+        } => special_use::exists(
+            mailbox.as_deref(),
+            attributes,
             context.variables_enabled,
             store,
             variables,

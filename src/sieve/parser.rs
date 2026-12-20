@@ -54,6 +54,7 @@ fn capability(value: String) -> Capability {
         CapabilityWord::Mailbox => Capability::Mailbox,
         CapabilityWord::Imap4Flags => Capability::Imap4Flags,
         CapabilityWord::MboxMetadata => Capability::MboxMetadata,
+        CapabilityWord::SpecialUse => Capability::SpecialUse,
         _ => Capability::Unsupported(value),
     }
 }
@@ -143,6 +144,7 @@ fn condition(input: &mut VecDeque<Token>) -> Result<Condition, &'static str> {
         TestWord::MailboxExists => Ok(Condition::MailboxExists(one_octet_string(input)?)),
         TestWord::Metadata => metadata(input),
         TestWord::MetadataExists => metadata_exists(input),
+        TestWord::SpecialUseExists => special_use_exists(input),
         TestWord::Not => Ok(Condition::Not(Box::new(condition(input)?))),
         TestWord::AllOf => conditions(input, Condition::AllOf),
         TestWord::AnyOf => conditions(input, Condition::AnyOf),
@@ -171,6 +173,20 @@ fn metadata_exists(input: &mut VecDeque<Token>) -> Result<Condition, &'static st
     Ok(Condition::MetadataExists {
         mailbox: one_octet_string(input)?,
         annotations: octet_string_list(input)?,
+    })
+}
+
+/// RFC 8579 `specialuse_exists` допускает необязательный mailbox.
+fn special_use_exists(input: &mut VecDeque<Token>) -> Result<Condition, &'static str> {
+    let mailbox = match (input.front(), input.get(1)) {
+        (Some(Token::String(_)), Some(Token::String(_) | Token::OpenList)) => {
+            Some(one_octet_string(input)?)
+        }
+        _ => None,
+    };
+    Ok(Condition::SpecialUseExists {
+        mailbox,
+        attributes: octet_string_list(input)?,
     })
 }
 

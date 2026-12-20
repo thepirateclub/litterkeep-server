@@ -39,7 +39,7 @@ Review date: **2026-12-20**. Sources: `README.md`, `docs/imap-profile.md`,
 | IMAP UTF8=ONLY (RFC 9755) | **PARTIAL** | Strict process profile via `imap_utf8_only = true`: CAPABILITY carries `IMAP4rev1` and `UTF8=ONLY` only; after authentication the gate answers `NO [CANNOT] ENABLE UTF8=ACCEPT required` until `ENABLE UTF8=ACCEPT`; modified UTF-7 is not decoded. Unit tests and the same live wire run (profile `utf8-only`, matrix T468); the gate starts after authentication and third-party clients were not tested | [imap-profile](docs/imap-profile.md) |
 | POP3 | **PASS** | STARTTLS/STLS and implicit TLS, `USER`/`PASS`, `RETR`/`DELE`, maildrop leases, UIDL across a restart | [protocol-coverage](docs/protocol-coverage.md#pop3) |
 | ManageSieve | **PASS** | STARTTLS, SASL PLAIN, SCRAM-SHA-1, SCRAM-SHA-256, SCRAM-SHA-256-PLUS, `CHECKSCRIPT`/`PUTSCRIPT`/`LISTSCRIPTS`/`GETSCRIPT`/`SETACTIVE`/`DELETESCRIPT`/`RENAMESCRIPT`, literals | [sieve-coverage](docs/sieve-coverage.md) |
-| Sieve | **PARTIAL** | Basic RFC 5228 profile, `fileinto`, `redirect`, `keep`/`discard`, header/address/size tests, diagnostics; RFC 5490 `mailbox` and `mboxmetadata` (`fileinto :create`, `mailboxexists`, `metadata`, `metadataexists`) are advertised. The internal RFC 5229 profile and RFC 5228 `encoded-character` decoding are implemented but **not advertised** | [sieve-coverage](docs/sieve-coverage.md), [audit](docs/sieve-extension-audit.md) |
+| Sieve | **PARTIAL** | Basic RFC 5228 profile, `fileinto`, `redirect`, `keep`/`discard`, header/address/size tests, diagnostics; RFC 5490 `mailbox` and `mboxmetadata` (`fileinto :create`, `mailboxexists`, `metadata`, `metadataexists`) and RFC 8579 `special-use` (`specialuse_exists`, `fileinto :specialuse`) are advertised. The internal RFC 5229 profile and RFC 5228 `encoded-character` decoding are implemented but **not advertised** | [sieve-coverage](docs/sieve-coverage.md), [audit](docs/sieve-extension-audit.md) |
 | Filesystem storage | **PASS** | `litterkeep-store-v2` format, durable journals, atomic blob publication, recovery, `check`, `backup`, `restore` | [storage-format](docs/storage-format.md) |
 | Outgoing delivery | **PASS** | Durable queue, single-flight scheduler on Linux, retry policy, local DSN after a permanent failure, TLS route with a pinned SAN and CA. Verified against an explicit relay peer; delivery over the public internet was not tested | [protocol-coverage](docs/protocol-coverage.md#outbound-smtp) |
 | Outgoing MX routing | **PARTIAL** | MX resolver and route selection: `/etc/resolv.conf` nameservers and options, MX sort by preference, CNAME chain, A/AAAA fallback, null MX, failover only on a connection error, at most 8 route pools. Covered by unit tests and a live run against a local stub resolver and a local stub MX (`tests/blackbox/mx_outbound_acceptance.py`, 5 checks, preference order and failover after a refused connection); delivery to a real remote MX was not tested | [operations](docs/operations.md#incoming-mx-and-mx-routing) |
@@ -57,12 +57,12 @@ Review date: **2026-12-20**. Sources: `README.md`, `docs/imap-profile.md`,
 
 ## Acceptance in numbers
 
-The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 461 checks:
+The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 462 checks:
 
 | Status | Count | Meaning |
 |---|---:|---|
 | `PASS` | 354 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 96 | Only part of the boundary is confirmed, the rest is named explicitly |
+| `PARTIAL` | 97 | Only part of the boundary is confirmed, the rest is named explicitly |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
@@ -162,11 +162,20 @@ implemented.
 ### Sieve
 
 The advertised capability is strictly limited to:
-`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata`.
+`fileinto subaddress envelope copy vacation vacation-seconds imap4flags mailbox mboxmetadata special-use`.
 
 RFC 5490 `mailbox` and `mboxmetadata` are advertised: `fileinto :create`,
 `mailboxexists`, `metadata` and `metadataexists` read the Store folder catalog
 and the durable mailbox annotations of the delivering account.
+
+RFC 8579 `special-use` is advertised as well: `specialuse_exists` tests the
+special-use attributes of a named mailbox or of any mailbox of the account, and
+`fileinto :specialuse` selects a mailbox by the typed special-use attribute of
+the Store folder catalog, keeps the positional default mailbox when it carries
+the attribute, and assigns the attribute to a mailbox created by `:create`
+after a fallback. Constant attribute literals are validated on upload; a script
+with `variables` may substitute the attribute and the result is checked at
+runtime.
 
 The RFC 5229 profile is implemented internally but **not advertised**: `set`,
 the `string` test, modifiers, expansion of variables into condition and action
@@ -292,7 +301,6 @@ Delivery to a public MX over the internet was not verified.
 | Sieve `reject`, `ereject` | RFC 5429 | Sieve evaluation before SMTP accepts DATA; a post-accept DSN is not equivalent to `ereject` |
 | Sieve IMAP events | RFC 6785 | A defined event context for the Sieve execution |
 | Sieve `mailboxid` | RFC 9042 | Stable mailbox OBJECTIDs, `:mailboxid` on `fileinto` and `mailboxidexists` |
-| Sieve special-use delivery | RFC 8579 | `specialuse`, `:specialuse` and agreement with the typed special-use catalog |
 
 The full inventory with the next necessary boundary for each extension is in
 [`docs/sieve-extension-audit.md`](docs/sieve-extension-audit.md).
