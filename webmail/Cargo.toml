@@ -1,0 +1,30 @@
+[package]
+name = "litterkeep-webmail"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+description = "Webmail service for litterkeep-server: JSON API over IMAP, SMTP and ManageSieve."
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "litterkeep-webmail"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.8.9"
+litterkeep-server = { path = ".." }
+ring = "0.17.14"
+rustls = { version = "0.23.45", default-features = false, features = ["std", "ring", "tls12"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tokio = { version = "1.55.0", default-features = false, features = ["rt-multi-thread", "macros", "net", "time", "signal", "io-util", "sync"] }
+
+[dev-dependencies]
+tower = { version = "0.5.3", features = ["util"] }
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = "warn"

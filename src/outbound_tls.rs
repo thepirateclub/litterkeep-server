@@ -172,7 +172,7 @@ pub fn deliver(
     Ok(outcome)
 }
 
-pub(crate) fn client_config(ca_der: &[u8]) -> io::Result<Arc<ClientConfig>> {
+pub fn client_config(ca_der: &[u8]) -> io::Result<Arc<ClientConfig>> {
     let mut roots = RootCertStore::empty();
     roots
         .add(CertificateDer::from(ca_der.to_vec()))

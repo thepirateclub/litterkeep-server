@@ -1,0 +1,5 @@
+//! Веб-почта: JSON API поверх IMAP, SMTP и ManageSieve.
+
+#![deny(unsafe_code)]
+
+pub mod api;
