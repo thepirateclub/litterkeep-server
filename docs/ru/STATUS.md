@@ -136,7 +136,10 @@ RFC 9208 QUOTA и RFC 5464 METADATA тоже обслуживаются, в на
 `SETQUOTA` всегда отвергается, а `GETMETADATA`/`SETMETADATA` без options работают
 по entry `/private/` и `/shared/` durable журнала `LKMD` v1. Оба покрыты
 wire-тестами `src/reactor/imap_quota_tests.rs` и
-`src/reactor/imap_metadata_tests.rs`; независимый сетевой прогон не зафиксирован.
+`src/reactor/imap_metadata_tests.rs`; независимый живой сетевой прогон
+(`tests/blackbox/imap_quota_metadata_acceptance.py`) проверил отчёт квоты, отказ
+`SETQUOTA`, APPEND сверх квоты с неизменным использованием, лимиты metadata,
+удаление и сохранность после перезапуска.
 
 ### POP3
 

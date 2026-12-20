@@ -137,8 +137,10 @@ form: `GETQUOTAROOT`/`GETQUOTA` with the `STORAGE` resource on the root `""`,
 `SETQUOTA` always refused, and `GETMETADATA`/`SETMETADATA` without options over
 the `/private/` and `/shared/` entries of a durable `LKMD` v1 journal. Both are
 covered by wire tests in `src/reactor/imap_quota_tests.rs` and
-`src/reactor/imap_metadata_tests.rs`; an independent network run was not
-recorded.
+`src/reactor/imap_metadata_tests.rs`; an independent live network run
+(`tests/blackbox/imap_quota_metadata_acceptance.py`) checked the quota report,
+the refusal of `SETQUOTA`, APPEND beyond the quota with unchanged usage, the
+metadata limits, deletion and durability across a restart.
 
 ### POP3
 
