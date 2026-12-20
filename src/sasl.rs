@@ -68,7 +68,7 @@ pub fn encode_plain(account: &str, password: &[u8]) -> String {
 }
 
 /// Строит стандартный base64 без переноса строк для SASL command argument.
-pub(crate) fn encode_base64(input: &[u8]) -> String {
+pub fn encode_base64(input: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut output = String::with_capacity(input.len().div_ceil(3).saturating_mul(4));
     for chunk in input.chunks(3) {

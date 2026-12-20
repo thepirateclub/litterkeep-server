@@ -3,6 +3,7 @@
 #![deny(unsafe_code)]
 
 pub mod api;
+pub mod compose;
 pub mod config;
 pub mod imap;
 pub mod mime_view;

@@ -139,7 +139,7 @@ mod parameters_tests;
 #[path = "mime/quoted_printable.rs"]
 pub mod quoted_printable;
 #[path = "mime/quoted_printable_encode.rs"]
-pub(crate) mod quoted_printable_encode;
+pub mod quoted_printable_encode;
 #[cfg(test)]
 #[path = "mime/quoted_printable_rfc_tests.rs"]
 mod quoted_printable_rfc_tests;
