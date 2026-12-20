@@ -375,8 +375,13 @@ litterkeep-server dkim-sign <key.pem> <selector> <domain> <message-file> <output
 `DKIM sign ok selector=<selector> domain=<domain>`.
 
 Verified by unit tests in `src/dkim/tests.rs`: key loading, the DNS record, the
-header canonicalisation and the signature. Verification by an independent
-checker and a live delivery with signature validation were not recorded.
+header canonicalisation and the signature. A live run of 2026-12-20 delivered a
+message through an active Sieve `redirect` to a local SMTP sink
+(`tests/blackbox/smtp_sink.py`) and checked the received signature with an
+independent verifier (`tests/blackbox/dkim_verify.py`, RFC 6376 relaxed/relaxed
+and the public key from `dkim-record`): the signature is valid and a modified
+body fails on `bh`. Key rotation and validation by a real receiving MTA were not
+exercised.
 
 ## Hooks
 
