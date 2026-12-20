@@ -9,6 +9,7 @@ use std::io::{self, BufReader, Write};
 pub mod fetch;
 pub mod item;
 pub mod mailbox;
+pub mod message;
 mod reader;
 
 use reader::Event;
