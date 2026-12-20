@@ -6,14 +6,22 @@ use crate::session::SessionStore;
 use axum::Router;
 
 mod auth;
+mod drafts;
+mod filters;
+mod flags;
 mod mailboxes;
 mod messages;
+mod send;
 pub mod upstream;
+
+#[cfg(test)]
+#[path = "write_tests.rs"]
+mod write_tests;
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post, put};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -42,6 +50,21 @@ pub fn router(state: AppState) -> Router {
         .merge(mailboxes::routes())
         .merge(messages::routes())
         .route("/healthz", get(health))
+        .route("/api/messages", post(send::send_message))
+        .route("/api/drafts", post(drafts::create_draft))
+        .route(
+            "/api/drafts/{mailbox}/{uid}",
+            put(drafts::update_draft).delete(drafts::delete_draft),
+        )
+        .route(
+            "/api/mailboxes/{name}/messages/{uid}/flags",
+            post(flags::set_flags),
+        )
+        .route(
+            "/api/mailboxes/{name}/messages/{uid}/move",
+            post(flags::move_message),
+        )
+        .route("/api/filters", get(filters::list_filters))
         .fallback(static_file)
         .layer(DefaultBodyLimit::max(limit))
         .with_state(state)

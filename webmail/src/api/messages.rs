@@ -2,6 +2,7 @@
 
 use super::AppState;
 use super::auth::Auth;
+use super::flags;
 use super::upstream::with_client;
 use crate::error::ApiError;
 use crate::imap::ImapError;
@@ -100,7 +101,10 @@ pub fn attachment_headers(
 /// Маршруты письма и вложений.
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/api/mailboxes/{name}/messages/{uid}", get(get_message))
+        .route(
+            "/api/mailboxes/{name}/messages/{uid}",
+            get(get_message).delete(flags::delete_message),
+        )
         .route(
             "/api/mailboxes/{name}/messages/{uid}/parts/{section}",
             get(get_attachment),
