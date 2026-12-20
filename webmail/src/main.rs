@@ -16,7 +16,8 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    if let Err(error) = axum::serve(listener, litterkeep_webmail::api::router()).await {
+    let state = litterkeep_webmail::api::AppState::new(config);
+    if let Err(error) = axum::serve(listener, litterkeep_webmail::api::router(state)).await {
         eprintln!("litterkeep-webmail: server stopped: {error}");
         return ExitCode::FAILURE;
     }
