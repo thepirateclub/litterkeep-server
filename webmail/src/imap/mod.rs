@@ -2,12 +2,13 @@
 
 use crate::config::{Endpoint, Timeouts, TlsMode};
 use crate::net::{self, Stream, TlsConfig};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::fmt;
 use std::io::{self, BufReader, Write};
 
 pub mod fetch;
 pub mod item;
+pub mod mailbox;
 mod reader;
 
 use reader::Event;
@@ -237,6 +238,32 @@ fn collect_untagged(untagged: &mut Vec<Untagged>, line: String, literals: Vec<Ve
     for literal in literals {
         untagged.push(Untagged::Literal(literal));
     }
+}
+
+/// Строка untagged-ответа и очередь её литералов.
+type ResponseLine = (String, VecDeque<Vec<u8>>);
+
+/// Пары «строка и её литералы» из untagged-списка ответа.
+fn response_lines(response: &Response) -> Result<Vec<ResponseLine>, ImapError> {
+    let mut lines = Vec::new();
+    let mut index = 0;
+    while let Some(Untagged::Line(line)) = response.untagged.get(index) {
+        let expected = line.matches('\0').count();
+        index += 1;
+        let mut literals = VecDeque::with_capacity(expected);
+        while literals.len() < expected {
+            let Some(Untagged::Literal(bytes)) = response.untagged.get(index) else {
+                return Err(protocol("IMAP literal count mismatch"));
+            };
+            literals.push_back(bytes.clone());
+            index += 1;
+        }
+        lines.push((line.clone(), literals));
+    }
+    if response.untagged.get(index).is_some() {
+        return Err(protocol("IMAP literal without a line"));
+    }
+    Ok(lines)
 }
 
 /// Экранирует строку в IMAP quoted string и отвергает управляющие символы.
