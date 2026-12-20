@@ -4,11 +4,12 @@ Part of the webmail implementation plan. Read [README.md](README.md) first: it h
 
 **Files:**
 - Create: `deploy/webmail/Dockerfile`, `deploy/webmail/compose.yaml`, `deploy/webmail/.env.example`
+- Change: `.dockerignore` (exclude `webmail-ui/node_modules` and `webmail-ui/dist` from the build context)
 
 **Interfaces:**
 - Consumes: `litterkeep-webmail` from `webmail/` (T1-T18), the `WEBMAIL_*` variables (T2), `/healthz` (T1); the Vite project `webmail-ui/` with `package-lock.json` and `npm run build` (F1).
 - Produces: image `litterkeep-webmail:local` with `/usr/local/bin/litterkeep-webmail` and `/srv/webmail`; compose service `webmail`; `.env.example` with `WEBMAIL_*` variables.
-- Notes: the compose build context is `../..` (repository root), because the Dockerfile copies the whole repository; `build: .` would point at `deploy/webmail` and could not copy any source. The `ui` stage needs `webmail-ui/` from F1: run the image build after F1 or repeat it in F6.
+- Notes: the compose build context is `../..` (repository root), because the Dockerfile copies `Cargo.toml`, `Cargo.lock`, `src`, `webmail` and `webmail-ui` from the repository root; `build: .` would point at `deploy/webmail` and could not copy any source. The `ui` stage needs `webmail-ui/` from F1: run the image build after F1 or repeat it in F6.
 
 - [ ] **Step 1: Write the Dockerfile, the compose file and the environment template**
 

@@ -4,11 +4,12 @@
 
 **Файлы:**
 - Создать: `deploy/webmail/Dockerfile`, `deploy/webmail/compose.yaml`, `deploy/webmail/.env.example`
+- Изменить: `.dockerignore` (исключить `webmail-ui/node_modules` и `webmail-ui/dist` из контекста сборки)
 
 **Интерфейсы:**
 - Использует: `litterkeep-webmail` из `webmail/` (T1-T18), переменные `WEBMAIL_*` (T2), `/healthz` (T1); проект Vite `webmail-ui/` с `package-lock.json` и `npm run build` (F1).
 - Предоставляет: образ `litterkeep-webmail:local` с `/usr/local/bin/litterkeep-webmail` и `/srv/webmail`; сервис compose `webmail`; `.env.example` с переменными `WEBMAIL_*`.
-- Примечания: контекст сборки compose - `../..` (корень репозитория), потому что Dockerfile копирует весь репозиторий; `build: .` указывал бы на `deploy/webmail` и не мог бы скопировать исходники. Стадии `ui` нужен `webmail-ui/` из F1: запустите сборку образа после F1 или повторите её в F6.
+- Примечания: контекст сборки compose - `../..` (корень репозитория), потому что Dockerfile копирует из корня репозитория `Cargo.toml`, `Cargo.lock`, `src`, `webmail` и `webmail-ui`; `build: .` указывал бы на `deploy/webmail` и не мог бы скопировать исходники. Стадии `ui` нужен `webmail-ui/` из F1: запустите сборку образа после F1 или повторите её в F6.
 
 - [ ] **Шаг 1: Написать Dockerfile, файл compose и шаблон окружения**
 
