@@ -170,14 +170,14 @@ fn parse_select(
     read_only: bool,
     mode: StringMode,
 ) -> Command {
-    let Some(mailbox) =
-        next_astring(tokens).and_then(|value| super::folder::mailbox_with_mode(value, mode))
+    let Some((mailbox, oldname)) =
+        next_astring(tokens).and_then(|value| super::folder::mailbox_with_origin(value, mode))
     else {
         return Command::Unsupported;
     };
     match read_only {
-        true => Command::Examine { mailbox },
-        false => Command::Select { mailbox },
+        true => Command::Examine { mailbox, oldname },
+        false => Command::Select { mailbox, oldname },
     }
 }
 

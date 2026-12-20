@@ -12,6 +12,8 @@ mod imap_list_dispatch;
 pub(super) mod imap_search_error;
 #[path = "imap_search_response.rs"]
 pub(super) mod imap_search_response;
+#[path = "imap_utf8_only.rs"]
+pub(super) mod imap_utf8_only;
 #[path = "imap_protocol_invalid_utf8.rs"]
 mod invalid_utf8;
 
@@ -40,6 +42,9 @@ pub(super) fn line(
         None => imap::parse_with_mode(command, session.imap_string_mode),
     };
     if imap_search_error::reject_utf8_charset(session, &parsed.tag, &parsed.command)? {
+        return Ok(());
+    }
+    if imap_utf8_only::reject_before_enable(session, &parsed.tag, &parsed.command)? {
         return Ok(());
     }
     match parsed.command {
@@ -216,7 +221,12 @@ pub(super) fn line(
             false,
             Some(sequence_set),
         )?,
-        imap::Command::Check => imap_check::execute(session, parsed.tag)?,
+        imap::Command::Check => match session.imap_rev2 {
+            true => session.push(
+                format!("{} BAD CHECK is not supported in IMAP4rev2\r\n", parsed.tag).as_bytes(),
+            )?,
+            false => imap_check::execute(session, parsed.tag)?,
+        },
         imap::Command::Copy {
             transfer,
             addressing,
@@ -235,11 +245,13 @@ pub(super) fn line(
             owners,
             request_id,
         )?,
-        imap::Command::Select { mailbox } => imap_select::queue(
-            session, parsed.tag, mailbox, false, slot, generation, worker, owners, request_id,
+        imap::Command::Select { mailbox, oldname } => imap_select::queue(
+            session, parsed.tag, mailbox, oldname, false, slot, generation, worker, owners,
+            request_id,
         )?,
-        imap::Command::Examine { mailbox } => imap_select::queue(
-            session, parsed.tag, mailbox, true, slot, generation, worker, owners, request_id,
+        imap::Command::Examine { mailbox, oldname } => imap_select::queue(
+            session, parsed.tag, mailbox, oldname, true, slot, generation, worker, owners,
+            request_id,
         )?,
         imap::Command::Fetch {
             addressing,

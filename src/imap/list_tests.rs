@@ -58,6 +58,58 @@ fn list_return_options_are_typed_and_deduplicated() {
     );
 }
 
+/// LIST-EXTENDED принимает несколько шаблонов и отвергает пустой список.
+#[test]
+fn list_extended_multi_pattern_is_unioned() {
+    assert_eq!(
+        parse("a LIST \"\" (INBOX \"Sent/%\") RETURN (SUBSCRIBED)\r\n").command,
+        Command::List {
+            pattern: ListPattern::Union(vec![
+                ListPattern::Exact("INBOX".into()),
+                ListPattern::Wildcard("Sent/%".into()),
+            ]),
+            returns: ListReturnOptions {
+                subscribed: true,
+                ..ListReturnOptions::default()
+            },
+        }
+    );
+    assert_eq!(
+        parse("a LIST \"\" (\"\" \"INBOX\" \"\")\r\n").command,
+        Command::List {
+            pattern: ListPattern::Union(vec![ListPattern::Exact("INBOX".into())]),
+            returns: ListReturnOptions::default(),
+        }
+    );
+    assert_eq!(parse("a LIST \"\" ()\r\n").command, Command::Unsupported);
+    assert_eq!(
+        parse("a LSUB \"\" (INBOX Drafts)\r\n").command,
+        Command::Unsupported
+    );
+}
+
+/// Недекодируемый legacy pattern молча игнорируется, а не валит команду в BAD.
+#[test]
+fn legacy_list_undecodable_pattern_is_silently_ignored() {
+    assert_eq!(
+        parse("a LIST \"\" \"&A-\"\r\n").command,
+        Command::List {
+            pattern: ListPattern::Union(Vec::new()),
+            returns: ListReturnOptions::default(),
+        }
+    );
+    assert_eq!(
+        parse("a LIST \"\" (\"&A-\" \"INBOX\")\r\n").command,
+        Command::List {
+            pattern: ListPattern::Union(vec![
+                ListPattern::Union(Vec::new()),
+                ListPattern::Exact("INBOX".into()),
+            ]),
+            returns: ListReturnOptions::default(),
+        }
+    );
+}
+
 /// Не реализованные return data items отвергаются, а не игнорируются.
 #[test]
 fn unsupported_list_return_option_is_rejected() {

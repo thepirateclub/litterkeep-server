@@ -106,6 +106,7 @@ fn inbox_is_typed_case_insensitively() {
         parse("a6 EXAMINE inbox\r\n").command,
         Command::Examine {
             mailbox: MailboxName::Inbox,
+            oldname: None,
         }
     );
 }

@@ -15,7 +15,8 @@ fn select_mailbox_uses_explicit_utf8_accept_mode() {
     assert_eq!(
         parse_with_mode(wire, StringMode::Utf8Accept).command,
         Command::Select {
-            mailbox: MailboxName::Named("日本語/Invoices".into())
+            mailbox: MailboxName::Named("日本語/Invoices".into()),
+            oldname: None,
         }
     );
 }
@@ -86,6 +87,37 @@ fn mailbox_command_families_share_the_explicit_utf8_mode() {
         parse_with_mode("a LSUB \"日本語/旅行/\" %\r\n", mode).command,
         Command::Lsub {
             pattern: super::folder::ListPattern::Wildcard("日本語/旅行/%".into()),
+        }
+    );
+}
+
+/// NFC-нормализация SELECT/EXAMINE сохраняет исходное написание для OLDNAME.
+#[test]
+fn denormalized_select_and_examine_keep_supplied_name_as_oldname() {
+    let decomposed = "cafe\u{0301}";
+    assert_eq!(
+        parse_with_mode(
+            &format!("a SELECT \"{decomposed}\"\r\n"),
+            StringMode::Utf8Accept
+        )
+        .command,
+        Command::Select {
+            mailbox: MailboxName::Named("caf\u{00e9}".into()),
+            oldname: Some(decomposed.into()),
+        }
+    );
+    assert_eq!(
+        parse_with_mode("a EXAMINE \"caf\u{00e9}\"\r\n", StringMode::Utf8Accept).command,
+        Command::Examine {
+            mailbox: MailboxName::Named("caf\u{00e9}".into()),
+            oldname: None,
+        }
+    );
+    assert_eq!(
+        parse("a SELECT \"INBOX\"\r\n").command,
+        Command::Select {
+            mailbox: MailboxName::Inbox,
+            oldname: None,
         }
     );
 }

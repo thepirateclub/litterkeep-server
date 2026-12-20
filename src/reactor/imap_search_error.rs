@@ -43,9 +43,10 @@ pub(super) fn reject_utf8_charset(
     tag: &str,
     command: &imap::Command,
 ) -> io::Result<bool> {
-    match (session.imap_string_mode, command) {
+    match (session.imap_string_mode, session.imap_rev2, command) {
         (
             imap::tokenizer::StringMode::Utf8Accept,
+            false,
             imap::Command::Search {
                 charset_explicit: true,
                 result,

@@ -254,8 +254,26 @@ pub(super) fn quote(value: &str, mode: imap::tokenizer::StringMode) -> String {
         imap::tokenizer::StringMode::Legacy => crate::imap::modified_utf7::encode(value),
         imap::tokenizer::StringMode::Utf8Accept => crate::unicode::nfc::normalize(value),
     };
-    let escaped = encoded.replace('\\', "\\\\").replace('"', "\\\"");
-    format!("\"{escaped}\"")
+    format!("\"{}\"", escape(&encoded))
+}
+
+/// Эхо исходного письма клиента без NFC-нормализации для OLDNAME.
+pub(super) fn quote_verbatim(value: &str) -> String {
+    format!("\"{}\"", escape(value))
+}
+
+/// OLDNAME входит в IMAP4rev2 и не добавляется в ответы rev1-клиентам.
+pub(super) fn oldname_item(rev2: bool, supplied: Option<&str>) -> String {
+    match (rev2, supplied) {
+        (true, Some(value)) => {
+            format!(" (\"OLDNAME\" ({}))", quote_verbatim(value))
+        }
+        _ => String::new(),
+    }
+}
+
+fn escape(value: &str) -> String {
+    value.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
 #[cfg(test)]

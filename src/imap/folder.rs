@@ -14,6 +14,8 @@ pub enum ListPattern {
     OneLevel,
     Exact(String),
     Wildcard(String),
+    /// Несколько шаблонов LIST-EXTENDED; имя подходит при совпадении любого.
+    Union(Vec<ListPattern>),
 }
 
 /// Критерии выбора initial extended LIST после сетевого парсинга.
@@ -191,17 +193,28 @@ pub(super) fn mailbox_with_mode(
     value: String,
     mode: super::tokenizer::StringMode,
 ) -> Option<MailboxName> {
-    let decoded = match mode {
-        super::tokenizer::StringMode::Legacy => super::modified_utf7::decode(&value).ok()?,
+    mailbox_with_origin(value, mode).map(|(mailbox, _)| mailbox)
+}
+
+/// Сохраняет исходное написание, если NFC-нормализация изменила UTF-8 имя.
+pub(super) fn mailbox_with_origin(
+    value: String,
+    mode: super::tokenizer::StringMode,
+) -> Option<(MailboxName, Option<String>)> {
+    let (decoded, origin) = match mode {
+        super::tokenizer::StringMode::Legacy => (super::modified_utf7::decode(&value).ok()?, None),
         super::tokenizer::StringMode::Utf8Accept => {
             super::mailbox_utf8::validate(&value).ok()?;
-            crate::unicode::nfc::normalize(&value)
+            let normalized = crate::unicode::nfc::normalize(&value);
+            let origin = (normalized != value).then_some(value);
+            (normalized, origin)
         }
     };
-    match decoded.to_ascii_uppercase().as_str() {
-        "INBOX" => Some(MailboxName::Inbox),
-        _ => Some(MailboxName::Named(decoded)),
-    }
+    let mailbox = match decoded.to_ascii_uppercase().as_str() {
+        "INBOX" => MailboxName::Inbox,
+        _ => MailboxName::Named(decoded),
+    };
+    Some((mailbox, origin))
 }
 
 fn next_text(tokens: &mut impl Iterator<Item = Token>) -> Option<String> {

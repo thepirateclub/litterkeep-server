@@ -3,8 +3,18 @@
 use super::*;
 
 /// Единый ответ COPY/MOVE, когда destination нельзя разрешить в Store.
-pub(super) fn destination_missing(session: &mut Session, tag: String) -> io::Result<()> {
-    session.push(format!("{tag} NO [TRYCREATE] COPY destination unavailable\r\n").as_bytes())
+pub(super) fn destination_missing(
+    session: &mut Session,
+    tag: String,
+    transfer: imap::Transfer,
+) -> io::Result<()> {
+    session.push(
+        format!(
+            "{tag} NO [TRYCREATE] {} destination unavailable\r\n",
+            verb(transfer)
+        )
+        .as_bytes(),
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -148,22 +158,26 @@ pub(super) fn completed(
         Ok(destination_uids) => {
             let source = sequence_set(&source_uids);
             let destination = sequence_set(&destination_uids);
-            if matches!(transfer, imap::Transfer::Move) {
-                for uid in &source_uids {
-                    session.saved_search_uids.remove(uid);
+            let copyuid = format!("[COPYUID 1 {source} {destination}]");
+            match transfer {
+                imap::Transfer::Copy => session.push(
+                    format!("{tag} OK {copyuid} {} completed\r\n", verb(transfer)).as_bytes(),
+                ),
+                imap::Transfer::Move => {
+                    // RFC 9051 §6.4.8 требует untagged OK с COPYUID до EXPUNGE.
+                    session.push(format!("* OK {copyuid}\r\n").as_bytes())?;
+                    for uid in &source_uids {
+                        session.saved_search_uids.remove(uid);
+                        session.selected_recent.remove(uid);
+                    }
+                    for number in source_sequences {
+                        session.push(format!("* {number} EXPUNGE\r\n").as_bytes())?;
+                    }
+                    session.selected_exists =
+                        session.selected_exists.saturating_sub(source_uids.len());
+                    session.push(format!("{tag} OK MOVE completed\r\n").as_bytes())
                 }
-                for number in source_sequences {
-                    session.push(format!("* {number} EXPUNGE\r\n").as_bytes())?;
-                }
-                session.selected_exists = session.selected_exists.saturating_sub(source_uids.len());
             }
-            session.push(
-                format!(
-                    "{tag} OK [COPYUID 1 {source} {destination}] {} completed\r\n",
-                    verb(transfer)
-                )
-                .as_bytes(),
-            )
         }
         Err(_) => session.push(format!("{tag} NO {} failed\r\n", verb(transfer)).as_bytes()),
     }

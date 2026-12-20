@@ -47,10 +47,12 @@ impl Session {
         self.smtp_body_mode = crate::smtp::BodyMode::SevenBit;
         self.smtp_utf8 = false;
         self.imap_string_mode = imap::tokenizer::StringMode::Legacy;
+        self.imap_rev2 = false;
         self.authenticated_account = None;
         self.selected_mailbox = None;
         self.selected_exists = 0;
         self.selected_recent.clear();
+        self.saved_search_uids.clear();
         self.imap_idle = None;
         self.imap_authenticate = None;
         self.imap_search_literal = None;

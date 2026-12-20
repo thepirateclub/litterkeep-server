@@ -60,6 +60,7 @@ pub(super) enum Pending {
     ReadForSelect {
         tag: String,
         read_only: bool,
+        oldname: Option<String>,
     },
     ReadForFetch {
         addressing: imap::Addressing,

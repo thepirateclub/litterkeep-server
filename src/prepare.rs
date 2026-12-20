@@ -17,14 +17,17 @@ pub fn prepare(data_dir: &Path) -> io::Result<()> {
     let mut hook_config = None;
     let mut tls_config = None;
     let mut log_config = None;
+    let mut imap_profile = crate::imap::profile::Profile::Standard;
     if let Some(configuration) = config::load_optional(&path)? {
         limits::install(configuration.limits)?;
         abuse::install(configuration.abuse)?;
+        imap_profile = configuration.imap_profile;
         dkim_config = configuration.dkim;
         hook_config = configuration.hooks;
         tls_config = configuration.tls;
         log_config = configuration.log;
     }
+    crate::imap::profile::install(imap_profile);
     if let Some(settings) = log_config {
         let resolve = |value: &str| match Path::new(value).is_absolute() {
             true => PathBuf::from(value),

@@ -12,21 +12,34 @@ pub(super) fn execute(
     tag: &str,
     requested: Vec<imap::enable::Capability>,
 ) -> io::Result<()> {
-    match session.authenticated_account.is_some() {
-        false => session.push(format!("{tag} NO authenticate first\r\n").as_bytes()),
-        true => {
-            let utf8_requested = requested
-                .iter()
-                .any(|capability| matches!(capability, imap::enable::Capability::Utf8Accept));
-            if utf8_requested {
+    if session.authenticated_account.is_none() {
+        return session.push(format!("{tag} NO authenticate first\r\n").as_bytes());
+    }
+    let mut enabled: Vec<&'static str> = Vec::new();
+    for capability in requested {
+        match capability {
+            imap::enable::Capability::Imap4rev2 if !session.imap_utf8_only => {
+                session.imap_rev2 = true;
                 session.imap_string_mode = imap::tokenizer::StringMode::Utf8Accept;
+                push_enabled(&mut enabled, "IMAP4rev2");
             }
-            let enabled = match utf8_requested {
-                true => b"* ENABLED UTF8=ACCEPT\r\n".as_slice(),
-                false => b"* ENABLED\r\n".as_slice(),
-            };
-            session.push(enabled)?;
-            session.push(format!("{tag} OK ENABLE completed\r\n").as_bytes())
+            imap::enable::Capability::Utf8Accept => {
+                session.imap_string_mode = imap::tokenizer::StringMode::Utf8Accept;
+                push_enabled(&mut enabled, "UTF8=ACCEPT");
+            }
+            _ => {}
         }
+    }
+    let response = match enabled.is_empty() {
+        true => "* ENABLED\r\n".to_owned(),
+        false => format!("* ENABLED {}\r\n", enabled.join(" ")),
+    };
+    session.push(response.as_bytes())?;
+    session.push(format!("{tag} OK ENABLE completed\r\n").as_bytes())
+}
+
+fn push_enabled(enabled: &mut Vec<&'static str>, capability: &'static str) {
+    if !enabled.contains(&capability) {
+        enabled.push(capability);
     }
 }

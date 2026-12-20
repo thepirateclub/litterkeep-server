@@ -108,7 +108,11 @@ pub(super) fn write_completion(
             _ => session.push(format!("{tag} NO APPEND failed\r\n").as_bytes()),
         },
         (
-            Pending::ReadForSelect { tag, read_only },
+            Pending::ReadForSelect {
+                tag,
+                read_only,
+                oldname,
+            },
             Response::FolderSelected {
                 result: Ok(resolved),
                 ..
@@ -117,6 +121,7 @@ pub(super) fn write_completion(
             let snapshot = resolved.snapshot;
             let mailbox_flags = imap_select_flags::response(&snapshot.messages);
             let mailbox_name = imap_folders::quote(&resolved.name, session.imap_string_mode);
+            let oldname_item = imap_folders::oldname_item(session.imap_rev2, oldname.as_deref());
             let mailbox_attributes = imap_folders::special_use(resolved.special_use);
             session.selected_mailbox = Some(resolved.key);
             session.saved_search_uids.clear();
@@ -131,16 +136,20 @@ pub(super) fn write_completion(
                     "Flags permitted",
                 ),
             };
+            let verb = match read_only {
+                true => "EXAMINE",
+                false => "SELECT",
+            };
             session.push(
                 format!(
-                    "* LIST ({mailbox_attributes}) \"/\" {mailbox_name}\r\n\
+                    "* LIST ({mailbox_attributes}) \"/\" {mailbox_name}{oldname_item}\r\n\
                      * FLAGS ({mailbox_flags})\r\n\
                      * {} EXISTS\r\n\
                      * {} RECENT\r\n\
                      * OK [UIDVALIDITY {}] UIDs valid\r\n\
                      * OK [UIDNEXT {}] Predicted next UID\r\n\
                      * OK [PERMANENTFLAGS ({permanent_flags})] {permanent_flags_text}\r\n\
-                     {tag} OK [{access}] SELECT completed\r\n",
+                     {tag} OK [{access}] {verb} completed\r\n",
                     snapshot.messages.len(),
                     session.selected_recent.len(),
                     snapshot.uid_validity,
@@ -312,9 +321,9 @@ pub(super) fn write_completion(
             result,
         ),
         (
-            Pending::ResolveCopyDestination { tag, .. },
+            Pending::ResolveCopyDestination { tag, transfer, .. },
             Response::FolderResolved { result: Err(_), .. },
-        ) => imap_copy::destination_missing(session, tag),
+        ) => imap_copy::destination_missing(session, tag, transfer),
         _ => Ok(()),
     }
 }

@@ -65,6 +65,7 @@ fn select_mailbox_requires_valid_astring_form() {
         parse("A10 SELECT \"folder%name\"\r\n").command,
         Command::Select {
             mailbox: MailboxName::Named("folder%name".into()),
+            oldname: None,
         }
     );
 }

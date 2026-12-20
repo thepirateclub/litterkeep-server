@@ -37,6 +37,9 @@ pub(super) fn matches_pattern(name: &str, pattern: &imap::folder::ListPattern) -
             let canonical_pattern = crate::unicode::nfc::normalize(pattern);
             wildcard_matches(&canonical_pattern, &canonical_name)
         }
+        imap::folder::ListPattern::Union(patterns) => patterns
+            .iter()
+            .any(|pattern| matches_pattern(name, pattern)),
     }
 }
 
@@ -98,25 +101,5 @@ fn add_state<'a>(states: &mut Vec<&'a str>, state: &'a str) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn percent_stops_at_delimiter_and_star_crosses_it() {
-        let percent = imap::folder::ListPattern::Wildcard("Invoices/%".into());
-        let star = imap::folder::ListPattern::Wildcard("Invoices/*".into());
-        assert!(matches_pattern("Invoices/2026", &percent));
-        assert!(!matches_pattern("Invoices/2026/January", &percent));
-        assert!(matches_pattern("Invoices/2026/January", &star));
-    }
-
-    #[test]
-    fn exact_and_wildcard_patterns_match_legacy_decomposed_names() {
-        let decomposed = "cafe\u{0301}";
-        let exact = imap::folder::ListPattern::Exact(decomposed.to_owned());
-        let wildcard = imap::folder::ListPattern::Wildcard(format!("{decomposed}*"));
-
-        assert!(matches_pattern("café", &exact));
-        assert!(matches_pattern("café/2026", &wildcard));
-    }
-}
+#[path = "imap_list_tests.rs"]
+mod tests;

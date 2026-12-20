@@ -46,6 +46,7 @@ pub mod metadata;
 pub mod modified_utf7;
 mod parser;
 pub mod partial_range;
+pub mod profile;
 pub mod quota;
 pub mod search;
 pub mod search_charset;
@@ -180,9 +181,11 @@ pub enum Command {
     },
     Select {
         mailbox: MailboxName,
+        oldname: Option<String>,
     },
     Examine {
         mailbox: MailboxName,
+        oldname: Option<String>,
     },
     Fetch {
         addressing: Addressing,

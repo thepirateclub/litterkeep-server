@@ -174,6 +174,15 @@ pub(super) fn process_input(
                                         Some(session::SessionTermination::InvalidImapLiteral);
                                 }
                             }
+                        } else if matches!(mode, imap_search_literal::LiteralMode::Synchronizing)
+                            && super::imap_protocol::imap_utf8_only::blocks_literal(
+                                session, command,
+                            )
+                        {
+                            session.push(
+                                format!("{tag} NO [CANNOT] ENABLE UTF8=ACCEPT required\r\n")
+                                    .as_bytes(),
+                            )?;
                         } else {
                             session.imap_search_literal = Some(receiver);
                             if matches!(mode, imap_search_literal::LiteralMode::Synchronizing) {

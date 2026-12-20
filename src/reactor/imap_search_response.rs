@@ -14,6 +14,11 @@ pub(in crate::reactor) fn write(
     tag: &str,
     values: &[u64],
 ) -> io::Result<()> {
+    // RFC 9051 §6.4.4: после ENABLE IMAP4rev2 SEARCH всегда отвечает ESEARCH.
+    let request = match (session.imap_rev2, request) {
+        (true, ResultRequest::Legacy) => ResultRequest::Extended(vec![ReturnItem::All]),
+        (_, request) => request,
+    };
     match request {
         ResultRequest::Legacy => write_legacy(session, tag, values),
         ResultRequest::Extended(items) => {
@@ -53,12 +58,12 @@ fn write_extended(
     for item in items {
         append_item(&mut fields, item, values);
     }
-    let correlator = quoted_tag(tag);
-    // RFC 9051 требует COUNT 0 только при запросе COUNT; при пустом наборе
-    // остальные запрошенные поля пропускаются, но ESEARCH response остаётся.
-    if let (true, true) = (fields.is_empty(), count_requested) {
+    // RFC 9051 §6.4.4 и §7.3.4 требуют COUNT в каждом ESEARCH ответе rev2.
+    // Примеры без явного COUNT этому противоречат; rev2 следует нормативному MUST.
+    if session.imap_rev2 && !count_requested {
         fields.push(format!("COUNT {}", values.len()));
     }
+    let correlator = quoted_tag(tag);
     let body = fields.join(" ");
     // Пустой список return-data допустим, поэтому не добавляем лишний пробел.
     let response = match body.is_empty() {

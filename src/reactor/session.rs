@@ -87,6 +87,10 @@ pub(super) struct Session {
     pub(super) authenticated_account: Option<String>,
     /// IMAP string grammar выбранной для этой сессии договорённостью.
     pub(super) imap_string_mode: imap::tokenizer::StringMode,
+    /// Клиент включил IMAP4rev2 через ENABLE IMAP4rev2.
+    pub(super) imap_rev2: bool,
+    /// Процессный профиль требует UTF8=ONLY до ENABLE UTF8=ACCEPT.
+    pub(super) imap_utf8_only: bool,
     /// Store key выбранного mailbox; `None` означает authenticated state.
     pub(super) selected_mailbox: Option<String>,
     pub(super) selected_exists: usize,
@@ -150,6 +154,8 @@ impl Session {
             .transpose()
             .map_err(io::Error::other)?;
         let handshake_deadline = tls.as_ref().map(|_| Instant::now() + TLS_HANDSHAKE_TIMEOUT);
+        let imap_utf8_only =
+            matches!(kind, Kind::Imap) && crate::imap::profile::current().is_utf8_only();
         let mut result = Self {
             generation,
             kind,
@@ -170,6 +176,8 @@ impl Session {
             pending: None,
             authenticated_account: None,
             imap_string_mode: imap::tokenizer::StringMode::default(),
+            imap_rev2: false,
+            imap_utf8_only,
             selected_mailbox: None,
             selected_exists: 0,
             selected_recent: BTreeSet::new(),

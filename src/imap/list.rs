@@ -102,7 +102,7 @@ fn selection_option(name: &str) -> Option<SelectionOption> {
 }
 
 fn parse_basic(mut tokens: impl Iterator<Item = Token>, mode: StringMode) -> Command {
-    match parse_pattern_tail(&mut tokens, true, mode) {
+    match parse_pattern_tail(&mut tokens, true, true, mode) {
         Some((pattern, returns)) => Command::List { pattern, returns },
         None => Command::Unsupported,
     }
@@ -113,39 +113,85 @@ fn parse_pattern(
     tokens: &mut impl Iterator<Item = Token>,
     mode: StringMode,
 ) -> Option<(ListPattern, ListReturnOptions)> {
-    parse_pattern_tail(tokens, false, mode)
+    parse_pattern_tail(tokens, false, true, mode)
 }
 
 fn parse_pattern_tail(
     tokens: &mut impl Iterator<Item = Token>,
     allow_root: bool,
+    allow_multi: bool,
     mode: StringMode,
 ) -> Option<(ListPattern, ListReturnOptions)> {
     let reference = next_astring(tokens)?;
-    let pattern = next_pattern(tokens)?;
-    match tokens.next() {
-        None => {
-            let resolved = super::list_reference::resolve_with_mode(&reference, &pattern, mode)?;
-            match (allow_root, pattern.is_empty(), reference.is_empty()) {
-                (false, true, true) => Some((
-                    ListPattern::Exact(String::new()),
-                    ListReturnOptions::default(),
-                )),
-                _ => Some((resolved, ListReturnOptions::default())),
-            }
+    let pattern = match tokens.next()? {
+        Token::ListStart if allow_multi => multi_pattern(tokens, &reference, mode)?,
+        token => {
+            let value = super::token_values::list_mailbox_value(token)?;
+            single_pattern(&reference, &value, allow_root, mode)?
         }
+    };
+    match tokens.next() {
+        None => Some((pattern, ListReturnOptions::default())),
         Some(Token::Text(return_name)) if return_name.eq_ignore_ascii_case("RETURN") => {
-            parse_return(tokens, reference, pattern, mode)
+            parse_return(tokens, pattern)
         }
         _ => None,
     }
 }
 
+/// RFC 9051 §6.3.9: syntactically valid, но не принятый сервером legacy
+/// pattern молча игнорируется; невалидный UTF-8 в Utf8Accept остаётся BAD.
+fn resolve_list_pattern(reference: &str, pattern: &str, mode: StringMode) -> Option<ListPattern> {
+    super::list_reference::resolve_with_mode(reference, pattern, mode).or(match mode {
+        StringMode::Legacy => Some(ListPattern::Union(Vec::new())),
+        StringMode::Utf8Accept => None,
+    })
+}
+
+/// Разрешает один pattern относительно reference по прежним базовым правилам.
+fn single_pattern(
+    reference: &str,
+    pattern: &str,
+    allow_root: bool,
+    mode: StringMode,
+) -> Option<ListPattern> {
+    let resolved = resolve_list_pattern(reference, pattern, mode)?;
+    match (allow_root, pattern.is_empty(), reference.is_empty()) {
+        (false, true, true) => Some(ListPattern::Exact(String::new())),
+        _ => Some(resolved),
+    }
+}
+
+/// Разбирает RFC 5258 mailbox-list; пустые шаблоны extended syntax игнорируются.
+fn multi_pattern(
+    tokens: &mut impl Iterator<Item = Token>,
+    reference: &str,
+    mode: StringMode,
+) -> Option<ListPattern> {
+    let mut items = 0_usize;
+    let mut patterns = Vec::new();
+    loop {
+        match tokens.next()? {
+            Token::ListEnd => break,
+            token => {
+                items = items.saturating_add(1);
+                let value = super::token_values::list_mailbox_value(token)?;
+                if value.is_empty() {
+                    continue;
+                }
+                patterns.push(resolve_list_pattern(reference, &value, mode)?);
+            }
+        }
+    }
+    match items {
+        0 => None,
+        _ => Some(ListPattern::Union(patterns)),
+    }
+}
+
 fn parse_return(
     tokens: &mut impl Iterator<Item = Token>,
-    reference: String,
-    pattern: String,
-    mode: StringMode,
+    pattern: ListPattern,
 ) -> Option<(ListPattern, ListReturnOptions)> {
     if !matches!(tokens.next(), Some(Token::ListStart)) {
         return None;
@@ -166,10 +212,7 @@ fn parse_return(
         }
     }
     match tokens.next() {
-        None => Some((
-            super::list_reference::resolve_with_mode(&reference, &pattern, mode)?,
-            options,
-        )),
+        None => Some((pattern, options)),
         _ => None,
     }
 }
@@ -195,7 +238,7 @@ pub(super) fn parse_lsub_with_mode(
     tokens: &mut impl Iterator<Item = Token>,
     mode: StringMode,
 ) -> Command {
-    match parse_pattern_tail(tokens, false, mode) {
+    match parse_pattern_tail(tokens, false, false, mode) {
         Some((pattern, _)) => Command::Lsub { pattern },
         None => Command::Unsupported,
     }
@@ -203,10 +246,4 @@ pub(super) fn parse_lsub_with_mode(
 
 fn next_astring(tokens: &mut impl Iterator<Item = Token>) -> Option<String> {
     tokens.next().and_then(super::token_values::astring_value)
-}
-
-fn next_pattern(tokens: &mut impl Iterator<Item = Token>) -> Option<String> {
-    tokens
-        .next()
-        .and_then(super::token_values::list_mailbox_value)
 }
