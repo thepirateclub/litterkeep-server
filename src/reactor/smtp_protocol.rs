@@ -135,6 +135,7 @@ pub(super) fn auth_plain_response(
         .ok()
         .and_then(|value| value.strip_suffix("\r\n"));
     let Some(response) = response else {
+        session.record_auth_failure();
         return session.push(b"501 5.5.2 invalid AUTH PLAIN response\r\n");
     };
     match response {

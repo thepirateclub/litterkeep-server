@@ -12,6 +12,9 @@ pub(super) fn start_lookup(
     owners: &mut HashMap<u64, (usize, u64, Pending)>,
     request_id: &mut u64,
 ) -> io::Result<()> {
+    if session.auth_blocked() {
+        return scram_unavailable(session);
+    }
     let message = match decode(response.as_bytes(), &response) {
         Some(message) => message,
         None => return invalid_first(session),
@@ -46,6 +49,9 @@ pub(super) fn start_sha256_lookup(
     request_id: &mut u64,
 ) -> io::Result<()> {
     let (response, channel_binding) = initial;
+    if session.auth_blocked() {
+        return scram_unavailable(session);
+    }
     let message = match decode(response.as_bytes(), &response) {
         Some(message) => message,
         None => return invalid_first(session),
@@ -135,6 +141,13 @@ fn submit_lookup(
 
 /// Сбрасывает некорректный exchange одинаковым отказом для malformed/unknown.
 fn invalid_first(session: &mut Session) -> io::Result<()> {
+    session.record_auth_failure();
     session.managesieve.scram_failed();
     session.push(b"NO \"authentication failed\"\r\n")
+}
+
+/// Отказывает до разбора и lookup, пока peer временно заблокирован.
+fn scram_unavailable(session: &mut Session) -> io::Result<()> {
+    session.managesieve.scram_failed();
+    session.push(b"NO \"authentication temporarily unavailable\"\r\n")
 }

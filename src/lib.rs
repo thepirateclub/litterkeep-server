@@ -4,6 +4,7 @@
 
 #![deny(unsafe_code)]
 
+pub mod abuse;
 pub mod accounts;
 pub mod admin;
 pub mod auth;
@@ -20,7 +21,6 @@ pub mod hooks;
 pub mod imap;
 pub mod imap_fetch;
 pub mod importer;
-pub mod inbound;
 pub mod limits;
 pub mod local_route;
 pub mod log;

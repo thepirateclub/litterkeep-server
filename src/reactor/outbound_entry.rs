@@ -1,6 +1,6 @@
 //! Публичная точка запуска reactor-а с постоянным исходящим scheduler-ом.
 
-use super::{TlsMode, server_loop};
+use super::{SmtpRole, TlsMode, server_loop};
 use rustls::ServerConfig;
 use std::{io, path::Path, sync::Arc};
 
@@ -24,6 +24,7 @@ pub fn serve_all_mail_outbound_starttls(
         Some(crate::outbound_route::RoutePolicy::Fixed(route)),
         root,
         TlsMode::StartTls(tls_config),
+        SmtpRole::Submission,
     )
 }
 
@@ -46,6 +47,7 @@ pub fn serve_all_mail_outbound_mx_starttls(
         Some(policy),
         root,
         TlsMode::StartTls(tls_config),
+        SmtpRole::Combined,
     )
 }
 
@@ -75,5 +77,6 @@ pub fn serve_all_mail_outbound_tls_starttls(
         Some(crate::outbound_route::RoutePolicy::Fixed(route)),
         root,
         TlsMode::StartTls(tls_config),
+        SmtpRole::Submission,
     )
 }

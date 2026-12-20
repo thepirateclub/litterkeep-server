@@ -1,6 +1,6 @@
 //! Единоличная композиция протокольных listener-ов и TLS-политик запуска.
 
-use super::server_loop;
+use super::{SmtpRole, server_loop};
 use rustls::ServerConfig;
 use std::{io, path::Path, sync::Arc};
 
@@ -32,8 +32,16 @@ impl TlsMode {
 
 /// Запускает только входящий SMTP MX-слушатель без AUTH и без релея.
 pub fn serve_mx(address: &str, root: impl AsRef<Path>) -> io::Result<()> {
-    crate::inbound::install(true);
-    server_loop::serve(Some(address), None, None, None, None, root, TlsMode::Plain)
+    server_loop::serve(
+        Some(address),
+        None,
+        None,
+        None,
+        None,
+        root,
+        TlsMode::Plain,
+        SmtpRole::Inbound,
+    )
 }
 
 /// Запускает входящий MX-слушатель с доступным STARTTLS upgrade.
@@ -42,7 +50,6 @@ pub fn serve_mx_starttls(
     root: impl AsRef<Path>,
     tls_config: Arc<ServerConfig>,
 ) -> io::Result<()> {
-    crate::inbound::install(true);
     server_loop::serve(
         Some(address),
         None,
@@ -51,6 +58,7 @@ pub fn serve_mx_starttls(
         None,
         root,
         TlsMode::StartTls(tls_config),
+        SmtpRole::Inbound,
     )
 }
 
@@ -104,6 +112,7 @@ fn serve_two_protocols(
         None,
         root,
         tls_mode,
+        SmtpRole::Submission,
     )
 }
 
@@ -121,6 +130,7 @@ pub fn serve_pop3_starttls(
         None,
         root,
         TlsMode::StartTls(tls_config),
+        SmtpRole::Submission,
     )
 }
 
@@ -138,6 +148,7 @@ pub fn serve_managesieve_starttls(
         None,
         root,
         TlsMode::StartTls(tls_config),
+        SmtpRole::Submission,
     )
 }
 
@@ -155,6 +166,7 @@ pub fn serve_pop3_tls(
         None,
         root,
         TlsMode::Implicit(tls_config),
+        SmtpRole::Submission,
     )
 }
 
@@ -213,5 +225,6 @@ fn serve_all_mail(
         None,
         root,
         tls_mode,
+        SmtpRole::Submission,
     )
 }

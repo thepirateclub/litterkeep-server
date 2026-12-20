@@ -100,7 +100,7 @@ fn binarymime_mail_is_accepted_after_ehlo() {
 #[test]
 fn inbound_mx_does_not_offer_authentication() {
     let mut session = smtp_session();
-    session.inbound = true;
+    session.smtp_role = SmtpRole::Inbound;
     session.output.clear();
     ehlo(&mut session).expect("EHLO reply");
     assert!(!session.output.windows(10).any(|part| part == b"AUTH PLAIN"));
@@ -114,17 +114,33 @@ fn inbound_mx_does_not_offer_authentication() {
 #[test]
 fn submission_still_advertises_authentication() {
     let mut session = smtp_session_with(Some(test_tls_config()), None);
-    session.inbound = false;
+    session.smtp_role = SmtpRole::Submission;
     session.output.clear();
     ehlo(&mut session).expect("EHLO reply");
     assert!(session.output.windows(10).any(|part| part == b"AUTH PLAIN"));
+}
+
+/// Общий listener рекламирует AUTH только после TLS, до TLS предлагает STARTTLS.
+#[test]
+fn combined_role_offers_auth_after_tls_and_starttls_before() {
+    let mut session = smtp_session_with(Some(test_tls_config()), None);
+    session.smtp_role = SmtpRole::Combined;
+    session.output.clear();
+    ehlo(&mut session).expect("EHLO reply");
+    assert!(session.output.windows(10).any(|part| part == b"AUTH PLAIN"));
+    let mut plain = smtp_session_with(None, Some(test_tls_config()));
+    plain.smtp_role = SmtpRole::Combined;
+    plain.output.clear();
+    ehlo(&mut plain).expect("EHLO reply");
+    assert!(plain.output.windows(8).any(|part| part == b"STARTTLS"));
+    assert!(!plain.output.windows(10).any(|part| part == b"AUTH PLAIN"));
 }
 
 /// Plaintext submission без TLS не рекламирует AUTH и не принимает его.
 #[test]
 fn plaintext_submission_never_offers_authentication() {
     let mut session = smtp_session();
-    session.inbound = false;
+    session.smtp_role = SmtpRole::Submission;
     session.output.clear();
     ehlo(&mut session).expect("EHLO reply");
     assert!(!session.output.windows(10).any(|part| part == b"AUTH PLAIN"));
@@ -140,7 +156,7 @@ fn plaintext_submission_never_offers_authentication() {
 #[test]
 fn starttls_submission_offers_upgrade_without_authentication() {
     let mut session = smtp_session_with(None, Some(test_tls_config()));
-    session.inbound = false;
+    session.smtp_role = SmtpRole::Submission;
     session.output.clear();
     ehlo(&mut session).expect("EHLO reply");
     assert!(session.output.windows(8).any(|part| part == b"STARTTLS"));

@@ -127,6 +127,12 @@ impl Session {
         Reply::Error("authentication failed")
     }
 
+    /// Отказывает во входе, пока peer временно заблокирован после серии отказов.
+    pub fn authentication_unavailable(&mut self) -> Reply {
+        self.restore_authorization_after_sasl();
+        Reply::Error("authentication temporarily unavailable")
+    }
+
     /// Завершает успешную проверку credentials до получения maildrop.
     pub fn authentication_accepted(&mut self) {
         self.sasl_previous_authorization = None;

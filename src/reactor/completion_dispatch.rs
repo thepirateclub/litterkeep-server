@@ -29,6 +29,13 @@ pub(super) fn complete(
             .map(SessionLease::get_mut)
         {
             session.pending = None;
+            if let Response::Authenticated { result, .. } = &response {
+                match result {
+                    Ok(true) => session.record_auth_success(),
+                    Ok(false) => session.record_auth_failure(),
+                    Err(_) => {}
+                }
+            }
         }
         if let Some((request, next_pending)) =
             super::smtp_hook::follow_up(&pending, &response, next_request)

@@ -104,8 +104,10 @@ pub(super) struct Session {
     pub(super) imap_search_literal: Option<super::imap_search_literal::Receiver>,
     /// Сохранённые октеты literal-аргументов для типизированного parser-а команды.
     pub(super) imap_search_literal_value: Option<Vec<Vec<u8>>>,
-    /// Входящий MX-слушатель: AUTH не требуется и не предлагается.
-    pub(super) inbound: bool,
+    /// Роль SMTP listener-а: submission, входящий MX или общий режим.
+    pub(super) smtp_role: SmtpRole,
+    /// RAII-разрешение антиабуза, прикреплённое при accept.
+    pub(super) admission: Option<crate::abuse::ConnectionPermit>,
     /// Имя, объявленное клиентом в HELO или EHLO.
     pub(super) smtp_helo: String,
     pub(super) smtp: SmtpState,
@@ -177,7 +179,8 @@ impl Session {
             imap_authenticate: None,
             imap_search_literal: None,
             imap_search_literal_value: None,
-            inbound: matches!(kind, Kind::Smtp) && crate::inbound::enabled(),
+            smtp_role: SmtpRole::Submission,
+            admission: None,
             smtp_helo: String::new(),
             smtp: SmtpState::Command(smtp::Transaction::default()),
             smtp_auth: SmtpAuthState::Command,
@@ -197,6 +200,41 @@ impl Session {
         Ok(result)
     }
 
+    /// Прикрепляет RAII-разрешение антиабуза; Drop освобождает лимит сессий.
+    pub(super) fn attach_admission(&mut self, permit: crate::abuse::ConnectionPermit) {
+        self.admission = Some(permit);
+    }
+
+    /// Сообщает, заблокированы ли попытки входа для peer-а этой сессии.
+    pub(super) fn auth_blocked(&self) -> bool {
+        self.admission
+            .as_ref()
+            .is_some_and(|permit| permit.auth_blocked(Instant::now()))
+    }
+
+    /// Учитывает неуспешную попытку входа и пишет событие при начале блокировки.
+    pub(super) fn record_auth_failure(&self) {
+        let Some(permit) = self.admission.as_ref() else {
+            return;
+        };
+        if permit.record_auth_failure(Instant::now()) {
+            crate::log::warn(
+                "auth",
+                &format!(
+                    "authentication blocked for peer {} after repeated failures",
+                    permit.peer()
+                ),
+            );
+        }
+    }
+
+    /// Сбрасывает окно отказов после успешного входа.
+    pub(super) fn record_auth_success(&self) {
+        if let Some(permit) = self.admission.as_ref() {
+            permit.record_auth_success(Instant::now());
+        }
+    }
+
     /// Контекст сессии для фильтра без секретов и без тела сообщения.
     pub(super) fn hook_envelope(&self) -> crate::hooks::Envelope {
         crate::hooks::Envelope {
@@ -206,7 +244,7 @@ impl Session {
                 .map(|address| address.to_string())
                 .unwrap_or_default(),
             helo: self.smtp_helo.clone(),
-            inbound: self.inbound,
+            inbound: self.smtp_role.accepts_inbound() && self.authenticated_account.is_none(),
             tls: self.tls.is_some(),
             authenticated: self.authenticated_account.is_some(),
             mail_from: None,

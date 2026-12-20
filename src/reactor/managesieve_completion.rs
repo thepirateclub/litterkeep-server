@@ -64,7 +64,10 @@ pub(super) fn space(session: &mut Session, result: io::Result<bool>) -> io::Resu
 fn authentication_failure(session: &mut Session, rejected: bool) -> io::Result<()> {
     session.managesieve.scram_failed();
     match rejected {
-        true => session.push(b"NO \"authentication failed\"\r\n"),
+        true => {
+            session.record_auth_failure();
+            session.push(b"NO \"authentication failed\"\r\n")
+        }
         false => session.push(b"NO \"authentication temporarily unavailable\"\r\n"),
     }
 }
@@ -72,10 +75,12 @@ fn authentication_failure(session: &mut Session, rejected: bool) -> io::Result<(
 pub(super) fn reply(session: &mut Session, reply: managesieve::Reply) -> io::Result<()> {
     match reply {
         managesieve::Reply::Text(bytes) => session.push(&bytes),
-        managesieve::Reply::ScramChallenge { response } => {
-            session.push(format!("\"{response}\"\r\n").as_bytes())
-        }
-        managesieve::Reply::ScramSha256Challenge { response } => {
+        managesieve::Reply::ScramChallenge { response }
+        | managesieve::Reply::ScramSha256Challenge { response } => {
+            if session.auth_blocked() {
+                session.managesieve.scram_failed();
+                return session.push(b"NO \"authentication temporarily unavailable\"\r\n");
+            }
             session.push(format!("\"{response}\"\r\n").as_bytes())
         }
         _ => session.push(b"NO \"state failure\"\r\n"),

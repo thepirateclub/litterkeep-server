@@ -20,15 +20,17 @@ pub(super) fn transaction_command(session: &mut Session, command: smtp::Command)
         session.smtp = SmtpState::BdatFailed;
         return session.push(b"503 5.5.1 BINARYMIME requires BDAT; send RSET\r\n");
     }
-    match (
-        &command,
-        session.tls.is_some(),
-        session.authenticated_account.is_some(),
-    ) {
-        (smtp::Command::Data, true, false) => {
-            return session.push(b"530 5.7.0 authentication required\r\n");
+    match &command {
+        smtp::Command::Data => {
+            if session.authenticated_account.is_none()
+                && session
+                    .smtp_role
+                    .requires_authentication(session.tls.is_some())
+            {
+                return session.push(b"530 5.7.0 authentication required\r\n");
+            }
         }
-        (smtp::Command::Data, _, _) | (smtp::Command::Rset, _, _) => {}
+        smtp::Command::Rset => {}
         _ => return session.push(b"503 5.5.1 bad sequence\r\n"),
     }
     let result = super::smtp_protocol::apply_transaction(session, command);

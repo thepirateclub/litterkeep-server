@@ -4,11 +4,13 @@
 //! игнорируются. Неизвестный или повторный ключ отвергается целиком, чтобы
 //! опечатка не превращалась в молчаливо применённое значение по умолчанию.
 
+use crate::abuse::AbuseConfig;
 use crate::limits::Limits;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::time::Duration;
 
 /// Имя файла конфигурации внутри каталога данных.
 pub const CONFIG_FILE_NAME: &str = "server.conf";
@@ -57,6 +59,7 @@ pub struct LogSettings {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Config {
     pub limits: Limits,
+    pub abuse: AbuseConfig,
     pub dkim: Option<DkimConfig>,
     pub hooks: Option<HooksConfig>,
     pub tls: Option<TlsConfig>,
@@ -111,6 +114,33 @@ pub fn parse(text: &str) -> io::Result<Config> {
             "max_message_size" => config.limits.max_message_size = size(value, index)?,
             "blob_quota" => config.limits.blob_quota = size(value, index)?,
             "default_account_quota" => config.limits.default_account_quota = size(value, index)?,
+            "max_sessions" => {
+                config.abuse.max_sessions = bounded(value, index, crate::abuse::MAX_SESSIONS)?
+            }
+            "max_sessions_per_ip" => {
+                config.abuse.max_sessions_per_ip =
+                    bounded(value, index, crate::abuse::MAX_SESSIONS_PER_IP)?
+            }
+            "connection_rate_limit" => {
+                config.abuse.connection_rate_limit =
+                    bounded(value, index, crate::abuse::MAX_CONNECTION_RATE_LIMIT)?
+            }
+            "connection_rate_window_seconds" => {
+                config.abuse.connection_rate_window =
+                    seconds(value, index, crate::abuse::MAX_WINDOW_SECONDS)?
+            }
+            "auth_failure_limit" => {
+                config.abuse.auth_failure_limit =
+                    bounded(value, index, crate::abuse::MAX_AUTH_FAILURE_LIMIT)?
+            }
+            "auth_failure_window_seconds" => {
+                config.abuse.auth_failure_window =
+                    seconds(value, index, crate::abuse::MAX_WINDOW_SECONDS)?
+            }
+            "auth_block_seconds" => {
+                config.abuse.auth_block_duration =
+                    seconds(value, index, crate::abuse::MAX_BLOCK_SECONDS)?
+            }
             "dkim_key" => dkim_key = Some(word(value, index)?),
             "dkim_selector" => dkim_selector = Some(word(value, index)?),
             "dkim_domain" => dkim_domain = Some(word(value, index)?),
@@ -170,6 +200,7 @@ pub fn parse(text: &str) -> io::Result<Config> {
         }),
     };
     config.limits.validate()?;
+    config.abuse.validate()?;
     Ok(config)
 }
 
@@ -198,6 +229,27 @@ fn milliseconds(value: &str, index: usize) -> io::Result<u64> {
         .ok()
         .filter(|value| *value > 0 && *value <= crate::hooks::MAX_TIMEOUT_MS)
         .ok_or_else(|| invalid_at(index, "value is not a duration in milliseconds"))
+}
+
+/// Разбирает целое положительное значение в заданной верхней границе.
+fn bounded(value: &str, index: usize, max: usize) -> io::Result<usize> {
+    value
+        .trim()
+        .parse::<usize>()
+        .ok()
+        .filter(|value| (1..=max).contains(value))
+        .ok_or_else(|| invalid_at(index, "value is out of range"))
+}
+
+/// Разбирает длительность в секундах в заданной верхней границе.
+fn seconds(value: &str, index: usize, max: u64) -> io::Result<Duration> {
+    value
+        .trim()
+        .parse::<u64>()
+        .ok()
+        .filter(|value| *value > 0 && *value <= max)
+        .map(Duration::from_secs)
+        .ok_or_else(|| invalid_at(index, "value is not a duration in seconds"))
 }
 
 /// Разбирает число поколений ротации журнала в допустимых границах.

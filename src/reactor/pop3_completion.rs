@@ -55,10 +55,16 @@ pub(super) fn write(
         }
         (Pending::Pop3ScramLookup, Response::ScramVerifier(response)) => {
             let reply = session.pop3.scram_verifier_loaded(response.result);
+            if matches!(&reply, pop3::Reply::Error("authentication failed")) {
+                session.record_auth_failure();
+            }
             pop3_protocol::write_reply(session, reply)
         }
         (Pending::Pop3ScramSha256Lookup, Response::ScramSha256Verifier(response)) => {
             let reply = session.pop3.scram_sha256_verifier_loaded(response.result);
+            if matches!(&reply, pop3::Reply::Error("authentication failed")) {
+                session.record_auth_failure();
+            }
             pop3_protocol::write_reply(session, reply)
         }
         (

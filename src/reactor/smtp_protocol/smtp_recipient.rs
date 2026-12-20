@@ -22,7 +22,7 @@ pub(super) fn mail(
     let policy = sender_policy(
         session.tls.is_some(),
         session.authenticated_account.as_deref(),
-        session.inbound,
+        session.smtp_role,
     );
     match policy {
         SenderPolicy::RequireAuthentication => {
@@ -91,11 +91,11 @@ pub(super) fn recipient(
     owners: &mut HashMap<u64, (usize, u64, Pending)>,
     request_id: &mut u64,
 ) -> io::Result<()> {
-    if let (true, true, false) = (
-        session.tls.is_some(),
-        session.authenticated_account.is_none(),
-        session.inbound,
-    ) {
+    if session.authenticated_account.is_none()
+        && session
+            .smtp_role
+            .requires_authentication(session.tls.is_some())
+    {
         return session.push(b"530 5.7.0 authentication required\r\n");
     }
     let sender = match &session.smtp {
@@ -164,12 +164,12 @@ enum SenderPolicy {
     CheckOwner,
 }
 
-/// Входящий MX принимает почту без AUTH, submission требует владельца.
-fn sender_policy(tls: bool, account: Option<&str>, inbound: bool) -> SenderPolicy {
-    match (tls, account, inbound) {
-        (_, _, true) | (false, _, false) => SenderPolicy::Accept,
-        (true, None, false) => SenderPolicy::RequireAuthentication,
-        (true, Some(_), false) => SenderPolicy::CheckOwner,
+/// Входящий MX и общий режим принимают почту без AUTH, submission требует владельца.
+fn sender_policy(tls: bool, account: Option<&str>, role: SmtpRole) -> SenderPolicy {
+    match (account, role) {
+        (Some(_), SmtpRole::Submission | SmtpRole::Combined) => SenderPolicy::CheckOwner,
+        (None, SmtpRole::Submission) if tls => SenderPolicy::RequireAuthentication,
+        _ => SenderPolicy::Accept,
     }
 }
 
@@ -201,24 +201,45 @@ mod tests {
 
     #[test]
     fn inbound_mx_accepts_mail_without_authentication_over_tls() {
-        assert_eq!(sender_policy(true, None, true), SenderPolicy::Accept);
-        assert_eq!(sender_policy(false, None, true), SenderPolicy::Accept);
         assert_eq!(
-            sender_policy(true, Some("alice"), true),
+            sender_policy(true, None, SmtpRole::Inbound),
             SenderPolicy::Accept
+        );
+        assert_eq!(
+            sender_policy(false, None, SmtpRole::Inbound),
+            SenderPolicy::Accept
+        );
+        assert_eq!(
+            sender_policy(true, Some("alice"), SmtpRole::Inbound),
+            SenderPolicy::Accept
+        );
+        assert_eq!(
+            sender_policy(true, None, SmtpRole::Combined),
+            SenderPolicy::Accept
+        );
+        assert_eq!(
+            sender_policy(false, None, SmtpRole::Combined),
+            SenderPolicy::Accept
+        );
+        assert_eq!(
+            sender_policy(true, Some("alice"), SmtpRole::Combined),
+            SenderPolicy::CheckOwner
         );
     }
 
     #[test]
     fn submission_still_requires_authentication_and_owner() {
         assert_eq!(
-            sender_policy(true, None, false),
+            sender_policy(true, None, SmtpRole::Submission),
             SenderPolicy::RequireAuthentication
         );
         assert_eq!(
-            sender_policy(true, Some("alice"), false),
+            sender_policy(true, Some("alice"), SmtpRole::Submission),
             SenderPolicy::CheckOwner
         );
-        assert_eq!(sender_policy(false, None, false), SenderPolicy::Accept);
+        assert_eq!(
+            sender_policy(false, None, SmtpRole::Submission),
+            SenderPolicy::Accept
+        );
     }
 }

@@ -6,7 +6,7 @@ pub(super) fn requirement(
     session: &mut Session,
     command: &smtp::Command,
 ) -> Option<io::Result<()>> {
-    if session.inbound && matches!(command, smtp::Command::AuthPlain(_)) {
+    if !session.smtp_role.offers_auth() && matches!(command, smtp::Command::AuthPlain(_)) {
         return Some(session.push(b"502 5.5.1 authentication is not offered on this listener\r\n"));
     }
     match (session.smtp_greeting, command) {
@@ -54,22 +54,20 @@ pub(super) fn helo(session: &mut Session) -> io::Result<()> {
 
 /// Рекламирует только поддержанные расширения и очищает предыдущий envelope.
 pub(super) fn ehlo(session: &mut Session) -> io::Result<()> {
-    // Входящий MX не рекламирует AUTH: почта принимается без аутентификации.
-    let capabilities: &[u8] = match (session.inbound, session.tls.is_some(), session.can_starttls()) {
-        (false, true, _) => {
+    // AUTH рекламируется только после TLS и только ролям с submission.
+    let capabilities: &[u8] = match (
+        session.smtp_role.offers_auth(),
+        session.tls.is_some(),
+        session.can_starttls(),
+    ) {
+        (true, true, _) => {
             b"250-litterkeep.test\r\n250-PIPELINING\r\n250-CHUNKING\r\n250-BINARYMIME\r\n250-ENHANCEDSTATUSCODES\r\n250-AUTH PLAIN\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-DSN\r\n"
         }
-        (false, false, true) => {
+        (_, false, true) => {
             b"250-litterkeep.test\r\n250-PIPELINING\r\n250-STARTTLS\r\n250-CHUNKING\r\n250-BINARYMIME\r\n250-ENHANCEDSTATUSCODES\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-DSN\r\n"
         }
-        (false, false, false) => {
+        (_, _, _) => {
             b"250-litterkeep.test\r\n250-PIPELINING\r\n250-CHUNKING\r\n250-BINARYMIME\r\n250-ENHANCEDSTATUSCODES\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-DSN\r\n"
-        }
-        (true, true, _) | (true, false, false) => {
-            b"250-litterkeep.test\r\n250-PIPELINING\r\n250-CHUNKING\r\n250-BINARYMIME\r\n250-ENHANCEDSTATUSCODES\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-DSN\r\n"
-        }
-        (true, false, true) => {
-            b"250-litterkeep.test\r\n250-PIPELINING\r\n250-STARTTLS\r\n250-CHUNKING\r\n250-BINARYMIME\r\n250-ENHANCEDSTATUSCODES\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-DSN\r\n"
         }
     };
     // Рекламируемый предел обязан совпадать с проверкой MAIL и лимитом процесса.

@@ -21,5 +21,6 @@ pub fn serve_all_starttls(
         None,
         root,
         TlsMode::StartTls(tls_config),
+        SmtpRole::Submission,
     )
 }

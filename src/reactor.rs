@@ -163,6 +163,8 @@ mod smtp_greeting;
 #[path = "reactor/smtp_hook.rs"]
 mod smtp_hook;
 mod smtp_protocol;
+#[path = "reactor/smtp_role.rs"]
+mod smtp_role;
 #[path = "reactor/smtp_transaction_command.rs"]
 mod smtp_transaction_command;
 #[path = "reactor/submit_id.rs"]
@@ -186,8 +188,8 @@ pub use server_entry::{
 };
 use session::{Session, SmtpAuthState, SmtpState};
 use session_io::{flush, read_session};
+use smtp_role::SmtpRole;
 type SessionLease = ResourceLease<Session>;
-const MAX_SESSIONS: usize = 256;
 const MAX_INPUT: usize = 1024 * 1024;
 // Полное MIME-сообщение учитывает base64 overhead 10 MiB-вложения.
 /// Полное MIME-сообщение учитывает base64 overhead 10 MiB-вложения.

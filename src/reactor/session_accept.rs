@@ -14,16 +14,25 @@ pub(super) fn accept(
     worker: &mut WakingStorageWorker,
     owners: &mut HashMap<u64, (usize, u64, Pending)>,
     request_id: &mut u64,
+    abuse: &crate::abuse::Guard,
+    smtp_role: SmtpRole,
 ) -> io::Result<()> {
     for _ in 0..ACCEPT_BUDGET {
         match listener.accept() {
-            Ok((stream, _)) if lifecycle.resource_count() < MAX_SESSIONS => {
+            Ok((stream, peer)) => {
+                let Ok(permit) = abuse.admit(peer.ip(), std::time::Instant::now()) else {
+                    continue;
+                };
                 let (implicit, upgrade) = match (tls_mode, kind) {
                     (TlsMode::Implicit(config), _) => (Some(config.clone()), None),
                     (TlsMode::StartTls(config), _) => (None, Some(config.clone())),
                     (TlsMode::Plain, _) => (None, None),
                 };
-                let session = Session::new(kind, stream, *next, implicit, upgrade)?;
+                let mut session = Session::new(kind, stream, *next, implicit, upgrade)?;
+                session.attach_admission(permit);
+                if matches!(kind, Kind::Smtp) {
+                    session.smtp_role = smtp_role;
+                }
                 let task = lifecycle.spawn_task();
                 let resource = lifecycle.register_resource(session);
                 let session = lifecycle.acquire(task, resource).map_err(|error| {
@@ -53,7 +62,6 @@ pub(super) fn accept(
                 // Greeting уходит сразу, если вердикта connect-хука не ожидается.
                 session.send_greeting_if_ready()?;
             }
-            Ok((stream, _)) => drop(stream),
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
             Err(error) => return Err(error),
         }

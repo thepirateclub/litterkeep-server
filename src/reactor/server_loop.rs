@@ -2,6 +2,7 @@
 
 use super::*;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn serve(
     smtp_address: Option<&str>,
     imap_address: Option<&str>,
@@ -10,6 +11,7 @@ pub(super) fn serve(
     outbound_route: Option<crate::outbound_route::RoutePolicy>,
     root: impl AsRef<Path>,
     tls_mode: TlsMode,
+    smtp_role: SmtpRole,
 ) -> io::Result<()> {
     let root = root.as_ref();
     let smtp_listener = listener::bind(smtp_address)?;
@@ -34,6 +36,7 @@ pub(super) fn serve(
     let mut maildrops = MaildropLeases::default();
     let mut control_sessions = Vec::new();
     let mut backup = reactor_control::BackupState::default();
+    let abuse = crate::abuse::Guard::new(crate::abuse::current());
     let mut tls_mode = tls_mode;
     let mut shutdown = false;
     let started = std::time::Instant::now();
@@ -66,6 +69,8 @@ pub(super) fn serve(
             &mut request,
             &mut owners,
             &mut maildrops,
+            &abuse,
+            smtp_role,
             &mut shutdown,
             &mut backup,
             started,
@@ -112,6 +117,8 @@ fn step(
     request: &mut u64,
     owners: &mut HashMap<u64, (usize, u64, Pending)>,
     maildrops: &mut MaildropLeases,
+    abuse: &crate::abuse::Guard,
+    smtp_role: SmtpRole,
     shutdown: &mut bool,
     backup: &mut reactor_control::BackupState,
     started: std::time::Instant,
@@ -204,6 +211,8 @@ fn step(
             request,
             owners,
             maildrops,
+            abuse,
+            smtp_role,
             shutdown,
             backup,
             started,
@@ -239,6 +248,8 @@ fn dispatch(
     request: &mut u64,
     owners: &mut HashMap<u64, (usize, u64, Pending)>,
     maildrops: &mut MaildropLeases,
+    abuse: &crate::abuse::Guard,
+    smtp_role: SmtpRole,
     shutdown: &mut bool,
     backup: &mut reactor_control::BackupState,
     started: std::time::Instant,
@@ -254,6 +265,8 @@ fn dispatch(
             worker,
             owners,
             request,
+            abuse,
+            smtp_role,
         ),
         Target::ImapListener if ready.readable => accept(
             imap,
@@ -265,6 +278,8 @@ fn dispatch(
             worker,
             owners,
             request,
+            abuse,
+            smtp_role,
         ),
         Target::Pop3Listener if ready.readable => accept(
             pop3,
@@ -276,6 +291,8 @@ fn dispatch(
             worker,
             owners,
             request,
+            abuse,
+            smtp_role,
         ),
         Target::ManageSieveListener if ready.readable => accept(
             managesieve,
@@ -287,6 +304,8 @@ fn dispatch(
             worker,
             owners,
             request,
+            abuse,
+            smtp_role,
         ),
         Target::ControlListener if ready.readable => control.accept(control_sessions),
         Target::WorkerWake if ready.readable => {
@@ -323,6 +342,7 @@ fn dispatch(
                 worker,
                 next_request: request,
                 backup,
+                abuse,
                 slot,
             };
             service_control(ready, slot, control_sessions, &mut context)
@@ -342,12 +362,15 @@ fn accept(
     worker: &mut WakingStorageWorker,
     owners: &mut HashMap<u64, (usize, u64, Pending)>,
     request: &mut u64,
+    abuse: &crate::abuse::Guard,
+    smtp_role: SmtpRole,
 ) -> io::Result<()> {
     let Some(listener) = listener else {
         return Ok(());
     };
     session_accept::accept(
-        listener, kind, sessions, generation, tls, lifecycle, worker, owners, request,
+        listener, kind, sessions, generation, tls, lifecycle, worker, owners, request, abuse,
+        smtp_role,
     )
 }
 

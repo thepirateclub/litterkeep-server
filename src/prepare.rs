@@ -3,7 +3,7 @@
 //! Вызывается только из бинарных команд: библиотечные проверки работают со
 //! своими каталогами данных и не должны менять состояние процесса.
 
-use crate::{config, dkim, hooks, limits, registry, tls};
+use crate::{abuse, config, dkim, hooks, limits, registry, tls};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -19,6 +19,7 @@ pub fn prepare(data_dir: &Path) -> io::Result<()> {
     let mut log_config = None;
     if let Some(configuration) = config::load_optional(&path)? {
         limits::install(configuration.limits)?;
+        abuse::install(configuration.abuse)?;
         dkim_config = configuration.dkim;
         hook_config = configuration.hooks;
         tls_config = configuration.tls;

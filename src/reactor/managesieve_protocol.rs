@@ -153,7 +153,13 @@ fn apply(
         managesieve::Reply::Authenticate { response } => authenticate(
             session, response, slot, generation, worker, owners, request_id,
         ),
-        managesieve::Reply::AuthenticateChallenge => session.push(b"\"\"\r\n"),
+        managesieve::Reply::AuthenticateChallenge => {
+            if session.auth_blocked() {
+                session.managesieve.scram_failed();
+                return session.push(b"NO \"authentication temporarily unavailable\"\r\n");
+            }
+            session.push(b"\"\"\r\n")
+        }
         managesieve::Reply::ScramClientFirst { response } => {
             managesieve_scram_protocol::start_lookup(
                 session, response, slot, generation, worker, owners, request_id,
@@ -171,21 +177,34 @@ fn apply(
             owners,
             request_id,
         ),
-        managesieve::Reply::ScramChallenge { response } => {
+        managesieve::Reply::ScramChallenge { response }
+        | managesieve::Reply::ScramSha256Challenge { response } => {
+            if session.auth_blocked() {
+                session.managesieve.scram_failed();
+                return session.push(b"NO \"authentication temporarily unavailable\"\r\n");
+            }
             session.push(format!("\"{response}\"\r\n").as_bytes())
         }
         managesieve::Reply::ScramAccepted { owner, response } => {
+            session.record_auth_success();
             session.authenticated_account = Some(owner);
             session.push(&response)
         }
         managesieve::Reply::ScramSha256Accepted { owner, response } => {
+            session.record_auth_success();
             session.authenticated_account = Some(owner);
             session.push(&response)
         }
-        managesieve::Reply::ScramRejected { response } => session
-            .push(format!("NO (SASL \"{response}\") \"authentication failed\"\r\n").as_bytes()),
-        managesieve::Reply::ScramSha256Rejected { response } => session
-            .push(format!("NO (SASL \"{response}\") \"authentication failed\"\r\n").as_bytes()),
+        managesieve::Reply::ScramRejected { response } => {
+            session.record_auth_failure();
+            session
+                .push(format!("NO (SASL \"{response}\") \"authentication failed\"\r\n").as_bytes())
+        }
+        managesieve::Reply::ScramSha256Rejected { response } => {
+            session.record_auth_failure();
+            session
+                .push(format!("NO (SASL \"{response}\") \"authentication failed\"\r\n").as_bytes())
+        }
         reply => submit_command(session, reply, slot, generation, worker, owners, request_id),
     }
 }
@@ -199,14 +218,23 @@ fn authenticate(
     owners: &mut HashMap<u64, (usize, u64, Pending)>,
     request_id: &mut u64,
 ) -> io::Result<()> {
+    if session.auth_blocked() {
+        return session.push(b"NO \"authentication temporarily unavailable\"\r\n");
+    }
     let credentials = match crate::sasl::parse_plain(&response) {
         Ok(value) => value,
-        Err(_) => return session.push(b"NO \"invalid SASL PLAIN\"\r\n"),
+        Err(_) => {
+            session.record_auth_failure();
+            return session.push(b"NO \"invalid SASL PLAIN\"\r\n");
+        }
     };
     let id = next(request_id);
     let account = match crate::local_route::local_login(&credentials.account) {
         Some(account) => account,
-        None => return session.push(b"NO \"authentication failed\"\r\n"),
+        None => {
+            session.record_auth_failure();
+            return session.push(b"NO \"authentication failed\"\r\n");
+        }
     };
     protocol::submit(
         session,

@@ -28,6 +28,9 @@ pub(super) fn begin(
         return session
             .push(format!("{tag} NO [PRIVACYREQUIRED] STARTTLS required\r\n").as_bytes());
     }
+    if session.auth_blocked() {
+        return authentication_unavailable(session, &tag);
+    }
     match initial_response {
         imap::InitialResponse::Present(response) => queue(
             session, tag, mechanism, &response, slot, generation, worker, owners, request_id,
@@ -59,6 +62,9 @@ pub(super) fn login(
         return session
             .push(format!("{tag} NO [PRIVACYREQUIRED] STARTTLS required\r\n").as_bytes());
     }
+    if session.auth_blocked() {
+        return authentication_unavailable(session, &tag);
+    }
     submit_credentials(
         session,
         tag,
@@ -88,6 +94,9 @@ pub(super) fn continuation(
     let Some(state) = session.imap_authenticate.take() else {
         return Ok(());
     };
+    if session.auth_blocked() {
+        return authentication_unavailable(session, &state.tag);
+    }
     let response = match parse_continuation(line) {
         Continuation::Response(response) => response,
         Continuation::Cancelled => {
@@ -95,6 +104,7 @@ pub(super) fn continuation(
                 .push(format!("{} BAD AUTHENTICATE cancelled\r\n", state.tag).as_bytes());
         }
         Continuation::Invalid => {
+            session.record_auth_failure();
             return session.push(format!("{} BAD invalid SASL response\r\n", state.tag).as_bytes());
         }
     };
@@ -138,12 +148,18 @@ fn queue(
     owners: &mut HashMap<u64, (usize, u64, Pending)>,
     request_id: &mut u64,
 ) -> io::Result<()> {
+    if session.auth_blocked() {
+        return authentication_unavailable(session, &tag);
+    }
     let credentials = match mechanism {
         imap::AuthenticationMechanism::Plain => crate::sasl::parse_plain(response),
     };
     let credentials = match credentials {
         Ok(credentials) => credentials,
-        Err(_) => return session.push(format!("{tag} NO authentication failed\r\n").as_bytes()),
+        Err(_) => {
+            session.record_auth_failure();
+            return session.push(format!("{tag} NO authentication failed\r\n").as_bytes());
+        }
     };
     submit_credentials(
         session,
@@ -176,6 +192,7 @@ fn submit_credentials(
     let account = match crate::local_route::local_login(&account) {
         Some(account) => account,
         None => {
+            session.record_auth_failure();
             let _ = session.push(format!("{tag} NO authentication failed\r\n").as_bytes());
             return;
         }
@@ -199,6 +216,11 @@ fn submit_credentials(
         worker,
         owners,
     );
+}
+
+/// Отвечает отказом до криптографической проверки, пока адрес заблокирован.
+fn authentication_unavailable(session: &mut Session, tag: &str) -> io::Result<()> {
+    session.push(format!("{tag} NO authentication temporarily unavailable\r\n").as_bytes())
 }
 
 #[cfg(test)]

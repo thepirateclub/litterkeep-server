@@ -53,6 +53,39 @@ fn dispatch_reply(
     owners: &mut HashMap<u64, (usize, u64, Pending)>,
     request_id: &mut u64,
 ) -> io::Result<()> {
+    let auth_attempt = matches!(
+        &reply,
+        pop3::Reply::Authenticate { .. }
+            | pop3::Reply::SaslContinue
+            | pop3::Reply::ScramVerifierLookup { .. }
+            | pop3::Reply::ScramSha256VerifierLookup { .. }
+    );
+    if auth_attempt && session.auth_blocked() {
+        let reply = session.pop3.authentication_unavailable();
+        return write_reply(session, reply);
+    }
+    let auth_error = matches!(
+        &reply,
+        pop3::Reply::Error(message)
+            if matches!(
+                *message,
+                "authentication failed"
+                    | "invalid AUTH PLAIN credentials"
+                    | "invalid SCRAM client-first message"
+            )
+    );
+    if auth_error {
+        if session.auth_blocked() {
+            return write_reply(
+                session,
+                pop3::Reply::Error("authentication temporarily unavailable"),
+            );
+        }
+        session.record_auth_failure();
+    }
+    if matches!(&reply, pop3::Reply::ScramAccepted { .. }) {
+        session.record_auth_success();
+    }
     match reply {
         pop3::Reply::ScramVerifierLookup { account } => pop3_scram_protocol::lookup(
             session, account, slot, generation, worker, owners, request_id,
@@ -137,6 +170,7 @@ fn authenticate(
     let username = match crate::local_route::local_login(&username) {
         Some(account) => account,
         None => {
+            session.record_auth_failure();
             let reply = session.pop3.authentication_rejected();
             return write_reply(session, reply);
         }

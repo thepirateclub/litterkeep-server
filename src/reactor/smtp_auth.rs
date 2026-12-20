@@ -31,18 +31,27 @@ pub(super) fn authenticate(
     if transaction.has_sender() {
         return session.push(b"503 5.5.1 bad sequence\r\n");
     }
+    if session.auth_blocked() {
+        return session.push(b"454 4.7.0 authentication temporarily unavailable\r\n");
+    }
     let Some(response) = response else {
         session.smtp_auth = SmtpAuthState::AwaitingPlainResponse;
         return session.push(b"334 \r\n");
     };
     let credentials = match crate::sasl::parse_plain(&response) {
         Ok(credentials) => credentials,
-        Err(_) => return session.push(b"501 5.5.2 invalid AUTH PLAIN response\r\n"),
+        Err(_) => {
+            session.record_auth_failure();
+            return session.push(b"501 5.5.2 invalid AUTH PLAIN response\r\n");
+        }
     };
     let id = smtp_protocol::next_request(request_id);
     let account = match crate::local_route::local_login(&credentials.account) {
         Some(account) => account,
-        None => return session.push(b"535 5.7.8 authentication credentials invalid\r\n"),
+        None => {
+            session.record_auth_failure();
+            return session.push(b"535 5.7.8 authentication credentials invalid\r\n");
+        }
     };
     protocol::submit(
         session,

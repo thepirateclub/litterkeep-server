@@ -20,6 +20,7 @@ pub(super) struct ControlContext<'a> {
     pub(super) worker: &'a mut WakingStorageWorker,
     pub(super) next_request: &'a mut u64,
     pub(super) backup: &'a mut BackupState,
+    pub(super) abuse: &'a crate::abuse::Guard,
     pub(super) slot: usize,
 }
 
@@ -91,7 +92,7 @@ impl ControlContext<'_> {
     fn metrics(&self) -> String {
         let value = self.lifecycle.stats();
         let uptime = self.started.elapsed().as_secs_f64();
-        let lines = [
+        let mut lines = vec![
             "# HELP litterkeep_uptime_seconds Seconds since the reactor started serving."
                 .to_owned(),
             "# TYPE litterkeep_uptime_seconds gauge".to_owned(),
@@ -146,6 +147,55 @@ impl ControlContext<'_> {
             "# TYPE litterkeep_tracked_events gauge".to_owned(),
             format!("litterkeep_tracked_events {}", value.tracked_events),
         ];
+        let abuse = self.abuse.metrics(std::time::Instant::now());
+        lines.push(
+            "# HELP litterkeep_sessions_limit Configured maximum of concurrent client sessions."
+                .to_owned(),
+        );
+        lines.push("# TYPE litterkeep_sessions_limit gauge".to_owned());
+        lines.push(format!("litterkeep_sessions_limit {}", abuse.max_sessions));
+        lines.push(
+            "# HELP litterkeep_connections_accepted_total Accepted client connections.".to_owned(),
+        );
+        lines.push("# TYPE litterkeep_connections_accepted_total counter".to_owned());
+        lines.push(format!(
+            "litterkeep_connections_accepted_total {}",
+            abuse.accepted_total
+        ));
+        lines.push(
+            "# HELP litterkeep_connection_rejections_total Rejected client connections by reason."
+                .to_owned(),
+        );
+        lines.push("# TYPE litterkeep_connection_rejections_total counter".to_owned());
+        for (index, reason) in crate::abuse::Rejection::ALL.into_iter().enumerate() {
+            lines.push(format!(
+                "litterkeep_connection_rejections_total{{reason=\"{}\"}} {}",
+                reason.label(),
+                abuse.rejections[index]
+            ));
+        }
+        lines.push(
+            "# HELP litterkeep_auth_failures_total Failed authentication attempts.".to_owned(),
+        );
+        lines.push("# TYPE litterkeep_auth_failures_total counter".to_owned());
+        lines.push(format!(
+            "litterkeep_auth_failures_total {}",
+            abuse.auth_failures_total
+        ));
+        lines.push(
+            "# HELP litterkeep_auth_blocks_total Authentication blocks started after failures."
+                .to_owned(),
+        );
+        lines.push("# TYPE litterkeep_auth_blocks_total counter".to_owned());
+        lines.push(format!(
+            "litterkeep_auth_blocks_total {}",
+            abuse.auth_blocks_total
+        ));
+        lines.push(
+            "# HELP litterkeep_auth_blocked_ips Currently blocked peer addresses.".to_owned(),
+        );
+        lines.push("# TYPE litterkeep_auth_blocked_ips gauge".to_owned());
+        lines.push(format!("litterkeep_auth_blocked_ips {}", abuse.blocked_ips));
         let mut text = lines.join("\n");
         text.push('\n');
         text
