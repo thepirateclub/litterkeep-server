@@ -1,0 +1,68 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
+import { request } from '../api/client';
+import type { Account, Mailbox, MailboxList } from '../api/types';
+
+export interface LayoutContextValue { folders: Mailbox[]; refreshToken: number; refresh: () => void }
+export function useLayout(): LayoutContextValue { return useOutletContext<LayoutContextValue>(); }
+// Русские подписи и иконки по SPECIAL-USE атрибутам папок.
+const LABELS: Record<string, string> = { '\\Inbox': 'Входящие', '\\Sent': 'Отправленные', '\\Drafts': 'Черновики', '\\Trash': 'Корзина', '\\Junk': 'Спам', '\\Archive': 'Архив' };
+const ICONS: Record<string, string> = { '\\Inbox': 'bi-inbox', '\\Sent': 'bi-send', '\\Drafts': 'bi-file-earmark-text', '\\Trash': 'bi-trash', '\\Junk': 'bi-exclamation-octagon', '\\Archive': 'bi-archive' };
+function pick(map: Record<string, string>, folder: Mailbox): string | undefined {
+  for (const attribute of folder.attributes) { const value = map[attribute]; if (value !== undefined) return value; }
+  return undefined;
+}
+export function folderLabel(folder: Mailbox): string { return pick(LABELS, folder) ?? folder.name; }
+export function mailPath(folder: string): string { return '/mail/' + encodeURIComponent(folder); }
+
+export function AppLayout() {
+  const [folders, setFolders] = useState<Mailbox[]>([]);
+  const [account, setAccount] = useState('');
+  const [refreshToken, setRefreshToken] = useState(0);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const load = useCallback(async () => {
+    try { setFolders((await request<MailboxList>('GET', '/api/mailboxes')).mailboxes); } catch { setFolders([]); }
+  }, []);
+  useEffect(() => {
+    void load();
+    request<Account>('GET', '/api/session').then((data) => setAccount(data.account)).catch(() => setAccount(''));
+  }, [load]);
+  const refresh = useCallback(() => { setRefreshToken((value) => value + 1); void load(); }, [load]);
+  const context = useMemo(() => ({ folders, refreshToken, refresh }), [folders, refreshToken, refresh]);
+  const current = decodeURIComponent(location.pathname.split('/')[2] ?? '');
+  return (
+    <>
+      <header className="lk-topbar border-bottom bg-body d-flex align-items-center gap-3 px-3">
+        <Link className="d-flex align-items-center gap-2 text-decoration-none text-body" to={mailPath('INBOX')}>
+          <span className="lk-avatar" style={{ backgroundColor: '#1f6feb', color: '#fff' }}><i className="bi bi-envelope-paper-fill" /></span>
+          <span className="fw-semibold">Litterkeep Web</span>
+        </Link>
+        <div className="ms-auto d-flex align-items-center gap-2">
+          <button type="button" className="btn btn-sm btn-light border" title="Обновить" onClick={refresh}><i className="bi bi-arrow-clockwise" /></button>
+          <span className="lk-avatar">{account.slice(0, 1).toUpperCase()}</span>
+          <span className="small text-body-secondary d-none d-md-inline">{account}</span>
+        </div>
+      </header>
+      <div className="lk-mobile-folders border-bottom px-3 py-2 bg-body-tertiary">
+        <select className="form-select form-select-sm" aria-label="Папка" value={current} onChange={(event) => navigate(mailPath(event.target.value))}>
+          {folders.map((folder) => <option key={folder.name} value={folder.name}>{folderLabel(folder)}{folder.messages > 0 ? ' (' + folder.messages + ')' : ''}</option>)}
+        </select>
+      </div>
+      <div className="lk-layout">
+        <nav className="lk-sidebar p-3">
+          <Link className="btn btn-primary w-100 mb-3" to="/compose"><i className="bi bi-pencil-square me-2" />Написать</Link>
+          <div className="text-uppercase small text-body-secondary fw-semibold mb-1">Почта</div>
+          {folders.map((folder) => (
+            <Link key={folder.name} className={'lk-folder-link' + (current === folder.name ? ' active' : '')} to={mailPath(folder.name)}>
+              <i className={'bi ' + (pick(ICONS, folder) ?? 'bi-folder2')} />{folderLabel(folder)}{folder.messages > 0 && <span className="lk-folder-count">{folder.messages}</span>}
+            </Link>
+          ))}
+          <div className="text-uppercase small text-body-secondary fw-semibold mt-4 mb-1">Настройки</div>
+          <NavLink className={({ isActive }) => 'lk-folder-link' + (isActive ? ' active' : '')} to="/filters"><i className="bi bi-funnel" />Фильтры</NavLink>
+        </nav>
+        <main className="lk-main d-flex flex-column"><Outlet context={context} /></main>
+      </div>
+    </>
+  );
+}
