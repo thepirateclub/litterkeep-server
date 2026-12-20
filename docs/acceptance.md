@@ -7,7 +7,7 @@
 ## The matrix format
 
 The full acceptance is in [`acceptance.tsv`](acceptance.tsv) - it is a TSV
-without escaping, 466 data rows plus the column header:
+without escaping, 468 data rows plus the column header:
 
 | Column | Value |
 |---|---|
@@ -20,8 +20,8 @@ The `status` values and their actual count in the current matrix:
 
 | Status | Count | Value |
 |---|---:|---|
-| `PASS` | 354 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 101 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
+| `PASS` | 355 | The check was performed and confirmed by an independent observation |
+| `PARTIAL` | 102 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
@@ -422,6 +422,57 @@ implemented or advertised, so a client cannot retrieve MAILBOXID over IMAP; an
 independent ManageSieve wire run with a mailboxid script, a live offline
 `mailbox-ids` run and a third-party client were not exercised; the blackbox
 Python capability expectations were updated but not executed.
+
+## Webmail Roundcube, T475
+
+Step 5 of the operations plan added Roundcube as a separate compose service
+(`deploy/roundcube/`) against the native server: IMAP on 143 by STARTTLS, SMTP
+submission on 25 by STARTTLS and ManageSieve on 4190 by STARTTLS, all with peer
+and name verification against the CA mounted at `/run/litterkeep/ca.pem`. The
+image is `roundcube/roundcubemail:1.7.7-apache`, the SQLite database lives in
+the volume `roundcube-db`, the HTTP port is bound to loopback by default, the
+service has `restart: unless-stopped` and `compose.same-host.yaml` maps
+`MAIL_HOST` to `host-gateway`. The compose files were checked with
+`podman-compose` 1.6.0 on podman 6.2.0-rc1 (required-variable syntax, restart
+policy in `podman inspect`, `extra_hosts` as `--add-host`). The live run of
+2026-12-20 started both services with `podman-compose up -d` and ran
+`tests/blackbox/webmail_acceptance.py`: `webmail: passed=47 failed=0`. The
+checks cover the login form and cookies, the mail task environment, the AJAX
+list against IMAP EXISTS and UID, view and framed preview, compose and send
+with Cyrillic verified by an independent IMAP reader and a copy in Sent, the
+ManageSieve filters page and the IMAP LIST special-use flags.
+
+Two findings were recorded. The server refuses high-bit body octets without
+`BODY=8BITMIME` (RFC 6152) with `552 5.3.4 message too large`, so Roundcube
+1.7.7, which sends 8bit without that MAIL parameter, is configured with
+`force_7bit = true` in `roundcube.inc.php`; the server behaviour stays as
+covered by `tests/blackbox/smtp_size_declaration.py`. Roundcube lists
+subscribed folders, so a fresh account shows INBOX and Sent until the remaining
+folders are subscribed in Settings > Folders; the server returns all account
+folders with special-use flags on `LIST "" "*"`, adds `\Subscribed` only to
+subscribed folders on `LIST "" "*" RETURN (SUBSCRIBED)`, and `LIST (SUBSCRIBED)`
+and `LSUB` return only `Sent`.
+
+Not verified: a public CA-issued certificate, a TLS reverse proxy and remote
+browser access, attachment upload and download through Roundcube, backup and
+restore of the `roundcube-db` volume, saving or activating a Sieve script
+through the Roundcube ManageSieve plugin, and Docker Compose (only podman-compose
+was exercised).
+
+## Client compatibility, T476
+
+The only third-party mail client exercised against the server in this stage is
+the Roundcube 1.7.7 webmail from T475, which drives IMAP, SMTP submission and
+ManageSieve filters through the PHP libraries it uses, including PEAR Net_IMAP
+and Net_SMTP. The earlier TECNO CH6i run used
+the project's own Android client (clean G12 run) and is not third-party
+compatibility evidence. Thunderbird 161 was installed on the Windows
+workstation, but it was not exercised: a Thunderbird session was already open
+on the workstation, `-headless` exits without initialising a profile and
+`--headless` opens the GUI. Third-party mobile clients were not tested because
+no Android device was attached. No client discrepancy beyond the two T475
+findings was found. T476 stays PARTIAL: Roundcube 1.7.7 is confirmed,
+Thunderbird 161 and third-party mobile clients remain unverified.
 
 ---
 

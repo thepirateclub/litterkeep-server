@@ -8,8 +8,9 @@ matrix is in [`docs/acceptance.tsv`](docs/acceptance.tsv).
 > **In short:** this is a self-contained Rust mail server with its own protocol
 > parsers, its own MIME and Sieve implementation, and its own filesystem store.
 > SMTP submission, IMAP4rev1, POP3 and ManageSieve are implemented and verified
-> at wire level. The project does not claim full RFC conformance and does not
-> claim interoperability with real mail clients and servers.
+> at wire level. The project does not claim full RFC conformance. The only
+> third-party client confirmed by a live run is the Roundcube 1.7.7 webmail
+> deployment; Thunderbird 161 and third-party mobile clients were not tested.
 
 **The Russian version of this page - [docs/ru/STATUS.md](docs/ru/STATUS.md).**
 
@@ -27,7 +28,7 @@ every document:
 Review date: **2026-12-20**. Sources: `README.md`, `docs/imap-profile.md`,
 `docs/protocol-coverage.md`, `docs/sieve-extension-audit.md`,
 `docs/sieve-coverage.md`, `docs/sieve-vacation.md`, `docs/operations.md`,
-`docs/acceptance.md`.
+`docs/webmail.md`, `docs/acceptance.md`.
 
 ## Readiness summary
 
@@ -54,15 +55,17 @@ Review date: **2026-12-20**. Sources: `README.md`, `docs/imap-profile.md`,
 | POPPASSD | **PARTIAL** | Separate implicit-TLS service, POP3-like dialogue, rotation through the Admin layer; covered by tests and by a live wire run with an independent Python TLS client (19 checks, `tests/blackbox/poppassd_password_change.py`); a third-party client was not exercised; the systemd unit was verified in the lifecycle run (T464) | [operations](docs/operations.md#poppassd) |
 | Deployment on a systemd host | **PARTIAL** | Native TLS front-end, anti-abuse policy, metrics exposition with documented alert thresholds, online backup and restore at volume, and systemd unit lifecycle verified on a clean Fedora Linux 44 podman machine with a local CA (`tests/blackbox/operations_*_acceptance.py`, 185 checks in four scripts, matrix T453, T454, T463-T466). Not verified: an actual reboot (shared podman machine with a foreign container), a public CA-issued certificate, a bare-metal host and an Alertmanager deployment | [operations](docs/operations.md#deployment-checklist) |
 | Maildir import and mailcow migration | **PARTIAL** | Offline Maildir++ import through the single Store owner with a resumable journal, mailcow vmail layout, aliases from an export, Sieve scripts; `import-mailcow` recognises mail_crypt and Dovecot-LZ4 files and restores CRLF line endings. Live run of 2026-12-20 against mailcow dovecot 2.3.21.1-6 in podman (`tests/blackbox/mailcow_import_acceptance.py`): dry-run counted the encrypted store, a dovecot plaintext export migrated 1 account, 2 aliases, 2 messages in INBOX and Junk and the active Sieve script, read back over IMAP and ManageSieve. A raw encrypted store is not decrypted by the importer; mailcow SQL state, password hashes and per-account quotas were not transferred | [operations](docs/operations.md#maildir-import-and-mailcow-migration) |
+| Webmail (Roundcube) | **PASS** | Separate compose service `roundcube/roundcubemail:1.7.7-apache` against the native TLS ports (IMAP 143, SMTP submission 25, ManageSieve 4190), SQLite volume, loopback HTTP port and `restart: unless-stopped`. Live run of 2026-12-20 with `podman-compose` 1.6.0 on podman 6.2.0-rc1 (`tests/blackbox/webmail_acceptance.py`, 47 checks): login, message list, view and preview, send with Cyrillic, copy in Sent, filters page, special-use LIST. Not verified: a public CA certificate, a TLS reverse proxy, attachments, backup of the volume and Docker Compose (matrix T475) | [webmail](docs/webmail.md) |
+| Client interoperability | **PARTIAL** | Roundcube 1.7.7 webmail is confirmed as the only third-party client by the live run (matrix T475, T476). Found boundaries: the server requires `BODY=8BITMIME` for high-bit bodies, so Roundcube sets `force_7bit`; Roundcube lists subscribed folders only. Thunderbird 161 and third-party mobile clients were not tested (matrix T476); the earlier TECNO CH6i run used the project's own Android client | [webmail](docs/webmail.md) |
 
 ## Acceptance in numbers
 
-The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 466 checks:
+The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 468 checks:
 
 | Status | Count | Meaning |
 |---|---:|---|
-| `PASS` | 354 | The check was performed and confirmed by an independent observation |
-| `PARTIAL` | 101 | Only part of the boundary is confirmed, the rest is named explicitly |
+| `PASS` | 355 | The check was performed and confirmed by an independent observation |
+| `PARTIAL` | 102 | Only part of the boundary is confirmed, the rest is named explicitly |
 | `SUPERSEDED` | 7 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
 | `FAIL` | 1 | The check was performed and did not pass |
@@ -280,6 +283,32 @@ keys are neither returned nor logged. The socket is created as
 `$TMPDIR/litterkeep-control-<pid>.sock` with mode 0600 and its path is stored in
 `<data-dir>/runtime.control` with mode 0600.
 
+### Webmail and client interoperability
+
+Roundcube 1.7.7 runs as a separate compose service from
+`deploy/roundcube/compose.yaml` while the server stays a native systemd
+service. It connects to IMAP on 143, SMTP submission on 25 and ManageSieve on
+4190 over STARTTLS, verifies the certificate and name against the mounted CA,
+keeps its SQLite database in the `roundcube-db` volume and has
+`restart: unless-stopped`. The live run of 2026-12-20 started both services with
+`podman-compose` 1.6.0 on podman 6.2.0-rc1 and passed all 47 checks of
+`tests/blackbox/webmail_acceptance.py`: login form and cookies, message list
+against IMAP EXISTS and UID, view and preview, compose and send with Cyrillic
+verified by an independent IMAP reader, copy in Sent, the ManageSieve filters
+page and the special-use flags on LIST. Details and boundaries are in
+[docs/webmail.md](docs/webmail.md).
+
+Two findings were recorded. The server refuses high-bit body octets without
+`BODY=8BITMIME` with `552 5.3.4 message too large` (RFC 6152, covered by
+`tests/blackbox/smtp_size_declaration.py`), so `roundcube.inc.php` sets
+`force_7bit = true`; Roundcube 1.7.7 sends 8bit without that MAIL parameter.
+Roundcube lists subscribed folders, so a fresh account shows only INBOX and Sent
+until the remaining folders are subscribed in Settings > Folders; the server
+returns all folders with special-use flags on `LIST`. The only third-party
+client confirmed is Roundcube 1.7.7; Thunderbird 161 and third-party mobile
+clients were not tested, and the earlier TECNO CH6i run used the project's own
+Android client. T475 is PASS and T476 is PARTIAL.
+
 ### Registry, administration and configuration
 
 Domains, accounts and aliases live in a versioned, checksummed registry under
@@ -353,7 +382,9 @@ project.
   clean Linux host with a local CA, but before any public exposure it still needs
   a CA-issued certificate, host firewall and OS hardening, a monitoring and
   alerting deployment, scheduled backups, a boot test of autostart and
-  interoperability checks with real mail clients.
+  interoperability checks with further real mail clients (the Roundcube 1.7.7
+  webmail was verified; Thunderbird 161 and third-party mobile clients were
+  not).
 - **One Store owner.** A second parallel writer is rejected: `check`, `backup`,
   `restore`, `sieve-errors` and the import commands work offline and therefore
   must not run in parallel with the server. `user`, `domain` and `alias` edit the
@@ -412,6 +443,7 @@ machine-readable matrix of the checks that were actually performed is
 | [`docs/dependencies.md`](docs/dependencies.md) | Production dependencies and the project's own primitives |
 | [`docs/security.md`](docs/security.md) | Security profile |
 | [`docs/client-setup.md`](docs/client-setup.md) | Connecting a mail client |
+| [`docs/webmail.md`](docs/webmail.md) | Roundcube webmail service, client compatibility and boundaries |
 | [`docs/protocol-coverage.md`](docs/protocol-coverage.md) | Detailed coverage of SMTP, IMAP, POP3, Sieve and outbound |
 | [`docs/imap-profile.md`](docs/imap-profile.md) | Line-by-line IMAP matrix with statuses |
 | [`docs/sieve-coverage.md`](docs/sieve-coverage.md) | Sieve and ManageSieve profile |

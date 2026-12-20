@@ -382,8 +382,8 @@ adb reverse tcp:1587 tcp:1587
 согласованными проекциями. После переподключения клиент должен заново выполнить
 SELECT, чтобы получить свежий список номеров последовательности.
 
-Фактический статус устройства и ограничения интерфейса зафиксированы в
-[docs/ru/client-setup.md](docs/ru/client-setup.md).
+Фактический статус устройства и ограничения интерфейса зафиксированы в [docs/ru/client-setup.md](docs/ru/client-setup.md);
+развёртывание веб-почты Roundcube и её границы - в [docs/ru/webmail.md](docs/ru/webmail.md).
 
 ## Ограничения ресурсов
 
@@ -484,7 +484,7 @@ examples/       make_test_pki и вспомогательные инструме
 | [docs/ru/dependencies.md](docs/ru/dependencies.md) | Производственные зависимости, разрешённый список, собственные примитивы |
 | [docs/ru/unicode-data.md](docs/ru/unicode-data.md) | Закреплённая версия данных Unicode |
 | [docs/ru/code-audit.md](docs/ru/code-audit.md) | Аудит кода под правила проекта и план разделения на workspace |
-| [docs/ru/client-setup.md](docs/ru/client-setup.md) | Подключение почтового клиента |
+| [docs/ru/client-setup.md](docs/ru/client-setup.md), [docs/ru/webmail.md](docs/ru/webmail.md) | Подключение почтового клиента, веб-почта Roundcube |
 | [docs/ru/protocol-coverage.md](docs/ru/protocol-coverage.md) | Подробное покрытие протоколов |
 | [docs/ru/imap-profile.md](docs/ru/imap-profile.md) | Матрица IMAP4rev1, IMAP4rev2 и UTF8=ONLY со статусами |
 | [docs/ru/sieve-coverage.md](docs/ru/sieve-coverage.md) | Профиль Sieve и ManageSieve |

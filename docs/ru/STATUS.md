@@ -8,8 +8,9 @@
 > **Коротко:** это самостоятельный почтовый сервер на Rust с собственными
 > протокольными парсерами, MIME/Sieve-разбором и файловым хранилищем. Реализованы
 > и проверены SMTP submission, IMAP4rev1, POP3 и ManageSieve на уровне
-> wire-профиля. Проект не претендует на полноту RFC и не заявляет совместимости
-> с реальными почтовыми клиентами и серверами.
+> wire-профиля. Проект не претендует на полноту RFC. Единственный сторонний
+> клиент, подтверждённый живым прогоном, - веб-почта Roundcube 1.7.7;
+> Thunderbird 161 и сторонние мобильные клиенты не проверялись.
 
 **Английская версия этой страницы - [STATUS.md](../../STATUS.md).**
 
@@ -27,7 +28,7 @@
 Дата сверки: **2026-12-20**. Источники: `README.md`, `docs/ru/imap-profile.md`,
 `docs/ru/protocol-coverage.md`, `docs/ru/sieve-extension-audit.md`,
 `docs/ru/sieve-coverage.md`, `docs/ru/sieve-vacation.md`, `docs/ru/operations.md`,
-`docs/ru/acceptance.md`.
+`docs/ru/webmail.md`, `docs/ru/acceptance.md`.
 
 ## Сводная готовность
 
@@ -54,15 +55,17 @@
 | POPPASSD | **PARTIAL** | Отдельный сервис на implicit TLS, POP3-подобный диалог, ротация через слой Admin; покрыто тестами и живым прогоном по сети с независимым Python TLS-клиентом (19 проверок, `tests/blackbox/poppassd_password_change.py`); сторонний клиент не проверялся; systemd-юнит подтверждён прогоном жизненного цикла (T464) | [operations](operations.md#poppassd) |
 | Развёртывание на systemd-хосте | **PARTIAL** | Настоящий TLS-фронтенд, антиабуз-политика, экспозиция метрик с документированными порогами алертов, онлайн-бэкап и восстановление на объёме и жизненный цикл systemd-юнитов проверены на чистой podman-машине Fedora Linux 44 с локальным CA (`tests/blackbox/operations_*_acceptance.py`, 185 проверок в четырёх скриптах, матрица T453, T454, T463-T466). Не проверялись: фактическая перезагрузка (общая podman-машина с чужим контейнером), сертификат публичного CA, bare-metal хост и развёртывание Alertmanager | [operations](operations.md#чек-лист-развёртывания) |
 | Импорт Maildir и миграция с mailcow | **PARTIAL** | Офлайн-импорт Maildir++ через единственного владельца Store с возобновляемым журналом, раскладка vmail mailcow, алиасы из выгрузки, Sieve-скрипты; `import-mailcow` распознаёт файлы mail_crypt и Dovecot-LZ4 и восстанавливает переводы строк CRLF. Живой прогон 2026-12-20 против dovecot 2.3.21.1-6 из mailcow в podman (`tests/blackbox/mailcow_import_acceptance.py`): dry-run насчитал шифрованное хранилище, расшифрованная выгрузка dovecot перенесла 1 учётную запись, 2 алиаса, 2 письма в INBOX и Junk и активный Sieve-скрипт, прочитанные через IMAP и ManageSieve. Сырое шифрованное хранилище импортёр не расшифровывает; состояние SQL mailcow, хэши паролей и персональные квоты не переносились | [operations](operations.md#импорт-maildir-и-миграция-с-mailcow) |
+| Веб-почта (Roundcube) | **PASS** | Отдельный compose-сервис `roundcube/roundcubemail:1.7.7-apache` к нативным TLS-портам (IMAP 143, SMTP submission 25, ManageSieve 4190), том SQLite, HTTP-порт на loopback и `restart: unless-stopped`. Живой прогон 2026-12-20 с `podman-compose` 1.6.0 на podman 6.2.0-rc1 (`tests/blackbox/webmail_acceptance.py`, 47 проверок): вход, список писем, просмотр и preview, отправка с кириллицей, копия в Sent, страница фильтров, special-use в LIST. Не проверялись: сертификат публичного CA, TLS reverse proxy, вложения, бэкап тома и Docker Compose (матрица T475) | [webmail](webmail.md) |
+| Совместимость клиентов | **PARTIAL** | Roundcube 1.7.7 подтверждён живым прогоном как единственный сторонний клиент (матрица T475, T476). Найденные границы: сервер требует `BODY=8BITMIME` для high-bit тела, поэтому в Roundcube включён `force_7bit`; Roundcube показывает только подписанные папки. Thunderbird 161 и сторонние мобильные клиенты не проверялись (матрица T476); ранний прогон на TECNO CH6i использовал собственный Android-клиент проекта | [webmail](webmail.md) |
 
 ## Приёмка в цифрах
 
-Матрица [`docs/acceptance.tsv`](../acceptance.tsv) содержит 466 проверок:
+Матрица [`docs/acceptance.tsv`](../acceptance.tsv) содержит 468 проверок:
 
 | Статус | Сколько | Значение |
 |---|---:|---|
-| `PASS` | 354 | Проверка выполнена и подтверждена независимым наблюдением |
-| `PARTIAL` | 101 | Подтверждена только часть границы, остальное названо явно |
+| `PASS` | 355 | Проверка выполнена и подтверждена независимым наблюдением |
+| `PARTIAL` | 102 | Подтверждена только часть границы, остальное названо явно |
 | `SUPERSEDED` | 7 | Ранняя контрольная точка, заменена более поздней проверкой |
 | `BLOCKED` | 1 | Проверка не могла быть выполнена по внешней причине |
 | `FAIL` | 1 | Проверка выполнена и не прошла |
@@ -276,6 +279,31 @@ TLS-ключи не возвращаются и не логируются. Со�
 `$TMPDIR/litterkeep-control-<pid>.sock` с режимом 0600, а его путь хранится в
 `<data-dir>/runtime.control` с режимом 0600.
 
+### Веб-почта и совместимость клиентов
+
+Roundcube 1.7.7 работает отдельным compose-сервисом из
+`deploy/roundcube/compose.yaml`, а сервер остаётся нативным systemd-сервисом.
+Он подключается к IMAP на 143, SMTP submission на 25 и ManageSieve на 4190 по
+STARTTLS, проверяет сертификат и имя по смонтированному CA, хранит базу SQLite в
+томе `roundcube-db` и имеет `restart: unless-stopped`. Живой прогон 2026-12-20
+поднял оба сервиса через `podman-compose` 1.6.0 на podman 6.2.0-rc1 и прошёл все
+47 проверок `tests/blackbox/webmail_acceptance.py`: форма входа и cookies, список
+писем против IMAP EXISTS и UID, просмотр и preview, compose и отправка с
+кириллицей, проверенные независимым читателем IMAP, копия в Sent, страница
+фильтров ManageSieve и флаги special-use в LIST. Подробности и границы - в
+[docs/ru/webmail.md](webmail.md).
+
+Зафиксированы две находки. Сервер отвергает high-bit октеты тела без
+`BODY=8BITMIME` ответом `552 5.3.4 message too large` (RFC 6152, закреплено в
+`tests/blackbox/smtp_size_declaration.py`), поэтому в `roundcube.inc.php` задан
+`force_7bit = true`: Roundcube 1.7.7 шлёт 8bit без этого MAIL-параметра.
+Roundcube показывает только подписанные папки, поэтому новая учётная запись
+видит только INBOX и Sent, пока остальные папки не подписаны в Settings > Folders;
+сервер на `LIST` возвращает все папки с флагами special-use. Единственный
+подтверждённый сторонний клиент - Roundcube 1.7.7; Thunderbird 161 и сторонние
+мобильные клиенты не проверялись, а ранний прогон на TECNO CH6i использовал
+собственный Android-клиент проекта. T475 - PASS, T476 - PARTIAL.
+
 ### Реестр, администрирование и конфигурация
 
 Домены, учётные записи и алиасы лежат в версионированном реестре с контрольными
@@ -348,7 +376,9 @@ Unix-domain socket в точках `connect`, `mail_from`, `rcpt_to`, `data_end`
   Linux-хосте с локальным CA, но перед публичным exposure всё ещё нужны
   сертификат публичного CA, фаервол хоста и усиление ОС, развёртывание
   мониторинга и алертов, расписание бэкапов, проверка автозапуска перезагрузкой и
-  проверка совместимости с реальными почтовыми клиентами.
+  проверка совместимости с дальнейшими реальными почтовыми клиентами (веб-почта
+  Roundcube 1.7.7 проверена; Thunderbird 161 и сторонние мобильные клиенты не
+  проверялись).
 - **Один владелец Store.** Параллельный второй writer отклоняется: `check`,
   `backup`, `restore`, `sieve-errors` и команды импорта работают офлайн и потому
   не должны идти параллельно с сервером. `user`, `domain` и `alias` меняют реестр
@@ -405,6 +435,7 @@ README показывает текущее состояние.
 | [`docs/ru/dependencies.md`](dependencies.md) | Production-зависимости и собственные примитивы |
 | [`docs/ru/security.md`](security.md) | Security profile |
 | [`docs/ru/client-setup.md`](client-setup.md) | Подключение почтового клиента |
+| [`docs/ru/webmail.md`](webmail.md) | Веб-почта Roundcube, совместимость клиентов и границы |
 | [`docs/ru/protocol-coverage.md`](protocol-coverage.md) | Подробное покрытие SMTP, IMAP, POP3, Sieve, outbound |
 | [`docs/ru/imap-profile.md`](imap-profile.md) | Построчная матрица IMAP со статусами |
 | [`docs/ru/sieve-coverage.md`](sieve-coverage.md) | Профиль Sieve и ManageSieve |

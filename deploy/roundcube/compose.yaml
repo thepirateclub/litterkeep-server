@@ -1,0 +1,23 @@
+services:
+  roundcube:
+    image: ${ROUNDCUBE_IMAGE:-roundcube/roundcubemail:1.7.7-apache}
+    restart: unless-stopped
+    environment:
+      ROUNDCUBEMAIL_DB_TYPE: sqlite
+      ROUNDCUBEMAIL_DEFAULT_HOST: "tls://${MAIL_HOST:?set MAIL_HOST in .env}"
+      ROUNDCUBEMAIL_DEFAULT_PORT: "143"
+      ROUNDCUBEMAIL_SMTP_SERVER: "tls://${MAIL_HOST:?set MAIL_HOST in .env}"
+      ROUNDCUBEMAIL_SMTP_PORT: "25"
+      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,managesieve
+      ROUNDCUBEMAIL_SKIN: elastic
+      ROUNDCUBEMAIL_UPLOAD_MAX_FILESIZE: 25M
+      ROUNDCUBEMAIL_DES_KEY: "${ROUNDCUBEMAIL_DES_KEY:?set ROUNDCUBEMAIL_DES_KEY in .env}"
+    volumes:
+      - roundcube-db:/var/roundcube/db
+      - "${ROUNDCUBE_CA_PATH:-./ca.pem}:/run/litterkeep/ca.pem:ro"
+      - "${ROUNDCUBE_CONFIG_PATH:-./roundcube.inc.php}:/var/roundcube/config/90-litterkeep.inc.php:ro"
+    ports:
+      - "${ROUNDCUBE_BIND:-127.0.0.1}:${ROUNDCUBE_PORT:-8080}:80"
+
+volumes:
+  roundcube-db:

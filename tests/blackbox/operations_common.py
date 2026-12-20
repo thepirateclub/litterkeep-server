@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import imaplib
 import os
-import pwd
 import socket
 import ssl
 import subprocess
@@ -107,11 +106,22 @@ def wait_until(
         time.sleep(interval)
 
 
+def load_accounts(path: Path) -> dict[str, str]:
+    accounts: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        name, separator, password = line.partition("\t")
+        if separator and name and password:
+            accounts[name] = password
+    return accounts
+
+
 def read_password(path: Path) -> str:
     return path.read_text(encoding="utf-8").strip()
 
 
 def write_config(text: str) -> None:
+    import pwd
+
     CONFIG_PATH.write_text(text, encoding="utf-8")
     info = pwd.getpwnam("litterkeep")
     os.chown(CONFIG_PATH, info.pw_uid, info.pw_gid)

@@ -1,0 +1,4 @@
+services:
+  roundcube:
+    extra_hosts:
+      - "${MAIL_HOST:?set MAIL_HOST in .env}:host-gateway"

@@ -381,8 +381,8 @@ reactor and the other mailbox subscribers continue from their own consistent
 projections. After reconnecting, that client must issue SELECT again to obtain
 a fresh sequence number view.
 
-The actual device status and the interface limitations are recorded in
-[docs/client-setup.md](docs/client-setup.md).
+The actual device status and the interface limitations are in [docs/client-setup.md](docs/client-setup.md);
+the Roundcube webmail deployment and its boundaries are in [docs/webmail.md](docs/webmail.md).
 
 ## Resource limits
 
@@ -484,7 +484,7 @@ examples/       make_test_pki and helper tools
 | [docs/dependencies.md](docs/dependencies.md) | Production dependencies, the allowlist, the project's own primitives |
 | [docs/unicode-data.md](docs/unicode-data.md) | Pinned Unicode data version |
 | [docs/code-audit.md](docs/code-audit.md) | Code audit against the project rules and the workspace split plan |
-| [docs/client-setup.md](docs/client-setup.md) | Connecting a mail client |
+| [docs/client-setup.md](docs/client-setup.md), [docs/webmail.md](docs/webmail.md) | Connecting a mail client, Roundcube webmail |
 | [docs/protocol-coverage.md](docs/protocol-coverage.md) | Detailed protocol coverage |
 | [docs/imap-profile.md](docs/imap-profile.md) | IMAP4rev1, IMAP4rev2 and UTF8=ONLY matrix with statuses |
 | [docs/sieve-coverage.md](docs/sieve-coverage.md) | Sieve and ManageSieve profile |

@@ -12,6 +12,7 @@
 | Понять, насколько проект готов | [STATUS.md](STATUS.md) - сводная готовность, что сделано, что запланировано |
 | Поднять сервер у себя | [README.md](../../README.ru.md) - команды запуска и проверенные профили |
 | Подключить почтовый клиент | [client-setup.md](client-setup.md) |
+| Пользоваться веб-интерфейсом Roundcube | [webmail.md](webmail.md) |
 | Понять устройство сервера | [architecture.md](architecture.md) → [runtime-lifecycle.md](runtime-lifecycle.md) → [storage-format.md](storage-format.md) |
 | Разобраться в конкретном протоколе | [protocol-coverage.md](protocol-coverage.md), затем предметный профиль: [imap-profile.md](imap-profile.md), [sieve-coverage.md](sieve-coverage.md) или [sieve-vacation.md](sieve-vacation.md) |
 | Понять, что проверено фактически | [acceptance.md](acceptance.md) и [../acceptance.tsv](../acceptance.tsv) |
@@ -50,6 +51,7 @@
 | [acceptance.md](acceptance.md) | Итоговая приёмка по задачам: что подтверждено и чем |
 | [../acceptance.tsv](../acceptance.tsv) | Машинно-читаемая матрица приёмки |
 | [client-setup.md](client-setup.md) | Подключение почтового клиента, проверенный профиль и фактический результат |
+| [webmail.md](webmail.md) | Веб-почта Roundcube: развёртывание в compose, настройки TLS и ManageSieve, подписки на папки, живая проверка и границы |
 | [operations.md](operations.md) | Конфигурация, антиабуз-политика, команды управления, метрики и алерты, ротация TLS, структурный журнал, онлайн-бэкап и восстановление, чек-лист развёртывания и юниты systemd |
 
 ### Журнал разработки

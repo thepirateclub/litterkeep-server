@@ -38,6 +38,13 @@ directly on the host they match the listener ports. The `10.0.2.2` address is
 needed for the Android Emulator, but it was not used on the physical device in
 G12.
 
+## Webmail
+
+Roundcube 1.7.7 is deployed as a separate compose service on the native TLS
+ports of the server; the profile, deployment commands and the live result are
+in [webmail.md](webmail.md). It is the only third-party client confirmed by a
+live run; Thunderbird 161 and third-party mobile clients were not tested.
+
 ## The actual result
 
 On a TECNO CH6i the application first rejected the unknown CA. After selecting

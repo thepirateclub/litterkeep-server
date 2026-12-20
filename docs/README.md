@@ -12,6 +12,7 @@ question and links to the others; you do not have to read them in order.
 | Understand how ready the project is | [../STATUS.md](../STATUS.md) - readiness summary, what is done, what is planned |
 | Run the server locally | [../README.md](../README.md) - start-up commands and verified profiles |
 | Connect a mail client | [client-setup.md](client-setup.md) |
+| Use the Roundcube web interface | [webmail.md](webmail.md) |
 | Understand how the server is built | [architecture.md](architecture.md) → [runtime-lifecycle.md](runtime-lifecycle.md) → [storage-format.md](storage-format.md) |
 | Work through a specific protocol | [protocol-coverage.md](protocol-coverage.md), then the specific profile: [imap-profile.md](imap-profile.md), [sieve-coverage.md](sieve-coverage.md) or [sieve-vacation.md](sieve-vacation.md) |
 | See what has actually been verified | [acceptance.md](acceptance.md) and [acceptance.tsv](acceptance.tsv) |
@@ -50,6 +51,7 @@ question and links to the others; you do not have to read them in order.
 | [acceptance.md](acceptance.md) | Final acceptance per task: what was confirmed and how |
 | [acceptance.tsv](acceptance.tsv) | Machine-readable acceptance matrix |
 | [client-setup.md](client-setup.md) | Connecting a mail client, the verified profile and the actual result on a device |
+| [webmail.md](webmail.md) | Roundcube webmail service: compose deployment, TLS and ManageSieve settings, folder subscriptions, live verification and boundaries |
 | [operations.md](operations.md) | Configuration, anti-abuse policy, control commands, metrics and alerts, TLS rotation, structured log, online backup and restore, deployment checklist and systemd units |
 
 ### Development journal
