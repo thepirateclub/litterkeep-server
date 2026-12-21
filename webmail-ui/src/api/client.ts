@@ -18,7 +18,8 @@ async function perform(method: string, path: string, body?: unknown): Promise<Re
   if (response.ok) return response;
   const parsed: unknown = await response.json().catch(() => null);
   if (isErrorBody(parsed)) throw new ApiError(response.status, parsed.error.code, parsed.error.message);
-  throw new ApiError(response.status, 'http_' + response.status, response.statusText || 'HTTP ' + response.status);
+  const fallback = response.status === 413 ? 'Письмо слишком большое' : response.statusText || 'HTTP ' + response.status;
+  throw new ApiError(response.status, 'http_' + response.status, fallback);
 }
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const response = await perform(method, path, body);

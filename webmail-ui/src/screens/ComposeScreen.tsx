@@ -4,6 +4,15 @@ import { ApiError, command, request } from '../api/client';
 import type { DraftRef, OutgoingAttachment, OutgoingMessage, SentResult } from '../api/types';
 
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+const MIME_ALLOWANCE_BYTES = 64 * 1024;
+const encoder = new TextEncoder();
+const estimateMessageBytes = (text: string, sizes: number[]): number => {
+  const attachments = sizes.reduce((sum, size) => {
+    const encoded = Math.ceil(size / 3) * 4;
+    return sum + encoded + Math.ceil(encoded / 76) * 2;
+  }, 0);
+  return encoder.encode(text).length * 3 + MIME_ALLOWANCE_BYTES + attachments;
+};
 
 interface AttachmentItem { file: OutgoingAttachment; size: number }
 interface FormState { to: string; cc: string; bcc: string; subject: string; text: string; attachments: AttachmentItem[] }
@@ -78,8 +87,9 @@ export function ComposeScreen() {
     if (files === null || files.length === 0) return;
     setError('');
     const incoming = Array.from(files);
-    if (attachments.reduce((sum, item) => sum + item.size, 0) + incoming.reduce((sum, file) => sum + file.size, 0) > MAX_ATTACHMENT_BYTES) {
-      setError('Суммарный размер вложений больше 25 МиБ');
+    const sizes = [...attachments.map((item) => item.size), ...incoming.map((file) => file.size)];
+    if (estimateMessageBytes(text, sizes) > MAX_ATTACHMENT_BYTES) {
+      setError('Письмо с вложениями больше 25 МиБ');
       return;
     }
     try {

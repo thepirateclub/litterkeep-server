@@ -50,6 +50,28 @@ describe('ComposeScreen', () => {
     expect(mock).not.toHaveBeenCalled();
   });
 
+  it('rejects an attachment whose assembled message exceeds the limit and sends a smaller one', async () => {
+    const mock = stubFetch((url, init) => (url === '/api/messages' && init?.method === 'POST'
+      ? jsonResponse({ sentUid: 6 }, 201)
+      : new Response(null, { status: 204 })));
+    renderCompose();
+    fireEvent.change(screen.getByLabelText('Кому'), { target: { value: 'bob@litterkeep.test' } });
+    const tooBig = new File(['x'], 'too-big.bin', { type: 'application/octet-stream' });
+    Object.defineProperty(tooBig, 'size', { value: 19_200_000 });
+    fireEvent.change(screen.getByLabelText('Прикрепить файл'), { target: { files: [tooBig] } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('25 МиБ');
+    expect(screen.queryByText('too-big.bin')).not.toBeInTheDocument();
+    expect(mock).not.toHaveBeenCalled();
+    const fits = new File(['hello'], 'fits.txt', { type: 'text/plain' });
+    Object.defineProperty(fits, 'size', { value: 19_000_000 });
+    fireEvent.change(screen.getByLabelText('Прикрепить файл'), { target: { files: [fits] } });
+    await screen.findByText('fits.txt');
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+    expect(await screen.findByTestId('location')).toHaveTextContent('/mail/Sent/6');
+    const call = mock.mock.calls.find(([url, init]) => String(url) === '/api/messages' && init?.method === 'POST');
+    expect(call).toBeDefined();
+  });
+
   it('autosaves a draft every 60 seconds through POST then PUT', async () => {
     vi.useFakeTimers();
     const mock = stubFetch((url, init) => (url === '/api/drafts' && init?.method === 'POST'

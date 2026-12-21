@@ -163,3 +163,43 @@ async fn write_routes_reject_invalid_uid_with_json_envelope() {
         }
     }
 }
+
+fn draft_body(decoded_size: usize) -> String {
+    let encoded = "A".repeat(decoded_size / 3 * 4);
+    format!(
+        r#"{{"to":[],"subject":"Report","text":"","attachments":[{{"filename":"big.bin","mediaType":"application/octet-stream","content":"{encoded}"}}]}}"#
+    )
+}
+#[tokio::test]
+async fn assembled_message_limit_is_checked_after_base64_decoding() {
+    let state = test_state(PathBuf::new(), Duration::from_secs(60));
+    let id = state
+        .sessions
+        .insert("alice@litterkeep.test".to_owned(), b"secret".to_vec())
+        .expect("session id");
+    let cookie = format!("lk_session={}", id.as_str());
+    let limit = state.config.max_body_bytes;
+    // Лимит относится к собранному письму, а тело запроса всегда меньше него.
+    // Черновик в пределах лимита проходит проверку размера и упирается в недоступный IMAP.
+    let accepted = draft_body(6);
+    assert!(accepted.len() < limit);
+    let response = router(state.clone())
+        .oneshot(json_request("POST", "/api/drafts", &cookie, &accepted))
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    // Раскодированное вложение в пределах лимита, но собранное письмо с переносами строк
+    // Base64 больше лимита: обработчик отвечает 413.
+    let rejected = draft_body(19_650_000);
+    assert!(rejected.len() <= limit);
+    let response = router(state)
+        .oneshot(json_request("POST", "/api/drafts", &cookie, &rejected))
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    let value: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
+    assert_eq!(value["error"]["code"], "payload_too_large");
+}

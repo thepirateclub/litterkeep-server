@@ -99,11 +99,11 @@ One error format: `{"error": {"code": "...", "message": "..."}}`.
 | 401 | no session or an expired session |
 | 404 | no such mailbox or message |
 | 409 | the message was already moved or deleted |
-| 413 | the message or an attachment is larger than 25 MiB |
+| 413 | the assembled message (text plus decoded attachments) is larger than 25 MiB |
 | 502 | the mail server answered with an error |
 | 504 | timeout |
 
-- Timeouts are set for connect, read and write. The request body and attachment limit is 25 MiB, the server's own maximum.
+- Timeouts are set for connect, read and write. The 25 MiB limit applies to the assembled message (text plus decoded attachments), the server's own maximum. Attachments travel base64-encoded inside the JSON body, and the assembled message is always larger than that body because it adds line wrapping, MIME headers and boundaries, so the HTTP body limit equals the message limit.
 - Broken IMAP connection: the service reconnects once with the same credentials; if that fails it answers 401 and the interface shows the login screen.
 - The HTML part of a message is shown in an `<iframe sandbox>` without scripts and without access to the origin. External images are not loaded by default.
 - Changing requests check the `Origin` header in addition to `SameSite=Strict`.

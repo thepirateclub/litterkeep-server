@@ -35,6 +35,18 @@ describe('ComposeScreen', () => {
     fireEvent.change(screen.getByLabelText('Прикрепить файл'), { target: { files: [big] } });
     expect(await screen.findByRole('alert')).toHaveTextContent('25 МиБ'); expect(screen.queryByText('big.bin')).not.toBeInTheDocument(); expect(mock).not.toHaveBeenCalled();
   });
+  it('rejects an attachment whose assembled message exceeds the limit and sends a smaller one', async () => {
+    const mock = stubFetch((url, init) => url === '/api/messages' && init?.method === 'POST' ? jsonResponse({ sentUid: 6 }, 201) : new Response(null, { status: 204 })); renderCompose();
+    fireEvent.change(screen.getByLabelText('Кому'), { target: { value: 'bob@litterkeep.test' } });
+    const tooBig = new File(['x'], 'too-big.bin', { type: 'application/octet-stream' }); Object.defineProperty(tooBig, 'size', { value: 19_200_000 });
+    fireEvent.change(screen.getByLabelText('Прикрепить файл'), { target: { files: [tooBig] } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('25 МиБ'); expect(screen.queryByText('too-big.bin')).not.toBeInTheDocument(); expect(mock).not.toHaveBeenCalled();
+    const fits = new File(['hello'], 'fits.txt', { type: 'text/plain' }); Object.defineProperty(fits, 'size', { value: 19_000_000 });
+    fireEvent.change(screen.getByLabelText('Прикрепить файл'), { target: { files: [fits] } }); await screen.findByText('fits.txt');
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+    expect(await screen.findByTestId('location')).toHaveTextContent('/mail/Sent/6');
+    const call = mock.mock.calls.find(([url, init]) => String(url) === '/api/messages' && init?.method === 'POST'); expect(call).toBeDefined();
+  });
   it('autosaves a draft every 60 seconds through POST then PUT', async () => {
     vi.useFakeTimers(); const mock = stubFetch((url, init) => url === '/api/drafts' && init?.method === 'POST' ? jsonResponse({ mailbox: 'Drafts', uid: 7 }, 201) : new Response(null, { status: 204 }));
     renderCompose(); fireEvent.change(screen.getByLabelText('Тема'), { target: { value: 'Draft' } });
@@ -53,6 +65,8 @@ Create `webmail-ui/src/screens/ComposeScreen.tsx`:
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'; import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError, command, request } from '../api/client'; import type { DraftRef, OutgoingAttachment, OutgoingMessage, SentResult } from '../api/types';
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+const MIME_ALLOWANCE_BYTES = 64 * 1024; const encoder = new TextEncoder();
+const estimateMessageBytes = (text: string, sizes: number[]): number => { const attachments = sizes.reduce((sum, size) => { const encoded = Math.ceil(size / 3) * 4; return sum + encoded + Math.ceil(encoded / 76) * 2; }, 0); return encoder.encode(text).length * 3 + MIME_ALLOWANCE_BYTES + attachments; };
 interface AttachmentItem { file: OutgoingAttachment; size: number }
 interface FormState { to: string; cc: string; bcc: string; subject: string; text: string; attachments: AttachmentItem[] }
 const addresses = (value: string): string[] => value.split(/[\s,;]+/).map((part) => part.trim()).filter((part) => part.length > 0);
@@ -82,7 +96,7 @@ export function ComposeScreen() {
   useEffect(() => { const timer = window.setInterval(() => { void saveDraft(); }, 60_000); return () => window.clearInterval(timer); }, [saveDraft]);
   const addFiles = async (files: FileList | null) => {
     if (files === null || files.length === 0) return; setError(''); const incoming = Array.from(files);
-    if (attachments.reduce((sum, item) => sum + item.size, 0) + incoming.reduce((sum, file) => sum + file.size, 0) > MAX_ATTACHMENT_BYTES) { setError('Суммарный размер вложений больше 25 МиБ'); return; }
+    const sizes = [...attachments.map((item) => item.size), ...incoming.map((file) => file.size)]; if (estimateMessageBytes(text, sizes) > MAX_ATTACHMENT_BYTES) { setError('Письмо с вложениями больше 25 МиБ'); return; }
     try { const read = await Promise.all(incoming.map(async (file) => ({ file: await readFile(file), size: file.size }))); setAttachments((items) => [...items, ...read]); } catch { setError('Не удалось прочитать файл'); }
   };
   const send = async (event: FormEvent) => {
@@ -115,7 +129,7 @@ export function ComposeScreen() {
 In `webmail-ui/src/App.tsx` add `import { ComposeScreen } from './screens/ComposeScreen';` and add `<Route path="/compose" element={<ComposeScreen />} />` inside the `AppLayout` child routes.
 - [ ] **Step 4: Run the tests and the build**
 Run: `npm test '--' --run` from `webmail-ui`
-Expected: PASS, 23 tests in 7 files (20 from F1-F4, 3 in `ComposeScreen.test.tsx`).
+Expected: PASS, 24 tests in 7 files (20 from F1-F4, 4 in `ComposeScreen.test.tsx`).
 Run: `npm run build` - Expected: PASS, no TypeScript errors.
 - [ ] **Step 5: Commit**
 ```powershell
