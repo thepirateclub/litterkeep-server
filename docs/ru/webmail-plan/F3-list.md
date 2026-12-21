@@ -65,6 +65,7 @@ export function MailListScreen() {
   const [selected, setSelected] = useState<number[]>([]); const [destination, setDestination] = useState('');
   const destinations = useMemo(() => layout.folders.filter((folder) => folder.name !== mailbox), [layout.folders, mailbox]);
   const currentFolder = layout.folders.find((folder) => folder.name === mailbox);
+  const unseen = currentFolder?.unseen;
   const base = '/api/mailboxes/' + encodeURIComponent(mailbox) + '/messages';
   const load = useCallback(async () => {
     try { setData(await request<MessageList>('GET', base + '?page=' + page + '&query=' + encodeURIComponent(query))); setError(''); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Не удалось загрузить список'); }
