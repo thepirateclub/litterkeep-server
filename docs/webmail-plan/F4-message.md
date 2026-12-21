@@ -41,7 +41,7 @@ describe('MessageScreen', () => {
   });
 });
 ```
-Run: `npm test -- --run src/screens/MessageScreen.test.tsx`
+Run: `npm test '--' --run src/screens/MessageScreen.test.tsx`
 Expected: FAIL, `Failed to resolve import "./MessageScreen" from "src/screens/MessageScreen.test.tsx". Does the file exist?`.
 - [ ] **Step 2: Write the message screen**
 Create `webmail-ui/src/screens/MessageScreen.tsx`:
@@ -109,8 +109,8 @@ export function MessageScreen() {
 - [ ] **Step 3: Route the message screen**
 In `webmail-ui/src/App.tsx` add `import { MessageScreen } from './screens/MessageScreen';` and add `<Route path="/mail/:mailbox/:uid" element={<MessageScreen />} />` after the `/mail/:mailbox` route.
 - [ ] **Step 4: Run the tests and the build**
-Run: `npm test -- --run` from `webmail-ui`
-Expected: PASS, 14 tests (11 from F1-F3, 3 in `MessageScreen.test.tsx`).
+Run: `npm test '--' --run` from `webmail-ui`
+Expected: PASS, 18 tests in 6 files (14 from F1-F3, 3 in `MessageScreen.test.tsx` and 1 routing test in `App.test.tsx`).
 Run: `npm run build` - Expected: PASS, no TypeScript errors.
 - [ ] **Step 5: Commit**
 ```powershell

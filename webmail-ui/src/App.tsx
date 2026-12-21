@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './layout/AppLayout';
 import { LoginScreen } from './screens/LoginScreen';
 import { MailListScreen } from './screens/MailListScreen';
+import { MessageScreen } from './screens/MessageScreen';
 import { ProtectedRoute, SessionProvider } from './state/session';
 
 export function AppRoutes() {
@@ -12,6 +13,7 @@ export function AppRoutes() {
         <Route element={<AppLayout />}>
           <Route path="/" element={<Navigate to="/mail/INBOX" replace />} />
           <Route path="/mail/:mailbox" element={<MailListScreen />} />
+          <Route path="/mail/:mailbox/:uid" element={<MessageScreen />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -41,7 +41,7 @@ describe('MessageScreen', () => {
   });
 });
 ```
-Запуск: `npm test -- --run src/screens/MessageScreen.test.tsx`
+Запуск: `npm test '--' --run src/screens/MessageScreen.test.tsx`
 Ожидается: FAIL, `Failed to resolve import "./MessageScreen" from "src/screens/MessageScreen.test.tsx". Does the file exist?`.
 - [ ] **Step 2: Написать экран письма**
 Создайте `webmail-ui/src/screens/MessageScreen.tsx`:
@@ -109,8 +109,8 @@ export function MessageScreen() {
 - [ ] **Step 3: Подключить маршрут экрана письма**
 В `webmail-ui/src/App.tsx` добавьте `import { MessageScreen } from './screens/MessageScreen';` и добавьте `<Route path="/mail/:mailbox/:uid" element={<MessageScreen />} />` после маршрута `/mail/:mailbox`.
 - [ ] **Step 4: Запустить тесты и сборку**
-Запуск: `npm test -- --run` из `webmail-ui`
-Ожидается: PASS, 14 тестов (11 из F1-F3, 3 в `MessageScreen.test.tsx`).
+Запуск: `npm test '--' --run` из `webmail-ui`
+Ожидается: PASS, 18 тестов в 6 файлах (14 из F1-F3, 3 в `MessageScreen.test.tsx` и 1 тест маршрутизации в `App.test.tsx`).
 Запуск: `npm run build` - ожидается: PASS, ошибок TypeScript нет.
 - [ ] **Step 5: Сделать коммит**
 ```powershell
