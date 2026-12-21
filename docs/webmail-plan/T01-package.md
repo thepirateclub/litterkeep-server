@@ -4,12 +4,13 @@ Part of the webmail implementation plan. Read [README.md](README.md) first: it h
 
 **Files:**
 - Modify: `Cargo.toml` (add the `[workspace]` table)
-- Modify: `src/outbound_tls.rs` (`pub(crate) fn client_config` becomes `pub fn client_config`)
+- Modify: `src/outbound_tls.rs` (`pub(crate) fn client_config` becomes `pub fn client_config`; add `pub fn client_config_with_roots`)
+- Modify: `src/tls.rs` (add `pub fn ca_certificates`)
 - Create: `webmail/Cargo.toml`, `webmail/src/lib.rs`, `webmail/src/main.rs`, `webmail/src/api/mod.rs`, `webmail/src/api/health_tests.rs`
 
 **Interfaces:**
 - Consumes: nothing.
-- Produces: `litterkeep_webmail::api::router() -> axum::Router`; `litterkeep_server::outbound_tls::client_config(&[u8]) -> io::Result<Arc<ClientConfig>>` as a public function.
+- Produces: `litterkeep_webmail::api::router() -> axum::Router`; `litterkeep_server::outbound_tls::client_config(&[u8]) -> io::Result<Arc<ClientConfig>>`, `litterkeep_server::outbound_tls::client_config_with_roots(&[Vec<u8>]) -> io::Result<Arc<ClientConfig>>` and `litterkeep_server::tls::ca_certificates(&[u8]) -> io::Result<Vec<Vec<u8>>>` as public functions.
 
 - [ ] **Step 1: Add the workspace member and the dependencies**
 
@@ -161,17 +162,17 @@ async fn main() -> ExitCode {
 }
 ```
 
-Widen the TLS helper in `src/outbound_tls.rs`: change `pub(crate) fn client_config(ca_der: &[u8])` to `pub fn client_config(ca_der: &[u8])`.
+Widen the TLS helpers: in `src/outbound_tls.rs` change `pub(crate) fn client_config(ca_der: &[u8])` to `pub fn client_config(ca_der: &[u8])` and add `pub fn client_config_with_roots(certificates: &[Vec<u8>]) -> io::Result<Arc<ClientConfig>>`; `client_config` builds a single-root config through `client_config_with_roots(&[ca_der.to_vec()])`. In `src/tls.rs` add `pub fn ca_certificates(bytes: &[u8]) -> io::Result<Vec<Vec<u8>>>`, which accepts a PEM bundle with `CERTIFICATE` blocks or one DER certificate.
 
 - [ ] **Step 5: Run the tests and the gate**
 
 Run: `cargo test --locked -p litterkeep-webmail --lib` - Expected: PASS, 1 test.
 Run: `cargo fmt --all`, `cargo fmt --all -- --check`, `cargo clippy --locked -p litterkeep-webmail --all-targets -- -D warnings`.
-Run for the root package, because `src/outbound_tls.rs` changed: `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked --lib`.
+Run for the root package, because `src/outbound_tls.rs` and `src/tls.rs` changed: `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked --lib`.
 
 - [ ] **Step 6: Commit**
 
 ```powershell
-git add Cargo.toml Cargo.lock src/outbound_tls.rs webmail
+git add Cargo.toml Cargo.lock src/outbound_tls.rs src/tls.rs webmail
 git commit -m "feat: add webmail package skeleton with health endpoint"
 ```

@@ -4,12 +4,13 @@
 
 **Файлы:**
 - Изменить: `Cargo.toml` (добавить таблицу `[workspace]`)
-- Изменить: `src/outbound_tls.rs` (`pub(crate) fn client_config` становится `pub fn client_config`)
+- Изменить: `src/outbound_tls.rs` (`pub(crate) fn client_config` становится `pub fn client_config`; добавить `pub fn client_config_with_roots`)
+- Изменить: `src/tls.rs` (добавить `pub fn ca_certificates`)
 - Создать: `webmail/Cargo.toml`, `webmail/src/lib.rs`, `webmail/src/main.rs`, `webmail/src/api/mod.rs`, `webmail/src/api/health_tests.rs`
 
 **Интерфейсы:**
 - Использует: ничего.
-- Предоставляет: `litterkeep_webmail::api::router() -> axum::Router`; `litterkeep_server::outbound_tls::client_config(&[u8]) -> io::Result<Arc<ClientConfig>>` как публичную функцию.
+- Предоставляет: `litterkeep_webmail::api::router() -> axum::Router`; `litterkeep_server::outbound_tls::client_config(&[u8]) -> io::Result<Arc<ClientConfig>>`, `litterkeep_server::outbound_tls::client_config_with_roots(&[Vec<u8>]) -> io::Result<Arc<ClientConfig>>` и `litterkeep_server::tls::ca_certificates(&[u8]) -> io::Result<Vec<Vec<u8>>>` как публичные функции.
 
 - [ ] **Шаг 1: Добавить член рабочего пространства и зависимости**
 
@@ -161,17 +162,17 @@ async fn main() -> ExitCode {
 }
 ```
 
-Расширьте видимость TLS-помощника в `src/outbound_tls.rs`: замените `pub(crate) fn client_config(ca_der: &[u8])` на `pub fn client_config(ca_der: &[u8])`.
+Расширьте TLS-помощники: в `src/outbound_tls.rs` замените `pub(crate) fn client_config(ca_der: &[u8])` на `pub fn client_config(ca_der: &[u8])` и добавьте `pub fn client_config_with_roots(certificates: &[Vec<u8>]) -> io::Result<Arc<ClientConfig>>`; `client_config` собирает конфигурацию с одним корнем через `client_config_with_roots(&[ca_der.to_vec()])`. В `src/tls.rs` добавьте `pub fn ca_certificates(bytes: &[u8]) -> io::Result<Vec<Vec<u8>>>`, который принимает PEM-набор с блоками `CERTIFICATE` или один сертификат DER.
 
 - [ ] **Шаг 5: Запустить тесты и проверки**
 
 Запуск: `cargo test --locked -p litterkeep-webmail --lib` - Ожидается: PASS, 1 тест.
 Запуск: `cargo fmt --all`, `cargo fmt --all -- --check`, `cargo clippy --locked -p litterkeep-webmail --all-targets -- -D warnings`.
-Запуск для корневого пакета, так как `src/outbound_tls.rs` изменился: `cargo clippy --locked --all-targets -- -D warnings` и `cargo test --locked --lib`.
+Запуск для корневого пакета, так как `src/outbound_tls.rs` и `src/tls.rs` изменились: `cargo clippy --locked --all-targets -- -D warnings` и `cargo test --locked --lib`.
 
 - [ ] **Шаг 6: Коммит**
 
 ```powershell
-git add Cargo.toml Cargo.lock src/outbound_tls.rs webmail
+git add Cargo.toml Cargo.lock src/outbound_tls.rs src/tls.rs webmail
 git commit -m "feat: add webmail package skeleton with health endpoint"
 ```
