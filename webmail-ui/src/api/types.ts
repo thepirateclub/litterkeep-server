@@ -1,5 +1,6 @@
 // DTO JSON API: имена полей совпадают с разделом JSON shapes в README плана.
 export interface Account { account: string }
+export interface SessionRequest { account: string; password: string }
 export interface Mailbox { name: string; attributes: string[]; messages: number; unseen: number }
 export interface MailboxList { mailboxes: Mailbox[] }
 export interface MessageSummary { uid: number; from: string; to: string; subject: string; date: string; flags: string[]; hasAttachment: boolean }

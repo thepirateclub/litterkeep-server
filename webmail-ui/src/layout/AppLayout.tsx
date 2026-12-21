@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { request } from '../api/client';
-import type { Account, Mailbox, MailboxList } from '../api/types';
+import type { Mailbox, MailboxList } from '../api/types';
+import { useSession } from '../state/session';
 
 export interface LayoutContextValue { folders: Mailbox[]; refreshToken: number; refresh: () => void }
 export function useLayout(): LayoutContextValue { return useOutletContext<LayoutContextValue>(); }
@@ -14,23 +15,24 @@ function pick(map: Record<string, string>, folder: Mailbox): string | undefined 
 }
 export function folderLabel(folder: Mailbox): string { return pick(LABELS, folder) ?? folder.name; }
 export function mailPath(folder: string): string { return '/mail/' + encodeURIComponent(folder); }
+// Безопасное декодирование сегмента пути: битый процентный ввод возвращаем как есть.
+function safeDecode(value: string): string {
+  try { return decodeURIComponent(value); } catch { return value; }
+}
 
 export function AppLayout() {
   const [folders, setFolders] = useState<Mailbox[]>([]);
-  const [account, setAccount] = useState('');
   const [refreshToken, setRefreshToken] = useState(0);
-  const location = useLocation();
+  const params = useParams();
   const navigate = useNavigate();
+  const { account, logout } = useSession();
   const load = useCallback(async () => {
     try { setFolders((await request<MailboxList>('GET', '/api/mailboxes')).mailboxes); } catch { setFolders([]); }
   }, []);
-  useEffect(() => {
-    void load();
-    request<Account>('GET', '/api/session').then((data) => setAccount(data.account)).catch(() => setAccount(''));
-  }, [load]);
+  useEffect(() => { void load(); }, [load]);
   const refresh = useCallback(() => { setRefreshToken((value) => value + 1); void load(); }, [load]);
   const context = useMemo(() => ({ folders, refreshToken, refresh }), [folders, refreshToken, refresh]);
-  const current = decodeURIComponent(location.pathname.split('/')[2] ?? '');
+  const current = safeDecode(params.mailbox ?? '');
   return (
     <>
       <header className="lk-topbar border-bottom bg-body d-flex align-items-center gap-3 px-3">
@@ -40,8 +42,9 @@ export function AppLayout() {
         </Link>
         <div className="ms-auto d-flex align-items-center gap-2">
           <button type="button" className="btn btn-sm btn-light border" title="Обновить" onClick={refresh}><i className="bi bi-arrow-clockwise" /></button>
-          <span className="lk-avatar">{account.slice(0, 1).toUpperCase()}</span>
-          <span className="small text-body-secondary d-none d-md-inline">{account}</span>
+          <span className="lk-avatar">{(account ?? '').slice(0, 1).toUpperCase()}</span>
+          <span className="small text-body-secondary d-none d-md-inline">{account ?? ''}</span>
+          <button type="button" className="btn btn-sm btn-light border" title="Выйти" onClick={() => { void logout(); navigate('/login', { replace: true }); }}><i className="bi bi-box-arrow-right" /></button>
         </div>
       </header>
       <div className="lk-mobile-folders border-bottom px-3 py-2 bg-body-tertiary">

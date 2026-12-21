@@ -171,8 +171,9 @@ export function LoginScreen() {
 - [ ] **Step 4: Связать раскладку с сессией и настроить маршруты экранов**
 
 В `webmail-ui/src/layout/AppLayout.tsx`:
-- Замените импорт типов на `import type { Mailbox, MailboxList } from '../api/types';` и добавьте `import { useSession } from '../state/session';`.
+- Замените импорт типов на `import type { Mailbox, MailboxList } from '../api/types';` и добавьте `import { useSession } from '../state/session';`. Удалите импорты `Account` и `useLocation`, они становятся неиспользуемыми.
 - Удалите `const [account, setAccount] = useState('');` и добавьте `const { account, logout } = useSession();` рядом с `useNavigate`.
+- Замените `const current = decodeURIComponent(location.pathname.split('/')[2] ?? '');` на `const params = useParams();` и защищённое декодирование: значение `current` равно `safeDecode(params.mailbox ?? '')`, где `safeDecode` возвращает `decodeURIComponent(value)`, а при исключении отдаёт исходное значение. `mailPath` сохраняет `encodeURIComponent`.
 - Замените всё тело `useEffect` одной строкой: `useEffect(() => { void load(); }, [load]);`.
 - Замените блок аватара и адреса в верхней панели на:
 ```tsx
@@ -191,6 +192,8 @@ export function LoginScreen() {
       </SessionProvider>,
     );
 ```
+
+Добавьте также тест в `webmail-ui/src/layout/AppLayout.test.tsx`, который рендерит раскладку на битом пути вроде `/mail/%E0%A4%A` и проверяет, что верхняя панель всё равно отрисована, чтобы защита декодирования не сломалась снова.
 
 Заглушка уже отвечает на `/api/session` как `{ account: 'alice@litterkeep.test' }`, поэтому проверки не меняются.
 
@@ -218,7 +221,7 @@ export function App() { return <BrowserRouter><SessionProvider><AppRoutes /></Se
 - [ ] **Step 5: Запустить тесты и сборку**
 
 Запуск: `npm test -- --run` из `webmail-ui`
-Ожидается: PASS, 7 тестов (4 из F1, 3 в `LoginScreen.test.tsx`).
+Ожидается: PASS, 8 тестов (4 из F1, 1 новый тест раскладки, 3 в `LoginScreen.test.tsx`).
 Запуск: `npm run build`
 Ожидается: PASS, ошибок TypeScript нет.
 

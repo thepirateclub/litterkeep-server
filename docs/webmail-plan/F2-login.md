@@ -171,8 +171,9 @@ export function LoginScreen() {
 - [ ] **Step 4: Connect the layout to the session and route the screens**
 
 In `webmail-ui/src/layout/AppLayout.tsx`:
-- Replace the type import with `import type { Mailbox, MailboxList } from '../api/types';` and add `import { useSession } from '../state/session';`.
+- Replace the type import with `import type { Mailbox, MailboxList } from '../api/types';` and add `import { useSession } from '../state/session';`. Remove the `Account` and `useLocation` imports, since both become unused.
 - Remove `const [account, setAccount] = useState('');` and add `const { account, logout } = useSession();` next to `useNavigate`.
+- Replace `const current = decodeURIComponent(location.pathname.split('/')[2] ?? '');` with `const params = useParams();` and a guarded decode: the `current` value is `safeDecode(params.mailbox ?? '')`, where `safeDecode` returns `decodeURIComponent(value)` and falls back to the raw value when it throws. `mailPath` keeps `encodeURIComponent`.
 - Replace the whole `useEffect` body with one line: `useEffect(() => { void load(); }, [load]);`.
 - Replace the avatar and address block in the top bar with:
 ```tsx
@@ -191,6 +192,8 @@ The layout now reads the account through `useSession()`, which throws outside th
       </SessionProvider>,
     );
 ```
+
+Also add a test to `webmail-ui/src/layout/AppLayout.test.tsx` that renders the layout at a malformed path such as `/mail/%E0%A4%A` and asserts that the top bar still renders, so the decode guard cannot regress.
 
 The stub already answers `/api/session` with `{ account: 'alice@litterkeep.test' }`, so the assertions stay the same.
 
@@ -218,7 +221,7 @@ export function App() { return <BrowserRouter><SessionProvider><AppRoutes /></Se
 - [ ] **Step 5: Run the tests and the build**
 
 Run: `npm test -- --run` from `webmail-ui`
-Expected: PASS, 7 tests (4 from F1, 3 in `LoginScreen.test.tsx`).
+Expected: PASS, 8 tests (4 from F1, 1 new layout test, 3 in `LoginScreen.test.tsx`).
 Run: `npm run build`
 Expected: PASS, no TypeScript errors.
 
