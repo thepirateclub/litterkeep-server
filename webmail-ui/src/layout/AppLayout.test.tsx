@@ -42,6 +42,21 @@ describe('AppLayout', () => {
     expect(screen.getByText('Litterkeep Web')).toBeInTheDocument();
     expect(await screen.findByText('alice@litterkeep.test')).toBeInTheDocument();
   });
+  it('renders no counts for a folder with null counters', async () => {
+    stubFetch((url) => url === '/api/session'
+      ? jsonResponse({ account: 'alice@litterkeep.test' })
+      : jsonResponse({ mailboxes: [{ name: 'INBOX', attributes: ['\\Inbox'], messages: null, unseen: null }] }));
+    const { container } = render(
+      <SessionProvider>
+        <MemoryRouter initialEntries={['/mail/INBOX']}>
+          <Routes><Route element={<AppLayout />}><Route path="/mail/:mailbox" element={<div>list</div>} /></Route></Routes>
+        </MemoryRouter>
+      </SessionProvider>,
+    );
+    expect(await screen.findByRole('option', { name: 'Входящие' })).toBeInTheDocument();
+    expect(container.querySelector('.lk-folder-count')).toBeNull();
+    expect(document.body).not.toHaveTextContent('null');
+  });
   it('clears the session and leaves for login when logout fails', async () => {
     stubFetch((url, init) => {
       if (url === '/api/session' && init?.method === 'DELETE') return jsonResponse({ error: { code: 'bad_gateway', message: 'нет связи' } }, 502);

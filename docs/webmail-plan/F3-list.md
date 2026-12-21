@@ -132,7 +132,7 @@ In `webmail-ui/src/App.tsx` add `import { MailListScreen } from './screens/MailL
 ```
 - [ ] **Step 4: Run the tests and the build**
 Run: `npm test -- --run` from `webmail-ui`
-Expected: PASS, 11 tests (7 from F1 and F2, 4 in `MailListScreen.test.tsx`).
+Expected: PASS, 14 tests in 4 files (9 from F1 and F2, 4 in `MailListScreen.test.tsx` and 1 null counter test in `AppLayout.test.tsx`).
 Run: `npm run build` - Expected: PASS, no TypeScript errors.
 - [ ] **Step 5: Commit**
 ```powershell

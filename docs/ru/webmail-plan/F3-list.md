@@ -132,7 +132,7 @@ export function MailListScreen() {
 ```
 - [ ] **Step 4: Запустить тесты и сборку**
 Запуск: `npm test -- --run` из `webmail-ui`
-Ожидается: PASS, 11 тестов (7 из F1 и F2, 4 в `MailListScreen.test.tsx`).
+Ожидается: PASS, 14 тестов в 4 файлах (9 из F1 и F2, 4 в `MailListScreen.test.tsx` и 1 тест нулевых счётчиков в `AppLayout.test.tsx`).
 Запуск: `npm run build` - ожидается: PASS, ошибок TypeScript нет.
 - [ ] **Step 5: Сделать коммит**
 ```powershell

@@ -13,6 +13,8 @@ function pick(map: Record<string, string>, folder: Mailbox): string | undefined 
   for (const attribute of folder.attributes) { const value = map[attribute]; if (value !== undefined) return value; }
   return undefined;
 }
+// Счётчик папки: сервер может прислать null, такой счётчик не показываем.
+function folderCount(value: number | null): number | null { return value !== null && value > 0 ? value : null; }
 export function folderLabel(folder: Mailbox): string { return pick(LABELS, folder) ?? folder.name; }
 export function mailPath(folder: string): string { return '/mail/' + encodeURIComponent(folder); }
 
@@ -45,18 +47,21 @@ export function AppLayout() {
       </header>
       <div className="lk-mobile-folders border-bottom px-3 py-2 bg-body-tertiary">
         <select className="form-select form-select-sm" aria-label="Папка" value={current} onChange={(event) => navigate(mailPath(event.target.value))}>
-          {folders.map((folder) => <option key={folder.name} value={folder.name}>{folderLabel(folder)}{folder.messages > 0 ? ' (' + folder.messages + ')' : ''}</option>)}
+          {folders.map((folder) => { const count = folderCount(folder.messages); return <option key={folder.name} value={folder.name}>{folderLabel(folder)}{count !== null ? ' (' + count + ')' : ''}</option>; })}
         </select>
       </div>
       <div className="lk-layout">
         <nav className="lk-sidebar p-3">
           <Link className="btn btn-primary w-100 mb-3" to="/compose"><i className="bi bi-pencil-square me-2" />Написать</Link>
           <div className="text-uppercase small text-body-secondary fw-semibold mb-1">Почта</div>
-          {folders.map((folder) => (
-            <Link key={folder.name} className={'lk-folder-link' + (current === folder.name ? ' active' : '')} to={mailPath(folder.name)}>
-              <i className={'bi ' + (pick(ICONS, folder) ?? 'bi-folder2')} />{folderLabel(folder)}{folder.messages > 0 && <span className="lk-folder-count">{folder.messages}</span>}
-            </Link>
-          ))}
+          {folders.map((folder) => {
+            const count = folderCount(folder.messages);
+            return (
+              <Link key={folder.name} className={'lk-folder-link' + (current === folder.name ? ' active' : '')} to={mailPath(folder.name)}>
+                <i className={'bi ' + (pick(ICONS, folder) ?? 'bi-folder2')} />{folderLabel(folder)}{count !== null && <span className="lk-folder-count">{count}</span>}
+              </Link>
+            );
+          })}
           <div className="text-uppercase small text-body-secondary fw-semibold mt-4 mb-1">Настройки</div>
           <NavLink className={({ isActive }) => 'lk-folder-link' + (isActive ? ' active' : '')} to="/filters"><i className="bi bi-funnel" />Фильтры</NavLink>
         </nav>
