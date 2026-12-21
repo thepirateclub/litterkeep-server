@@ -128,11 +128,10 @@ impl Client {
         &self.capabilities
     }
 
-    /// Входит в аккаунт; при UTF8=ACCEPT включает UTF-8 режим строк после входа.
+    /// Входит в аккаунт через SASL PLAIN; при UTF8=ACCEPT включает UTF-8 режим строк после входа.
     pub fn login(&mut self, account: &str, password: &[u8]) -> Result<(), ImapError> {
-        let password =
-            std::str::from_utf8(password).map_err(|_| protocol("password is not UTF-8"))?;
-        self.execute(&format!("LOGIN {} {}", quote(account)?, quote(password)?))?;
+        let initial = litterkeep_server::sasl::encode_plain(account, password);
+        self.execute(&format!("AUTHENTICATE PLAIN {initial}"))?;
         // Сервер отвечает `NO authenticate first` на ENABLE до входа (src/reactor/imap_enable.rs:15).
         if self.has_capability("UTF8=ACCEPT") {
             self.execute("ENABLE UTF8=ACCEPT")?;

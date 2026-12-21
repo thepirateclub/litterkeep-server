@@ -17,9 +17,9 @@ fn from_stream_reads_greeting_and_capabilities() {
 }
 
 #[test]
-fn login_enables_utf8_after_login() {
+fn login_uses_sasl_plain_and_enables_utf8_after_login() {
     let script = concat!(
-        "W2 OK LOGIN completed\r\n",
+        "W2 OK AUTHENTICATE completed\r\n",
         "* ENABLED UTF8=ACCEPT\r\n",
         "W3 OK ENABLE completed\r\n",
     );
@@ -28,33 +28,70 @@ fn login_enables_utf8_after_login() {
         .login("alice@litterkeep.test", b"pa\"ss\\1")
         .expect("login");
     drop(client);
+    let initial = litterkeep_server::sasl::encode_plain("alice@litterkeep.test", b"pa\"ss\\1");
     assert_eq!(
         text(handle.join().expect("thread")),
-        concat!(
-            "W1 CAPABILITY\r\n",
-            r#"W2 LOGIN "alice@litterkeep.test" "pa\"ss\\1""#,
-            "\r\n",
-            "W3 ENABLE UTF8=ACCEPT\r\n",
-        )
+        format!("W1 CAPABILITY\r\nW2 AUTHENTICATE PLAIN {initial}\r\nW3 ENABLE UTF8=ACCEPT\r\n")
     );
 }
 
 #[test]
-fn login_without_utf8_sends_login_directly() {
+fn login_without_utf8_sends_authenticate_directly() {
     let script = concat!(
         "* OK ready\r\n",
         "* CAPABILITY IMAP4rev1 UIDPLUS\r\n",
         "W1 OK CAPABILITY completed\r\n",
-        "W2 OK LOGIN completed\r\n",
+        "W2 OK AUTHENTICATE completed\r\n",
     );
     let (stream, handle) = serve(script);
     let mut client = Client::from_stream(BufReader::new(stream), None).expect("client");
     client.login("bob", b"secret").expect("login");
     drop(client);
+    let initial = litterkeep_server::sasl::encode_plain("bob", b"secret");
     assert_eq!(
         text(handle.join().expect("thread")),
-        concat!("W1 CAPABILITY\r\n", "W2 LOGIN \"bob\" \"secret\"\r\n")
+        format!("W1 CAPABILITY\r\nW2 AUTHENTICATE PLAIN {initial}\r\n")
     );
+}
+
+#[test]
+fn cyrillic_credentials_survive_the_server_parser_over_sasl_plain() {
+    let account = "пользователь@litterkeep.test";
+    let password = "пароль-на-кириллице";
+    let script = concat!(
+        "* OK ready\r\n",
+        "* CAPABILITY IMAP4rev1 UIDPLUS\r\n",
+        "W1 OK CAPABILITY completed\r\n",
+        "W2 OK AUTHENTICATE completed\r\n",
+    );
+    let (stream, handle) = serve(script);
+    let mut client = Client::from_stream(BufReader::new(stream), None).expect("client");
+    client.login(account, password.as_bytes()).expect("login");
+    drop(client);
+    let sent = text(handle.join().expect("thread"));
+    let line = sent
+        .split("\r\n")
+        .find(|line| line.starts_with("W2 AUTHENTICATE "))
+        .expect("authenticate line");
+    assert!(line.is_ascii());
+    let parsed = litterkeep_server::imap::parse(&format!("{line}\r\n"));
+    let litterkeep_server::imap::Command::Authenticate {
+        mechanism,
+        initial_response,
+    } = parsed.command
+    else {
+        panic!("not an AUTHENTICATE command");
+    };
+    assert_eq!(
+        mechanism,
+        litterkeep_server::imap::AuthenticationMechanism::Plain
+    );
+    let litterkeep_server::imap::InitialResponse::Present(response) = initial_response else {
+        panic!("initial response is missing");
+    };
+    let credentials = litterkeep_server::sasl::parse_plain(&response).expect("plain credentials");
+    assert_eq!(credentials.account, account);
+    assert_eq!(credentials.password, password.as_bytes().to_vec());
 }
 
 #[test]
