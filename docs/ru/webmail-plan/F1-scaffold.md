@@ -89,6 +89,18 @@ describe('request', () => {
     stubFetch(() => new Response('<html></html>', { status: 200, headers: { 'Content-Type': 'text/html' } }));
     await expect(request('GET', '/api/mailboxes')).rejects.toMatchObject({ code: 'bad_response' });
   });
+  it('localizes a 413 with the JSON error envelope', async () => {
+    stubFetch(() => jsonResponse({ error: { code: 'payload_too_large', message: 'request body is too large' } }, 413));
+    const failure = request('POST', '/api/messages');
+    await expect(failure).rejects.toBeInstanceOf(ApiError);
+    await expect(failure).rejects.toMatchObject({ status: 413, code: 'payload_too_large', message: 'Письмо слишком большое' });
+  });
+  it('localizes a 413 without the JSON error envelope', async () => {
+    stubFetch(() => new Response('too large', { status: 413, headers: { 'Content-Type': 'text/plain' } }));
+    const failure = request('POST', '/api/messages');
+    await expect(failure).rejects.toBeInstanceOf(ApiError);
+    await expect(failure).rejects.toMatchObject({ status: 413, code: 'http_413', message: 'Письмо слишком большое' });
+  });
 });
 ```
 Создайте `webmail-ui/src/layout/AppLayout.test.tsx`:
@@ -144,8 +156,11 @@ async function perform(method: string, path: string, body?: unknown): Promise<Re
   try { response = await fetch(path, { method, credentials: 'same-origin', headers, body: body === undefined ? undefined : JSON.stringify(body) }); }
   catch { throw new ApiError(0, 'network', 'Нет связи с сервером'); }
   if (response.ok) return response;
-  let parsed: unknown = null;
-  try { parsed = await response.json(); } catch { parsed = null; }
+  const parsed: unknown = await response.json().catch(() => null);
+  if (response.status === 413) {
+    const code = isErrorBody(parsed) ? parsed.error.code : 'http_' + response.status;
+    throw new ApiError(response.status, code, 'Письмо слишком большое');
+  }
   if (isErrorBody(parsed)) throw new ApiError(response.status, parsed.error.code, parsed.error.message);
   throw new ApiError(response.status, 'http_' + response.status, response.statusText || 'HTTP ' + response.status);
 }
@@ -293,7 +308,7 @@ if (root !== null) createRoot(root).render(<StrictMode><App /></StrictMode>);
 - [ ] **Step 6: Запустить тесты и сборку**
 
 Запуск: `npm test -- --run` из `webmail-ui`
-Ожидается: PASS, 4 теста (3 в `client.test.ts`, 1 в `AppLayout.test.tsx`).
+Ожидается: PASS, 27 тестов в 7 файлах (5 в `client.test.ts`, 4 в `AppLayout.test.tsx`, 1 в `App.test.tsx`, 3 в `LoginScreen.test.tsx`, 5 в `MailListScreen.test.tsx`, 4 в `MessageScreen.test.tsx`, 5 в `ComposeScreen.test.tsx`).
 Запуск: `npm run build`
 Ожидается: PASS, `tsc -b` не сообщает об ошибках, а Vite записывает `dist/`.
 
