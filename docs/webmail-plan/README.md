@@ -309,7 +309,7 @@ GET    /api/filters                -> {"scripts": [{"name": "main", "active": tr
                                        "active": {"name": "main", "source": "..."}} | {"scripts": [], "active": null}
 ```
 
-Error body: `{"error": {"code": "unauthorized", "message": "..."}}` with codes `bad_request` (400), `unauthorized` (401), `not_found` (404), `conflict` (409), `payload_too_large` (413), `bad_gateway` (502), `gateway_timeout` (504).
+Error body: `{"error": {"code": "unauthorized", "message": "..."}}` with codes `bad_request` (400), `unauthorized` (401), `forbidden` (403), `not_found` (404), `payload_too_large` (413), `bad_gateway` (502), `gateway_timeout` (504).
 
 ## Server facts the plan relies on
 
