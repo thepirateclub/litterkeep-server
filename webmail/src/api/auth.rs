@@ -86,6 +86,8 @@ async fn create_session(
             "account and password are required".to_owned(),
         ));
     }
+    // Просроченные сессии удаляются до подключения: их соединения освобождают лимит сервера.
+    state.sessions.sweep();
     let attempt = password.clone();
     let login_account = account.clone();
     let config = Arc::clone(&state.config);
@@ -124,13 +126,16 @@ async fn delete_session(
     let id = session_id(&headers).ok_or(ApiError::Unauthorized)?;
     let session = state.sessions.get(&id).ok_or(ApiError::Unauthorized)?;
     state.sessions.remove(&id);
+    let turn = session.imap_turn.lock().await;
+    let owned = Arc::clone(&session);
     let _ = tokio::task::spawn_blocking(move || {
-        let mut slot = session.imap.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut slot = owned.imap.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(mut client) = slot.take() {
             let _ = client.logout();
         }
     })
     .await;
+    drop(turn);
     let mut response = StatusCode::NO_CONTENT.into_response();
     set_cookie(&mut response, &cookie_text("", 0, is_https(&headers)))?;
     Ok(response)

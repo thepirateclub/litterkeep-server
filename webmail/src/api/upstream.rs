@@ -12,9 +12,11 @@ pub async fn with_client<T: Send + 'static>(
     session: &Arc<Session>,
     mut command: impl FnMut(&mut Client) -> Result<T, ImapError> + Send + 'static,
 ) -> Result<T, ApiError> {
+    // Один запрос сессии за раз: параллельный ждет очереди и не открывает второе соединение.
+    let _turn = session.imap_turn.lock().await;
     let config = Arc::clone(&state.config);
     let session = Arc::clone(session);
-    tokio::task::spawn_blocking(move || {
+    let outcome = tokio::task::spawn_blocking(move || {
         let mut retried = false;
         loop {
             let mut client = match take_client(&session) {
@@ -36,7 +38,9 @@ pub async fn with_client<T: Send + 'static>(
         }
     })
     .await
-    .map_err(blocking_failed)?
+    .map_err(blocking_failed)?;
+    drop(_turn);
+    outcome
 }
 /// Параметры TLS исходящих соединений из конфигурации.
 pub fn tls_of(config: &Config) -> TlsConfig {

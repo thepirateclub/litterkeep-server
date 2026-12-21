@@ -53,6 +53,8 @@ pub struct Session {
     pub password: Vec<u8>,
     pub expires_at: Instant,
     pub imap: Mutex<Option<Client>>,
+    /// Очередь команд сессии: параллельные запросы используют одно соединение по очереди.
+    pub imap_turn: tokio::sync::Mutex<()>,
 }
 /// Запись хранилища: сессия и ее скользящий срок жизни.
 struct Entry {
@@ -74,16 +76,21 @@ impl SessionStore {
         }
     }
     /// Создает сессию и возвращает ее идентификатор; отказ источника случайности возвращается наружу.
+    ///
+    /// Просроченные сессии удаляются здесь же: их соединения IMAP закрываются при удалении записи.
     pub fn insert(&self, account: String, password: Vec<u8>) -> io::Result<SessionId> {
-        let deadline = Instant::now() + self.ttl;
+        let now = Instant::now();
+        let deadline = now + self.ttl;
         let id = SessionId::generate()?;
         let session = Session {
             account,
             password,
             expires_at: deadline,
             imap: Mutex::new(None),
+            imap_turn: tokio::sync::Mutex::new(()),
         };
         let mut entries = self.lock();
+        sweep_locked(&mut entries, now);
         entries.insert(
             id.clone(),
             Entry {
@@ -92,6 +99,12 @@ impl SessionStore {
             },
         );
         Ok(id)
+    }
+    /// Удаляет просроченные сессии; их соединения IMAP закрываются при удалении записи.
+    pub fn sweep(&self) {
+        let now = Instant::now();
+        let mut entries = self.lock();
+        sweep_locked(&mut entries, now);
     }
     /// Возвращает живую сессию; просроченную удаляет.
     pub fn get(&self, id: &SessionId) -> Option<Arc<Session>> {
@@ -122,6 +135,10 @@ impl SessionStore {
     fn lock(&self) -> MutexGuard<'_, HashMap<SessionId, Entry>> {
         self.entries.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+fn sweep_locked(entries: &mut HashMap<SessionId, Entry>, now: Instant) {
+    entries.retain(|_, entry| entry.expires_at > now);
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ use crate::sieve::SieveScript;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode, header};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 use tower::ServiceExt;
 fn request(content: &str) -> MessageRequest {
@@ -111,6 +112,33 @@ fn json_request(method: &str, uri: &str, cookie: &str, body: &str) -> Request<Bo
         .body(Body::from(body.to_owned()))
         .expect("request")
 }
+#[tokio::test]
+async fn parallel_command_waits_for_the_session_connection_turn() {
+    let state = test_state(PathBuf::new(), Duration::from_secs(60));
+    let id = state
+        .sessions
+        .insert("alice@litterkeep.test".to_owned(), b"secret".to_vec())
+        .expect("session id");
+    let session = state.sessions.get(&id).expect("session");
+    let held = session.imap_turn.lock().await;
+    let task_state = state.clone();
+    let task_session = Arc::clone(&session);
+    let mut task = tokio::spawn(async move {
+        super::upstream::with_client(&task_state, &task_session, |_client| Ok(())).await
+    });
+    assert!(
+        tokio::time::timeout(Duration::from_millis(100), &mut task)
+            .await
+            .is_err()
+    );
+    drop(held);
+    let result = tokio::time::timeout(Duration::from_secs(5), task)
+        .await
+        .expect("finished")
+        .expect("join");
+    assert!(result.is_err());
+}
+
 #[tokio::test]
 async fn write_routes_reject_invalid_uid_with_json_envelope() {
     let state = test_state(PathBuf::new(), Duration::from_secs(60));
