@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ApiError, command, request } from '../api/client';
+import { ApiError, request } from '../api/client';
 import type { DraftRef, OutgoingAttachment, OutgoingMessage, SentResult } from '../api/types';
 
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
@@ -79,7 +79,7 @@ export function ComposeScreen() {
       }
       const body = payloadOf(form, inReplyTo);
       if (draftRef.current === null) draftRef.current = await request<DraftRef>('POST', '/api/drafts', body);
-      else await command('PUT', '/api/drafts/' + encodeURIComponent(draftRef.current.mailbox) + '/' + draftRef.current.uid, body);
+      else draftRef.current = await request<DraftRef>('PUT', '/api/drafts/' + encodeURIComponent(draftRef.current.mailbox) + '/' + draftRef.current.uid, body);
       setStatus('Черновик сохранён');
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'Не удалось сохранить черновик');

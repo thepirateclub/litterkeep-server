@@ -125,3 +125,19 @@ fn expunge_sends_command_and_ignores_expunge_lines() {
         concat!("W1 CAPABILITY\r\n", "W2 EXPUNGE\r\n",)
     );
 }
+
+#[test]
+fn expunge_message_adds_the_deleted_flag_before_expunge() {
+    let script = concat!("W2 OK STORE completed\r\n", "W3 OK EXPUNGE completed\r\n",);
+    let (mut client, handle) = client_with(script);
+    client.expunge_message(7).expect("expunge message");
+    drop(client);
+    assert_eq!(
+        text(handle.join().expect("thread")),
+        concat!(
+            "W1 CAPABILITY\r\n",
+            "W2 UID STORE 7 +FLAGS.SILENT (\\Deleted)\r\n",
+            "W3 EXPUNGE\r\n",
+        )
+    );
+}

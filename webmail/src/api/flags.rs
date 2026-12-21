@@ -78,8 +78,7 @@ pub(crate) async fn delete_message(
         }
         DeletePlan::Expunge => {
             client.select(&mailbox)?;
-            client.store_flags(uid, &[], &["\\Deleted".to_owned()])?;
-            client.expunge()
+            client.expunge_message(uid)
         }
     })
     .await?;

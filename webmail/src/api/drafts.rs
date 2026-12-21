@@ -44,7 +44,7 @@ pub(crate) async fn update_draft(
     Auth(session): Auth,
     Path((mailbox, uid_text)): Path<(String, String)>,
     body: Result<Json<MessageRequest>, JsonRejection>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<(StatusCode, Json<DraftResponse>), ApiError> {
     let uid = super::messages::parse_uid(&uid_text)?;
     let Json(request) = body?;
     let account = session.account.clone();
@@ -54,14 +54,22 @@ pub(crate) async fn update_draft(
             .await
             .map_err(blocking_failed)??;
     let message = prepared.message;
-    with_client(&state, &session, move |client| {
+    let response_mailbox = mailbox.clone();
+    // Замена черновика создает новое письмо: старый UID удаляется, клиент получает новый.
+    let uid = with_client(&state, &session, move |client| {
         client.select(&mailbox)?;
-        client.append(&mailbox, &[], &message)?;
-        client.store_flags(uid, &[], &["\\Deleted".to_owned()])?;
-        client.expunge()
+        let new_uid = client.append(&mailbox, &[], &message)?;
+        client.expunge_message(uid)?;
+        Ok(new_uid)
     })
     .await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok((
+        StatusCode::OK,
+        Json(DraftResponse {
+            mailbox: response_mailbox,
+            uid,
+        }),
+    ))
 }
 pub(crate) async fn delete_draft(
     State(state): State<AppState>,
@@ -71,8 +79,7 @@ pub(crate) async fn delete_draft(
     let uid = super::messages::parse_uid(&uid_text)?;
     with_client(&state, &session, move |client| {
         client.select(&mailbox)?;
-        client.store_flags(uid, &[], &["\\Deleted".to_owned()])?;
-        client.expunge()
+        client.expunge_message(uid)
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)

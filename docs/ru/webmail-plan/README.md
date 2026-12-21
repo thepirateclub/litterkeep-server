@@ -303,7 +303,7 @@ POST   /api/messages                {"to": ["..."], "cc": [], "bcc": [], "subjec
                                       "attachments": [{"filename": "a.pdf", "mediaType": "application/pdf", "content": "<base64>"}]}
                                    -> 201 {"sentUid": 5}
 POST   /api/drafts                 same body as POST /api/messages -> 201 {"mailbox": "Drafts", "uid": 7}
-PUT    /api/drafts/{mailbox}/{uid} same body as POST /api/messages -> 204
+PUT    /api/drafts/{mailbox}/{uid} same body as POST /api/messages -> 200 {"mailbox": "Drafts", "uid": 8}
 DELETE /api/drafts/{mailbox}/{uid}                                -> 204
 GET    /api/filters                -> {"scripts": [{"name": "main", "active": true}],
                                        "active": {"name": "main", "source": "..."}} | {"scripts": [], "active": null}

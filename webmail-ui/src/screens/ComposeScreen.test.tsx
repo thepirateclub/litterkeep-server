@@ -88,16 +88,21 @@ describe('ComposeScreen', () => {
     expect(mock.mock.calls.some(([url, init]) => String(url) === '/api/messages' && init?.method === 'POST')).toBe(false);
   });
 
-  it('autosaves a draft every 60 seconds through POST then PUT', async () => {
+  it('autosaves a draft every 60 seconds through POST then PUT with the returned uid', async () => {
     vi.useFakeTimers();
-    const mock = stubFetch((url, init) => (url === '/api/drafts' && init?.method === 'POST'
-      ? jsonResponse({ mailbox: 'Drafts', uid: 7 }, 201)
-      : new Response(null, { status: 204 })));
+    const mock = stubFetch((url, init) => {
+      if (url === '/api/drafts' && init?.method === 'POST') return jsonResponse({ mailbox: 'Drafts', uid: 7 }, 201);
+      if (url === '/api/drafts/Drafts/7' && init?.method === 'PUT') return jsonResponse({ mailbox: 'Drafts', uid: 8 }, 200);
+      if (url === '/api/drafts/Drafts/8' && init?.method === 'PUT') return jsonResponse({ mailbox: 'Drafts', uid: 9 }, 200);
+      return new Response(null, { status: 204 });
+    });
     renderCompose();
     fireEvent.change(screen.getByLabelText('Тема'), { target: { value: 'Draft' } });
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(mock.mock.calls.some(([url, init]) => String(url) === '/api/drafts' && init?.method === 'POST')).toBe(true);
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(mock.mock.calls.some(([url, init]) => String(url) === '/api/drafts/Drafts/7' && init?.method === 'PUT')).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(mock.mock.calls.some(([url, init]) => String(url) === '/api/drafts/Drafts/8' && init?.method === 'PUT')).toBe(true);
   });
 });

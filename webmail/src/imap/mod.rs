@@ -19,7 +19,7 @@ use reader::Event;
 mod connection_tests;
 #[cfg(test)]
 #[path = "peer_support.rs"]
-mod peer_support;
+pub(crate) mod peer_support;
 
 /// Статус завершающей строки ответа.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -78,7 +78,7 @@ Domain types (message, mailbox, flag, draft) live apart from the protocol client
 | Message | `GET /api/mailboxes/{name}/messages/{uid}` | `UID FETCH` with `BODYSTRUCTURE` and `BODY.PEEK[]`, parsed by `mime_view` |
 | Attachment | `GET /api/mailboxes/{name}/messages/{uid}/parts/{section}` | `UID FETCH` of the part, bytes with `Content-Disposition: attachment` |
 | Send | `POST /api/messages` | MIME assembly, SMTP send, on success `APPEND` to `Sent` with the `\Seen` flag |
-| Draft | `POST /api/drafts`, `PUT`, `DELETE` | `APPEND` to `Drafts` and update by UID |
+| Draft | `POST /api/drafts`, `PUT`, `DELETE` | `APPEND` to `Drafts`; `PUT` replaces the UID with a new `APPEND`, expunges the old UID and returns the new UID |
 | Flags | `POST /api/mailboxes/{name}/messages/{uid}/flags` | `UID STORE` |
 | Move | `POST /api/mailboxes/{name}/messages/{uid}/move` | `UID MOVE` |
 | Delete | `DELETE /api/mailboxes/{name}/messages/{uid}` | `UID MOVE` to `Trash`; from `Trash` the `\Deleted` flag and `EXPUNGE` |

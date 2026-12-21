@@ -174,6 +174,12 @@ impl Client {
         self.execute("EXPUNGE")?;
         Ok(())
     }
+
+    /// Помечает письмо флагом \Deleted и удаляет помеченные командой EXPUNGE.
+    pub fn expunge_message(&mut self, uid: u32) -> Result<(), ImapError> {
+        self.store_flags(uid, &["\\Deleted".to_owned()], &[])?;
+        self.expunge()
+    }
 }
 
 fn validate_flags(flags: &[String]) -> Result<(), ImapError> {

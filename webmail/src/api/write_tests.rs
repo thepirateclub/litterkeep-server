@@ -1,8 +1,11 @@
+use super::AppState;
 use super::filters::filters_response;
 use super::flags::{DeletePlan, delete_plan};
 use super::send::{AttachmentRequest, MessageRequest, outgoing_from, prepare_message};
 use crate::api::{router, test_state};
 use crate::error::ApiError;
+use crate::imap::peer_support::client_with;
+use crate::session::SessionId;
 use crate::sieve::SieveScript;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode, header};
@@ -244,4 +247,124 @@ async fn assembled_message_limit_is_checked_after_base64_decoding() {
         .expect("body");
     let value: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
     assert_eq!(value["error"]["code"], "payload_too_large");
+}
+
+fn session_with_scripted_client(
+    state: &AppState,
+    script: &str,
+) -> (String, SessionId, std::thread::JoinHandle<Vec<u8>>) {
+    let id = state
+        .sessions
+        .insert("alice@litterkeep.test".to_owned(), b"secret".to_vec())
+        .expect("session id");
+    let session = state.sessions.get(&id).expect("session");
+    let (client, handle) = client_with(script);
+    *session.imap.lock().expect("imap slot") = Some(client);
+    (format!("lk_session={}", id.as_str()), id, handle)
+}
+
+fn wire_after_client_drop(
+    state: &AppState,
+    id: &SessionId,
+    handle: std::thread::JoinHandle<Vec<u8>>,
+) -> String {
+    let session = state.sessions.get(id).expect("session");
+    let client = session.imap.lock().expect("imap slot").take();
+    drop(client);
+    String::from_utf8(handle.join().expect("thread")).expect("utf8")
+}
+
+const SELECT_DRAFTS: &str = concat!(
+    "* 2 EXISTS\r\n",
+    "* OK [UIDVALIDITY 1] selected\r\n",
+    "* OK [UIDNEXT 8] selected\r\n",
+    "W2 OK [READ-WRITE] SELECT completed\r\n",
+);
+
+#[tokio::test]
+async fn update_draft_returns_the_new_uid_and_expunges_the_old_one() {
+    let script = format!(
+        concat!(
+            "{select}",
+            "+ Ready for literal data\r\n",
+            "W3 OK [APPENDUID 1 8] APPEND completed\r\n",
+            "W4 OK STORE completed\r\n",
+            "W5 OK EXPUNGE completed\r\n",
+        ),
+        select = SELECT_DRAFTS
+    );
+    let state = test_state(PathBuf::new(), Duration::from_secs(60));
+    let (cookie, id, handle) = session_with_scripted_client(&state, &script);
+    let body = r#"{"to":[],"subject":"Report","text":"Body"}"#;
+    let response = router(state.clone())
+        .oneshot(json_request("PUT", "/api/drafts/Drafts/5", &cookie, body))
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    let value: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
+    assert_eq!(value, serde_json::json!({"mailbox": "Drafts", "uid": 8}));
+    let wire = wire_after_client_drop(&state, &id, handle);
+    assert!(wire.contains("W2 SELECT \"Drafts\"\r\n"), "{wire}");
+    assert!(wire.contains("W3 APPEND \"Drafts\" {"), "{wire}");
+    assert!(
+        wire.contains("W4 UID STORE 5 +FLAGS.SILENT (\\Deleted)\r\nW5 EXPUNGE\r\n"),
+        "{wire}"
+    );
+}
+
+#[tokio::test]
+async fn delete_draft_expunges_the_uid_with_the_deleted_flag() {
+    let script = format!(
+        concat!(
+            "{select}",
+            "W3 OK STORE completed\r\n",
+            "W4 OK EXPUNGE completed\r\n",
+        ),
+        select = SELECT_DRAFTS
+    );
+    let state = test_state(PathBuf::new(), Duration::from_secs(60));
+    let (cookie, id, handle) = session_with_scripted_client(&state, &script);
+    let response = router(state.clone())
+        .oneshot(json_request("DELETE", "/api/drafts/Drafts/9", &cookie, ""))
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let wire = wire_after_client_drop(&state, &id, handle);
+    assert!(
+        wire.contains("W3 UID STORE 9 +FLAGS.SILENT (\\Deleted)\r\nW4 EXPUNGE\r\n"),
+        "{wire}"
+    );
+}
+
+#[tokio::test]
+async fn deleting_from_trash_expunges_the_message() {
+    let script = concat!(
+        "* 2 EXISTS\r\n",
+        "* OK [UIDVALIDITY 1] selected\r\n",
+        "* OK [UIDNEXT 12] selected\r\n",
+        "W2 OK [READ-WRITE] SELECT completed\r\n",
+        "W3 OK STORE completed\r\n",
+        "W4 OK EXPUNGE completed\r\n",
+    );
+    let state = test_state(PathBuf::new(), Duration::from_secs(60));
+    let (cookie, id, handle) = session_with_scripted_client(&state, script);
+    let response = router(state.clone())
+        .oneshot(json_request(
+            "DELETE",
+            "/api/mailboxes/Trash/messages/11",
+            &cookie,
+            "",
+        ))
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let wire = wire_after_client_drop(&state, &id, handle);
+    assert!(wire.contains("W2 SELECT \"Trash\"\r\n"), "{wire}");
+    assert!(
+        wire.contains("W3 UID STORE 11 +FLAGS.SILENT (\\Deleted)\r\nW4 EXPUNGE\r\n"),
+        "{wire}"
+    );
 }
