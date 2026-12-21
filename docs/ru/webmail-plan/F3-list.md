@@ -13,7 +13,7 @@
 - [ ] **Step 1: Написать падающие тесты**
 Создайте `webmail-ui/src/screens/MailListScreen.test.tsx`:
 ```tsx
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'; import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'; import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest'; import { AppLayout } from '../layout/AppLayout'; import { SessionProvider } from '../state/session';
 import { jsonResponse, stubFetch } from '../test/http'; import { MailListScreen } from './MailListScreen';
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -26,7 +26,8 @@ const api = (messages: (url: string) => Response) => (url: string, init?: Reques
   if (init?.method === 'DELETE') return new Response(null, { status: 204 });
   return url.startsWith('/api/mailboxes/INBOX/messages?') ? messages(url) : jsonResponse({ error: { code: 'not_found', message: 'not found' } }, 404);
 };
-const renderList = () => render(<MemoryRouter initialEntries={['/mail/INBOX']}><SessionProvider><Routes><Route element={<AppLayout />}><Route path="/mail/:mailbox" element={<MailListScreen />} /><Route path="/mail/:mailbox/:uid" element={<div>message</div>} /></Route></Routes></SessionProvider></MemoryRouter>);
+function BackButton() { const navigate = useNavigate(); return <button type="button" onClick={() => navigate(-1)}>Назад</button>; }
+const renderList = () => render(<MemoryRouter initialEntries={['/mail/INBOX']}><SessionProvider><Routes><Route element={<AppLayout />}><Route path="/mail/:mailbox" element={<MailListScreen />} /><Route path="/mail/:mailbox/:uid" element={<div>message</div>} /></Route></Routes></SessionProvider><BackButton /></MemoryRouter>);
 describe('MailListScreen', () => {
   it('renders a message row with a link to the message', async () => {
     stubFetch(api(() => list(1, 1, [row(12, 'Invoice')]))); renderList();
@@ -46,6 +47,18 @@ describe('MailListScreen', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать письмо Invoice' })); fireEvent.click(screen.getByTitle('Удалить'));
     await waitFor(() => expect(mock.mock.calls.some(([url, init]) => String(url) === '/api/mailboxes/INBOX/messages/12' && init?.method === 'DELETE')).toBe(true));
     await waitFor(() => expect(loads).toBeGreaterThanOrEqual(2));
+  });
+  it('follows the query again after a search is submitted and the browser goes back', async () => {
+    stubFetch(api((url) => url.includes('query=abc') ? list(1, 1, [row(12, 'Invoice')]) : list(1, 0, [])));
+    renderList();
+    const field = screen.getByLabelText('Поиск писем');
+    fireEvent.change(field, { target: { value: 'abc' } });
+    const form = field.closest('form');
+    if (form !== null) fireEvent.submit(form);
+    expect(await screen.findByRole('link', { name: 'Invoice' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    expect(await screen.findByText('Писем нет')).toBeInTheDocument();
+    expect(screen.getByLabelText('Поиск писем')).toHaveValue('');
   });
 });
 ```
@@ -81,7 +94,7 @@ export function MailListScreen() {
   const size = data === null || data.pageSize <= 0 ? 50 : data.pageSize; const pageCount = data === null ? 1 : Math.max(1, Math.ceil(data.total / size));
   const first = data === null || data.total === 0 ? 0 : (page - 1) * size + 1; const last = data === null ? 0 : Math.min(page * size, data.total);
   const go = (next: number) => { const params = new URLSearchParams(searchParams); params.set('page', String(next)); setSearchParams(params); };
-  const find = (event: FormEvent) => { event.preventDefault(); const params = new URLSearchParams(); if (search.trim() !== '') params.set('query', search.trim()); params.set('page', '1'); setSearchParams(params); };
+  const find = (event: FormEvent) => { event.preventDefault(); const params = new URLSearchParams(); if (search.trim() !== '') params.set('query', search.trim()); params.set('page', '1'); setSearchDraft(null); setSearchParams(params); };
   const toggle = (uid: number) => setSelection((current) => {
     const items = current.key === selectionKey ? current.uids : [];
     return { key: selectionKey, uids: items.includes(uid) ? items.filter((item) => item !== uid) : [...items, uid] };
@@ -141,7 +154,7 @@ export function MailListScreen() {
 ```
 - [ ] **Step 4: Запустить тесты и сборку**
 Запуск: `npm test '--' --run` из `webmail-ui`
-Ожидается: PASS, 14 тестов в 4 файлах (9 из F1 и F2, 4 в `MailListScreen.test.tsx` и 1 тест нулевых счётчиков в `AppLayout.test.tsx`).
+Ожидается: PASS, 20 тестов в 6 файлах (9 из F1 и F2, 5 в `MailListScreen.test.tsx`, 1 тест нулевых счётчиков в `AppLayout.test.tsx`, 4 в `MessageScreen.test.tsx` и 1 тест маршрутизации в `App.test.tsx`).
 Запуск: `npm run build` - ожидается: PASS, ошибок TypeScript нет.
 - [ ] **Step 5: Сделать коммит**
 ```powershell

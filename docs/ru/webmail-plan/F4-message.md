@@ -7,7 +7,7 @@
 - Изменить: `webmail-ui/src/App.tsx`
 
 **Интерфейсы:**
-- Использует: `request`, `command`, `MessageDetail`, `MoveRequest` из F1; `useLayout`, `folderLabel`, `mailPath` из F1; `jsonResponse`, `stubFetch` из F1.
+- Использует: `request`, `command`, `MessageDetail`, `MoveRequest` из F1; `useLayout`, `folderLabel`, `mailPath` из F1; `MailListScreen` из F3; `jsonResponse`, `stubFetch` из F1.
 - Предоставляет: `screens/MessageScreen.tsx` экспортирует `MessageScreen`; маршрут `/mail/:mailbox/:uid` отображает его; ответ, ответ всем и пересылка переходят на `/compose` с полями запроса `to`, `cc`, `subject`, `body`, `inReplyTo`.
 
 - [ ] **Step 1: Написать падающие тесты**
@@ -134,7 +134,7 @@ export function MessageScreen() {
 В `webmail-ui/src/App.tsx` добавьте `import { MessageScreen } from './screens/MessageScreen';` и добавьте `<Route path="/mail/:mailbox/:uid" element={<MessageScreen />} />` после маршрута `/mail/:mailbox`.
 - [ ] **Step 4: Запустить тесты и сборку**
 Запуск: `npm test '--' --run` из `webmail-ui`
-Ожидается: PASS, 19 тестов в 6 файлах (14 из F1-F3, 4 в `MessageScreen.test.tsx` и 1 тест маршрутизации в `App.test.tsx`).
+Ожидается: PASS, 20 тестов в 6 файлах (15 из F1-F3, 4 в `MessageScreen.test.tsx` и 1 тест маршрутизации в `App.test.tsx`).
 Запуск: `npm run build` - ожидается: PASS, ошибок TypeScript нет.
 - [ ] **Step 5: Сделать коммит**
 ```powershell

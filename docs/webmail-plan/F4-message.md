@@ -7,7 +7,7 @@ Part of the webmail implementation plan. Read [README.md](README.md) first: it h
 - Modify: `webmail-ui/src/App.tsx`
 
 **Interfaces:**
-- Consumes: `request`, `command`, `MessageDetail`, `MoveRequest` from F1; `useLayout`, `folderLabel`, `mailPath` from F1; `jsonResponse`, `stubFetch` from F1.
+- Consumes: `request`, `command`, `MessageDetail`, `MoveRequest` from F1; `useLayout`, `folderLabel`, `mailPath` from F1; `MailListScreen` from F3; `jsonResponse`, `stubFetch` from F1.
 - Produces: `screens/MessageScreen.tsx` exports `MessageScreen`; route `/mail/:mailbox/:uid` renders it; reply, reply all and forward navigate to `/compose` with query fields `to`, `cc`, `subject`, `body`, `inReplyTo`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -134,7 +134,7 @@ export function MessageScreen() {
 In `webmail-ui/src/App.tsx` add `import { MessageScreen } from './screens/MessageScreen';` and add `<Route path="/mail/:mailbox/:uid" element={<MessageScreen />} />` after the `/mail/:mailbox` route.
 - [ ] **Step 4: Run the tests and the build**
 Run: `npm test '--' --run` from `webmail-ui`
-Expected: PASS, 19 tests in 6 files (14 from F1-F3, 4 in `MessageScreen.test.tsx` and 1 routing test in `App.test.tsx`).
+Expected: PASS, 20 tests in 6 files (15 from F1-F3, 4 in `MessageScreen.test.tsx` and 1 routing test in `App.test.tsx`).
 Run: `npm run build` - Expected: PASS, no TypeScript errors.
 - [ ] **Step 5: Commit**
 ```powershell
