@@ -10,7 +10,6 @@ pub enum ApiError {
     BadRequest(String),
     Unauthorized,
     NotFound,
-    Conflict,
     PayloadTooLarge,
     BadGateway(String),
     GatewayTimeout,
@@ -26,7 +25,6 @@ impl ApiError {
                 "authentication required",
             ),
             Self::NotFound => (StatusCode::NOT_FOUND, "not_found", "not found"),
-            Self::Conflict => (StatusCode::CONFLICT, "conflict", "conflict"),
             Self::PayloadTooLarge => (
                 StatusCode::PAYLOAD_TOO_LARGE,
                 "payload_too_large",

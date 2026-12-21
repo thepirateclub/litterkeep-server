@@ -42,6 +42,39 @@ pub async fn with_client<T: Send + 'static>(
     drop(_turn);
     outcome
 }
+/// Подключается к IMAP и входит в аккаунт, переводя ошибки в коды API.
+pub fn connect_and_login(
+    config: &Config,
+    account: &str,
+    password: &[u8],
+) -> Result<Client, ApiError> {
+    let mut client =
+        Client::connect(&config.imap, &tls_of(config), config.timeouts).map_err(connect_error)?;
+    client.login(account, password).map_err(login_error)?;
+    Ok(client)
+}
+/// Ошибка подключения: таймаут дает 504, остальные сбои 502.
+pub fn connect_error(error: ImapError) -> ApiError {
+    match &error {
+        ImapError::Io(io) if is_timeout(io) => ApiError::GatewayTimeout,
+        _ => ApiError::BadGateway(error.to_string()),
+    }
+}
+/// Ошибка входа: отказ сервера в учетных данных дает 401, таймаут 504, прочее 502.
+pub fn login_error(error: ImapError) -> ApiError {
+    match &error {
+        ImapError::Io(io) if is_timeout(io) => ApiError::GatewayTimeout,
+        ImapError::Rejected { .. } => ApiError::Unauthorized,
+        _ => ApiError::BadGateway(error.to_string()),
+    }
+}
+/// Таймаут сокета: подключение, чтение или запись не уложились в срок.
+fn is_timeout(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+    )
+}
 /// Параметры TLS исходящих соединений из конфигурации.
 pub fn tls_of(config: &Config) -> TlsConfig {
     TlsConfig {
@@ -54,12 +87,7 @@ pub fn blocking_failed(error: tokio::task::JoinError) -> ApiError {
     ApiError::BadGateway(format!("mail server task failed: {error}"))
 }
 fn connect(config: &Config, session: &Session) -> Result<Client, ApiError> {
-    let mut client = Client::connect(&config.imap, &tls_of(config), config.timeouts)
-        .map_err(|_| ApiError::Unauthorized)?;
-    client
-        .login(&session.account, &session.password)
-        .map_err(|_| ApiError::Unauthorized)?;
-    Ok(client)
+    connect_and_login(config, &session.account, &session.password)
 }
 fn take_client(session: &Session) -> Option<Client> {
     let mut slot = session.imap.lock().unwrap_or_else(PoisonError::into_inner);
@@ -71,11 +99,12 @@ fn store_client(session: &Session, client: Client) {
 }
 /// Переводит ошибку IMAP в ошибку API; несуществующий объект дает 404.
 pub fn map_imap_error(error: ImapError) -> ApiError {
-    match error {
-        ImapError::Io(_) => ApiError::Unauthorized,
-        ImapError::Rejected { text, .. } if is_missing(&text) => ApiError::NotFound,
-        ImapError::Rejected { text, .. } => ApiError::BadGateway(text),
-        ImapError::Protocol(text) => ApiError::BadGateway(text),
+    match &error {
+        ImapError::Io(io) if is_timeout(io) => ApiError::GatewayTimeout,
+        ImapError::Io(_) => ApiError::BadGateway(error.to_string()),
+        ImapError::Rejected { text, .. } if is_missing(text) => ApiError::NotFound,
+        ImapError::Rejected { text, .. } => ApiError::BadGateway(text.clone()),
+        ImapError::Protocol(text) => ApiError::BadGateway(text.clone()),
     }
 }
 fn is_missing(text: &str) -> bool {

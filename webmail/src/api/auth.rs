@@ -1,8 +1,7 @@
 //! Аутентификация: cookie сессии, вход, проверка сессии и выход.
 use super::AppState;
-use super::upstream::{blocking_failed, tls_of};
+use super::upstream::{blocking_failed, connect_and_login};
 use crate::error::ApiError;
-use crate::imap::{Client, ImapError};
 use crate::session::{Session, SessionId};
 use axum::extract::{FromRequestParts, State, rejection::JsonRejection};
 use axum::http::request::Parts;
@@ -91,14 +90,10 @@ async fn create_session(
     let attempt = password.clone();
     let login_account = account.clone();
     let config = Arc::clone(&state.config);
-    let client = tokio::task::spawn_blocking(move || -> Result<Client, ImapError> {
-        let mut client = Client::connect(&config.imap, &tls_of(&config), config.timeouts)?;
-        client.login(&login_account, &attempt)?;
-        Ok(client)
-    })
-    .await
-    .map_err(blocking_failed)?
-    .map_err(|_| ApiError::Unauthorized)?;
+    let client =
+        tokio::task::spawn_blocking(move || connect_and_login(&config, &login_account, &attempt))
+            .await
+            .map_err(blocking_failed)??;
     let id = state
         .sessions
         .insert(account.clone(), password)

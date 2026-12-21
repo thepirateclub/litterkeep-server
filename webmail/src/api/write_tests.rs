@@ -215,7 +215,12 @@ async fn assembled_message_limit_is_checked_after_base64_decoding() {
         .oneshot(json_request("POST", "/api/drafts", &cookie, &accepted))
         .await
         .expect("response");
-    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    // Недоступный сервер IMAP не маскируется под 401: код зависит от сокета, 502 или 504.
+    let status = response.status();
+    assert!(
+        status == StatusCode::BAD_GATEWAY || status == StatusCode::GATEWAY_TIMEOUT,
+        "unexpected status {status}"
+    );
     // Раскодированное вложение в пределах лимита, но собранное письмо с переносами строк
     // Base64 больше лимита: обработчик отвечает 413.
     let rejected = draft_body(19_650_000);

@@ -1,7 +1,7 @@
 use super::*;
 use crate::api::{
     test_state,
-    upstream::{blocking_failed, map_imap_error, tls_of},
+    upstream::{blocking_failed, connect_error, login_error, map_imap_error, tls_of},
 };
 use crate::imap::{ImapError, Status};
 use axum::body::Body;
@@ -52,6 +52,49 @@ fn cookies_and_errors_follow_the_contract() {
         tls_of(&test_state(PathBuf::new(), std::time::Duration::ZERO).config).server_name,
         "mail.litterkeep.test"
     );
+}
+#[test]
+fn upstream_failures_map_to_gateway_codes() {
+    let io = |kind: std::io::ErrorKind| ImapError::Io(std::io::Error::new(kind, "socket"));
+    assert!(matches!(
+        map_imap_error(io(std::io::ErrorKind::Other)),
+        ApiError::BadGateway(_)
+    ));
+    assert_eq!(
+        map_imap_error(io(std::io::ErrorKind::TimedOut)),
+        ApiError::GatewayTimeout
+    );
+    assert!(matches!(
+        map_imap_error(ImapError::Protocol("bad greeting".to_owned())),
+        ApiError::BadGateway(_)
+    ));
+    assert!(matches!(
+        connect_error(io(std::io::ErrorKind::ConnectionRefused)),
+        ApiError::BadGateway(_)
+    ));
+    assert_eq!(
+        connect_error(io(std::io::ErrorKind::TimedOut)),
+        ApiError::GatewayTimeout
+    );
+    assert!(matches!(
+        connect_error(ImapError::Protocol("unexpected greeting".to_owned())),
+        ApiError::BadGateway(_)
+    ));
+    assert_eq!(
+        login_error(ImapError::Rejected {
+            status: Status::No,
+            text: "authentication failed".to_owned(),
+        }),
+        ApiError::Unauthorized
+    );
+    assert_eq!(
+        login_error(io(std::io::ErrorKind::WouldBlock)),
+        ApiError::GatewayTimeout
+    );
+    assert!(matches!(
+        login_error(ImapError::Protocol("unexpected continuation".to_owned())),
+        ApiError::BadGateway(_)
+    ));
 }
 #[tokio::test]
 async fn extractor_and_session_endpoints_follow_the_session_state() {

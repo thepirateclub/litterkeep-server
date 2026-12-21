@@ -96,11 +96,10 @@ One error format: `{"error": {"code": "...", "message": "..."}}`.
 | Code | When |
 |---|---|
 | 400 | invalid request parameters |
-| 401 | no session or an expired session |
+| 401 | no session or an expired session; a rejected login; a broken IMAP connection after the retry |
 | 404 | no such mailbox or message |
-| 409 | the message was already moved or deleted |
 | 413 | the assembled message (text plus decoded attachments) is larger than 25 MiB |
-| 502 | the mail server answered with an error |
+| 502 | the mail server could not be reached or answered with a protocol error |
 | 504 | timeout |
 
 - Timeouts are set for connect, read and write. The 25 MiB limit applies to the assembled message (text plus decoded attachments), the server's own maximum. Attachments travel base64-encoded inside the JSON body, and for attachments the assembled message is larger than the body that carries them because it adds line wrapping, MIME headers and boundaries, so the HTTP body limit equals the message limit. A text with many escaped characters (quotes, backslashes, control characters) can make the JSON body larger than the assembled message, in which case the transport layer answers 413 before the assembled-size check.

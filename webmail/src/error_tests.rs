@@ -14,7 +14,6 @@ async fn errors_follow_the_contract() {
             "unauthorized",
         ),
         (ApiError::NotFound, StatusCode::NOT_FOUND, "not_found"),
-        (ApiError::Conflict, StatusCode::CONFLICT, "conflict"),
         (
             ApiError::PayloadTooLarge,
             StatusCode::PAYLOAD_TOO_LARGE,
