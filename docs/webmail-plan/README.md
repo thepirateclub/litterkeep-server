@@ -98,6 +98,7 @@ Every task relies on the names below and adds only what its own file lists under
 
 ```rust
 // webmail/src/config.rs (T2)
+pub enum ConfigError { Missing(&'static str), Invalid { name: &'static str, value: String }, Io(io::Error) }
 pub enum TlsMode { StartTls, Implicit }
 pub struct Endpoint { pub address: String, pub tls: TlsMode }
 pub struct Timeouts { pub connect: Duration, pub read: Duration, pub write: Duration }
@@ -132,6 +133,7 @@ pub struct Response { pub untagged: Vec<Untagged>, pub text: String }
 pub struct Client { /* private fields */ }
 impl Client {
     pub fn connect(endpoint: &Endpoint, tls: &TlsConfig, timeouts: Timeouts) -> Result<Self, ImapError>;
+    pub fn from_stream(stream: BufReader<Stream>, starttls: Option<&TlsConfig>) -> Result<Self, ImapError>;
     pub fn login(&mut self, account: &str, password: &[u8]) -> Result<(), ImapError>;
     pub fn capability(&self) -> &BTreeSet<String>;
     pub fn execute(&mut self, command: &str) -> Result<Response, ImapError>;
@@ -167,11 +169,10 @@ impl Client {
     pub fn search_uids(&mut self, criteria: &str, skip: u32, count: u32) -> Result<SearchPage, ImapError>;
     pub fn fetch_summaries(&mut self, uids: &[u32]) -> Result<Vec<MessageSummary>, ImapError>;
     pub fn fetch_message(&mut self, uid: u32) -> Result<Vec<u8>, ImapError>;
-    pub fn fetch_part(&mut self, uid: u32, section: &str) -> Result<Vec<u8>, ImapError>;
     pub fn store_flags(&mut self, uid: u32, add: &[String], remove: &[String]) -> Result<(), ImapError>;
     pub fn move_message(&mut self, uid: u32, destination: &str) -> Result<(), ImapError>;
     pub fn append(&mut self, mailbox: &str, flags: &[String], message: &[u8]) -> Result<u32, ImapError>;
-    pub fn expunge(&mut self) -> Result<(), ImapError>;
+    pub fn expunge_message(&mut self, uid: u32) -> Result<(), ImapError>;
 }
 
 // webmail/src/smtp.rs (T9)
@@ -179,6 +180,7 @@ pub enum SmtpError { Io(io::Error), Rejected { code: u16, text: String }, Protoc
 pub struct SmtpClient { /* private fields */ }
 impl SmtpClient {
     pub fn connect(endpoint: &Endpoint, tls: &TlsConfig, timeouts: Timeouts, helo: &str) -> Result<Self, SmtpError>;
+    pub fn from_stream(reader: BufReader<Stream>, starttls: Option<&TlsConfig>, helo: &str) -> Result<Self, SmtpError>;
     pub fn authenticate(&mut self, account: &str, password: &[u8]) -> Result<(), SmtpError>;
     pub fn send(&mut self, sender: &str, recipients: &[String], message: &[u8]) -> Result<(), SmtpError>;
     pub fn quit(&mut self) -> Result<(), SmtpError>;
@@ -190,6 +192,7 @@ pub struct SieveScript { pub name: String, pub active: bool }
 pub struct SieveClient { /* private fields */ }
 impl SieveClient {
     pub fn connect(endpoint: &Endpoint, tls: &TlsConfig, timeouts: Timeouts) -> Result<Self, SieveError>;
+    pub fn from_stream(reader: BufReader<Stream>, starttls: Option<&TlsConfig>) -> Result<Self, SieveError>;
     pub fn authenticate(&mut self, account: &str, password: &[u8]) -> Result<(), SieveError>;
     pub fn list_scripts(&mut self) -> Result<Vec<SieveScript>, SieveError>;
     pub fn get_script(&mut self, name: &str) -> Result<String, SieveError>;
@@ -197,6 +200,7 @@ impl SieveClient {
 }
 
 // webmail/src/mime_view.rs (T11)
+pub enum ViewError { Parse(&'static str) }
 pub struct Attachment { pub section: String, pub filename: String, pub media_type: String, pub size: Option<u64> }
 pub struct MessageView {
     pub headers: Vec<(String, String)>, pub from: String, pub to: String, pub cc: String,
@@ -204,8 +208,10 @@ pub struct MessageView {
     pub attachments: Vec<Attachment>,
 }
 pub fn build(raw: &[u8]) -> Result<MessageView, ViewError>;
+pub fn attachment_body(raw: &[u8], section: &str) -> Result<Option<Vec<u8>>, ViewError>;
 
 // webmail/src/compose.rs (T12)
+pub enum ComposeError { NoRecipients, InvalidHeader(&'static str) }
 pub struct OutgoingAttachment { pub filename: String, pub media_type: String, pub bytes: Vec<u8> }
 pub struct Outgoing {
     pub from: String, pub to: Vec<String>, pub cc: Vec<String>, pub bcc: Vec<String>,
@@ -216,7 +222,7 @@ pub fn build(outgoing: &Outgoing, boundary_seed: &str) -> Result<Vec<u8>, Compos
 pub fn build_draft(outgoing: &Outgoing, boundary_seed: &str) -> Result<Vec<u8>, ComposeError>;
 
 // webmail/src/error.rs (T14)
-pub enum ApiError { BadRequest(String), Unauthorized, NotFound, Conflict, PayloadTooLarge, BadGateway(String), GatewayTimeout }
+pub enum ApiError { BadRequest(String), Unauthorized, Forbidden, NotFound, PayloadTooLarge, BadGateway(String), GatewayTimeout }
 impl IntoResponse for ApiError // {"error": {"code": "...", "message": "..."}}
 
 // webmail/src/session.rs (T13)
@@ -226,11 +232,12 @@ impl SessionId {
     pub fn parse(text: &str) -> Option<SessionId>;
     pub fn as_str(&self) -> &str;
 }
-pub struct Session { pub account: String, pub password: Vec<u8>, pub expires_at: Instant, pub imap: Mutex<Option<Client>> }
+pub struct Session { pub account: String, pub password: Vec<u8>, pub expires_at: Instant, pub imap: Mutex<Option<Client>>, pub imap_turn: tokio::sync::Mutex<()> }
 pub struct SessionStore { /* Mutex<HashMap<SessionId, Entry>>, Entry { session: Arc<Session>, expires_at: Instant } */ }
 impl SessionStore {
     pub fn new(ttl: Duration) -> Self;
     pub fn insert(&self, account: String, password: Vec<u8>) -> io::Result<SessionId>;
+    pub fn sweep(&self);
     pub fn get(&self, id: &SessionId) -> Option<Arc<Session>>;
     pub fn remove(&self, id: &SessionId);
     pub fn touch(&self, id: &SessionId);
@@ -254,9 +261,15 @@ pub async fn with_client<T: Send + 'static>(
     state: &AppState, session: &Arc<Session>,
     command: impl FnMut(&mut Client) -> Result<T, ImapError> + Send + 'static,
 ) -> Result<T, ApiError>;
+pub fn connect_and_login(config: &Config, account: &str, password: &[u8]) -> Result<Client, ApiError>;
+pub fn connect_error(error: ImapError) -> ApiError;
+pub fn login_error(error: ImapError) -> ApiError;
 pub fn map_imap_error(error: ImapError) -> ApiError;
 pub fn tls_of(config: &Config) -> TlsConfig;
 pub fn blocking_failed(error: tokio::task::JoinError) -> ApiError;
+
+// webmail/src/api/origin.rs (T15)
+pub async fn check(request: Request, next: Next) -> Response;
 ```
 
 Configuration variables: `WEBMAIL_BIND`, `WEBMAIL_IMAP_ADDR`, `WEBMAIL_IMAP_TLS`, `WEBMAIL_SMTP_ADDR`, `WEBMAIL_SMTP_TLS`, `WEBMAIL_SIEVE_ADDR`, `WEBMAIL_SIEVE_TLS`, `WEBMAIL_SERVER_NAME`, `WEBMAIL_CA_PATH`, `WEBMAIL_STATIC_DIR`, `WEBMAIL_SESSION_TTL_SECS`, `WEBMAIL_MAX_BODY_BYTES`. Defaults: bind `127.0.0.1:8080`, IMAP `127.0.0.1:143` with `starttls`, SMTP `127.0.0.1:25` with `starttls`, ManageSieve `127.0.0.1:4190` with `starttls`, timeouts connect 10 s, read 60 s, write 60 s, session TTL 28800 s, body limit 26214400 bytes (25 MiB, the server's `MAX_MESSAGE_SIZE`).
@@ -267,9 +280,10 @@ Contract notes:
 
 - `search_uids(criteria, skip, count)` sends `UID SEARCH RETURN (PARTIAL -<skip+count>:-<skip+1> COUNT) <criteria>`: the server takes `RETURN` before the criteria. `skip` counts from the newest message, so page 1 with `skip = 0` is the newest `count` messages. `SearchPage.total` is the `COUNT` field of the ESEARCH answer and is the source of the JSON field `total`.
 - The session cookie is `lk_session` (`api::auth::COOKIE_NAME`), and `SessionId::parse` accepts exactly 64 hex digits. Every handler from T15 on takes the session from the `Auth` extractor and runs IMAP commands through `api::upstream::with_client`; no handler parses the cookie or opens an IMAP connection on its own.
-- A draft may have no recipients: `compose::build_draft` is the assembly of `compose::build` without the recipient check, and the draft handlers of T18 call it with `require_recipients = false`.
+- A draft may have no recipients: `compose::build_draft` is the assembly of `compose::build` without the recipient check, and the draft handlers of T18 call `send::prepare_message` with `require_recipients = false`.
 - An unknown UID in the message and attachment endpoints gives 404: the handlers check `fetch_summaries(&[uid])` before fetching the body, and an unknown attachment section gives 404 before decoding, because the section list comes from the parsed MIME tree.
 - The `flags` field of the single message JSON comes from `fetch_summaries(&[uid])`; the message endpoint calls `fetch_summaries` for that UID and `fetch_message` for the body.
+- The attachment endpoint reads the whole message with `fetch_message` and decodes the part locally with `mime_view::attachment_body`; the client has no `fetch_part`.
 - The JSON field `date` is the raw `Date` header, or the raw ENVELOPE date in the list, in RFC 5322 form. It is not converted on the server; the frontend parses it with `new Date(...)`.
 
 ## JSON shapes
@@ -315,7 +329,7 @@ Error body: `{"error": {"code": "unauthorized", "message": "..."}}` with codes `
 
 - IMAP capability line (`src/reactor/imap_capability.rs:29`): `IMAP4rev1 [IMAP4rev2] IDLE UIDPLUS SPECIAL-USE QUOTA METADATA LIST-EXTENDED LIST-STATUS LITERAL+ MULTIAPPEND BINARY ID MOVE NAMESPACE UNSELECT ENABLE ESEARCH SEARCHRES PARTIAL UTF8=ACCEPT|UTF8=ONLY APPENDLIMIT=26214400 AUTH=PLAIN SASL-IR`. `SORT`, `THREAD` and `CONDSTORE` are not advertised.
 - `LOGIN` is accepted; `AUTHENTICATE PLAIN` with an initial response is advertised.
-- `ENABLE` before login is refused with `NO authenticate first` (`src/reactor/imap_enable.rs:15`), so the client sends `LOGIN` first and `ENABLE UTF8=ACCEPT` after it.
+- `ENABLE` before login is refused with `NO authenticate first` (`src/reactor/imap_enable.rs:15`), so the client sends `AUTHENTICATE PLAIN <base64>` with an initial response first and `ENABLE UTF8=ACCEPT` after it.
 - ESEARCH answers look like `* ESEARCH (TAG "A1") UID ALL 2,4 COUNT 2` and, with `RETURN (PARTIAL n:m)`, carry `PARTIAL (...)` instead of `ALL` (`src/reactor/imap_search_response.rs:70-72`). The form used by the plan is `* ESEARCH (TAG "W2") UID PARTIAL (-50:-1 10,11,12) COUNT 3`.
 - The search command is `UID SEARCH RETURN (PARTIAL -<skip+count>:-<skip+1> COUNT) <criteria>`. The order `UID SEARCH <criteria> RETURN (...)` is not parsed by the server.
 - LIST is sent as `LIST "" "*" RETURN (SPECIAL-USE STATUS (MESSAGES UNSEEN))`; the flat form `RETURN (STATUS MESSAGES UNSEEN)` is answered with `BAD`. The answer is `* LIST (attrs) "/" "name"` followed by `* STATUS "name" (MESSAGES n UNSEEN n)` (`src/reactor/imap_list_status.rs:18`). INBOX carries no special-use attribute on the wire (`src/special_use.rs:28`), the client adds `\Inbox`.
