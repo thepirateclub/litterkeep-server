@@ -20,6 +20,32 @@
 | `deploy/roundcube/roundcube.inc.php` | Проверка TLS, адрес ManageSieve, имена папок UTF-8 и `force_7bit` |
 | `deploy/roundcube/.env.example` | Шаблон для `MAIL_HOST`, `ROUNDCUBEMAIL_DES_KEY` и необязательных путей |
 
+## Собственная веб-почта
+
+Собственная веб-почта `litterkeep-webmail` - пакет workspace `webmail/`: JSON
+API и SPA из `webmail-ui/`, работающие с IMAP 143, SMTP submission 25 и
+ManageSieve 4190 по STARTTLS и не открывающие Store. Образ из
+`deploy/webmail/Dockerfile` собирает `webmail-ui` командой
+`npm ci && npm run build` (стадия `node`), собирает `litterkeep-webmail` в
+release (`rust:1.97-bookworm`) и хранит `/usr/local/bin/litterkeep-webmail` и
+`/srv/webmail` в `debian:bookworm-slim`. `deploy/webmail/compose.yaml` собирает
+сервис `webmail` из корня репозитория, публикует
+`${WEBMAIL_HOST_BIND:-127.0.0.1}:${WEBMAIL_HOST_PORT:-8080}:8080`, ставит
+`restart: unless-stopped` и монтирует CA только на чтение в
+`/run/litterkeep/ca.pem`; `.env.example` перечисляет переменные `WEBMAIL_*`.
+Файл также содержит три переменные стороны хоста: `WEBMAIL_HOST_BIND`,
+`WEBMAIL_HOST_PORT` и `WEBMAIL_HOST_CA_PATH`.
+
+В `deploy/webmail` скопировать `.env.example` в `.env`, положить CA-набор в
+`./ca.pem` (адреса `WEBMAIL_IMAP_ADDR`, `WEBMAIL_SMTP_ADDR`, `WEBMAIL_SIEVE_ADDR`
+указывают на доступный из контейнера хост, `WEBMAIL_SERVER_NAME` остаётся
+именем из SAN сертификата), выполнить `podman-compose up -d` и проверить
+`curl http://127.0.0.1:8080/healthz` на `ok`. Контейнер слушает `0.0.0.0:8080`;
+`WEBMAIL_HOST_BIND` и `WEBMAIL_HOST_PORT` задают сторону хоста.
+`tests/blackbox/webmail_acceptance.py` проверяет этот API (матрица T479), образ
+и стенд описаны в T478, скрипт Roundcube остаётся как
+`tests/blackbox/roundcube_webmail_acceptance.py` (T475).
+
 ## Конфигурация
 
 Скопируйте `.env.example` в `.env`; файл `.env` игнорируется Git. Значение
@@ -100,11 +126,11 @@ Compose-файлы проверены с `podman-compose` 1.6.0 на podman 6.2.
 
 ## Живая проверка
 
-`tests/blackbox/webmail_acceptance.py` управляет веб-интерфейсом HTTP-запросами
+`tests/blackbox/roundcube_webmail_acceptance.py` управляет веб-интерфейсом HTTP-запросами
 и независимо проверяет сервер через SMTP и IMAP:
 
 ```sh
-python tests/blackbox/webmail_acceptance.py \
+python tests/blackbox/roundcube_webmail_acceptance.py \
   --base-url http://127.0.0.1:8080 \
   --ca /path/to/ca.pem \
   --imap-port 143 --smtp-port 25 \

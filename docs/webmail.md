@@ -21,6 +21,32 @@ was not exercised.
 | `deploy/roundcube/roundcube.inc.php` | TLS verification, ManageSieve endpoint, UTF-8 folder names and `force_7bit` |
 | `deploy/roundcube/.env.example` | Template for `MAIL_HOST`, `ROUNDCUBEMAIL_DES_KEY` and optional paths |
 
+## Own webmail service
+
+The own webmail `litterkeep-webmail` is a workspace package `webmail/`: a JSON
+API and the SPA from `webmail-ui/`, talking to IMAP 143, SMTP submission 25 and
+ManageSieve 4190 over STARTTLS and never opening the Store. The image from
+`deploy/webmail/Dockerfile` builds `webmail-ui` with `npm ci && npm run build`
+(`node` stage), builds `litterkeep-webmail` in release (`rust:1.97-bookworm`)
+and keeps `/usr/local/bin/litterkeep-webmail` and `/srv/webmail` in
+`debian:bookworm-slim`. `deploy/webmail/compose.yaml` builds the `webmail`
+service from the repository root, publishes
+`${WEBMAIL_HOST_BIND:-127.0.0.1}:${WEBMAIL_HOST_PORT:-8080}:8080`, uses
+`restart: unless-stopped` and mounts the CA read-only at
+`/run/litterkeep/ca.pem`; `.env.example` lists the `WEBMAIL_*` variables.
+The file also carries the three host-side variables `WEBMAIL_HOST_BIND`,
+`WEBMAIL_HOST_PORT` and `WEBMAIL_HOST_CA_PATH`.
+
+From `deploy/webmail` copy `.env.example` to `.env`, put the CA bundle at
+`./ca.pem` (set `WEBMAIL_IMAP_ADDR`, `WEBMAIL_SMTP_ADDR`, `WEBMAIL_SIEVE_ADDR`
+to the host reachable from the container and keep `WEBMAIL_SERVER_NAME` as the
+certificate SAN), run `podman-compose up -d` and check
+`curl http://127.0.0.1:8080/healthz` for `ok`. The container listens on
+`0.0.0.0:8080`; `WEBMAIL_HOST_BIND` and `WEBMAIL_HOST_PORT` select the host side.
+`tests/blackbox/webmail_acceptance.py` checks this API (matrix T479), the image
+and stand are T478; the Roundcube script stays as
+`tests/blackbox/roundcube_webmail_acceptance.py` (T475).
+
 ## Configuration
 
 Copy `.env.example` to `.env`; the `.env` file is ignored by Git. The value of
@@ -103,11 +129,11 @@ exercised. Stop the service with `podman-compose down`.
 
 ## Live verification
 
-`tests/blackbox/webmail_acceptance.py` drives the web interface with HTTP
+`tests/blackbox/roundcube_webmail_acceptance.py` drives the web interface with HTTP
 requests and checks the server independently over SMTP and IMAP:
 
 ```sh
-python tests/blackbox/webmail_acceptance.py \
+python tests/blackbox/roundcube_webmail_acceptance.py \
   --base-url http://127.0.0.1:8080 \
   --ca /path/to/ca.pem \
   --imap-port 143 --smtp-port 25 \

@@ -27,6 +27,8 @@ service from the repository root, publishes
 `${WEBMAIL_HOST_BIND:-127.0.0.1}:${WEBMAIL_HOST_PORT:-8080}:8080`, uses
 `restart: unless-stopped` and mounts the CA read-only at
 `/run/litterkeep/ca.pem`; `.env.example` lists the `WEBMAIL_*` variables.
+The file also carries the three host-side variables `WEBMAIL_HOST_BIND`,
+`WEBMAIL_HOST_PORT` and `WEBMAIL_HOST_CA_PATH`.
 
 From `deploy/webmail` copy `.env.example` to `.env`, put the CA bundle at
 `./ca.pem` (set `WEBMAIL_IMAP_ADDR`, `WEBMAIL_SMTP_ADDR`, `WEBMAIL_SIEVE_ADDR`
@@ -55,6 +57,8 @@ release (`rust:1.97-bookworm`) и хранит `/usr/local/bin/litterkeep-webmai
 `${WEBMAIL_HOST_BIND:-127.0.0.1}:${WEBMAIL_HOST_PORT:-8080}:8080`, ставит
 `restart: unless-stopped` и монтирует CA только на чтение в
 `/run/litterkeep/ca.pem`; `.env.example` перечисляет переменные `WEBMAIL_*`.
+Файл также содержит три переменные стороны хоста: `WEBMAIL_HOST_BIND`,
+`WEBMAIL_HOST_PORT` и `WEBMAIL_HOST_CA_PATH`.
 
 В `deploy/webmail` скопировать `.env.example` в `.env`, положить CA-набор в
 `./ca.pem` (адреса `WEBMAIL_IMAP_ADDR`, `WEBMAIL_SMTP_ADDR`, `WEBMAIL_SIEVE_ADDR`

@@ -51,10 +51,10 @@ question and links to the others; you do not have to read them in order.
 | [acceptance.md](acceptance.md) | Final acceptance per task: what was confirmed and how |
 | [acceptance.tsv](acceptance.tsv) | Machine-readable acceptance matrix |
 | [client-setup.md](client-setup.md) | Connecting a mail client, the verified profile and the actual result on a device |
-| [webmail.md](webmail.md) | Roundcube webmail service: compose deployment, TLS and ManageSieve settings, folder subscriptions, live verification and boundaries |
+| [webmail.md](webmail.md) | Roundcube and the own webmail service: compose deployment, TLS and ManageSieve settings, folder subscriptions, live verification and boundaries |
 | [webmail-design.md](webmail-design.md) | Approved design of the project's own webmail: scope, architecture, components, data flows, errors, testing and stand |
 | [webmail-open-questions.md](webmail-open-questions.md) | Open technical questions of the webmail: HTTP stack, concurrency, session credentials, frontend, TLS, SMTP port |
-| [webmail-plan/README.md](webmail-plan/README.md) | Implementation plan of the first webmail version: global constraints, shared contract, JSON shapes, server facts and one file per task T1-T21 and F1-F6 |
+| [webmail-plan/README.md](webmail-plan/README.md) | Implementation plan of the own webmail: task files, task map, shared contract and verification |
 | [operations.md](operations.md) | Configuration, anti-abuse policy, control commands, metrics and alerts, TLS rotation, structured log, online backup and restore, deployment checklist and systemd units |
 
 ### Development journal
