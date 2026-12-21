@@ -136,25 +136,6 @@ fn fetch_message_returns_body_literal() {
 }
 
 #[test]
-fn fetch_part_returns_literal_and_validates_section() {
-    let script = concat!(
-        "* 1 FETCH (UID 7 BODY[2] {5}\r\n",
-        "hello)\r\n",
-        "W2 OK FETCH completed\r\n",
-    );
-    let (mut client, handle) = client_with(script);
-    let part = client.fetch_part(7, "2").expect("part");
-    assert_eq!(part, b"hello");
-    let error = client.fetch_part(7, "2] BOGUS").expect_err("section");
-    assert!(matches!(error, ImapError::Protocol(_)));
-    drop(client);
-    assert_eq!(
-        text(handle.join().expect("thread")),
-        concat!("W1 CAPABILITY\r\n", "W2 UID FETCH 7 (BODY.PEEK[2])\r\n",)
-    );
-}
-
-#[test]
 fn fetch_message_requires_body_literal() {
     let script = "W2 OK FETCH completed\r\n";
     let (mut client, handle) = client_with(script);

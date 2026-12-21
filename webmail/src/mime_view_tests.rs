@@ -58,6 +58,30 @@ fn attachments_use_imap_sections_and_decoded_names() {
     assert_eq!(view.attachments, expected);
 }
 #[test]
+fn attachment_body_is_decoded_for_a_known_section() {
+    let raw = concat!(
+        "Subject: Files\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"m\"\r\n\r\n",
+        "--m\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nsee attached\r\n",
+        "--m\r\nContent-Type: application/pdf\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"report.pdf\"\r\n\r\nJVBERi0xLjQK\r\n",
+        "--m\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Disposition: attachment; filename=\"notes.txt\"\r\n\r\nnotes\r\n--m--\r\n",
+    )
+    .as_bytes();
+    assert_eq!(
+        attachment_body(raw, "2").expect("body"),
+        Some(b"%PDF-1.4\n".to_vec())
+    );
+    assert_eq!(
+        attachment_body(raw, "3").expect("body"),
+        Some(b"notes".to_vec())
+    );
+    assert_eq!(attachment_body(raw, "9").expect("missing"), None);
+    assert!(matches!(
+        attachment_body(b"no header separator", "1"),
+        Err(ViewError::Parse(_))
+    ));
+}
+
+#[test]
 fn malformed_message_is_a_parse_error() {
     assert!(matches!(
         build(b"no header separator"),

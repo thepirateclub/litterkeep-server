@@ -92,14 +92,6 @@ impl Client {
         let response = self.execute(&format!("UID FETCH {uid} (BODY.PEEK[])"))?;
         body_bytes(&response.untagged).ok_or_else(|| protocol(format!("message {uid} has no body")))
     }
-
-    /// Читает MIME-часть письма по номеру секции без установки флага Seen.
-    pub fn fetch_part(&mut self, uid: u32, section: &str) -> Result<Vec<u8>, ImapError> {
-        validate_section(section)?;
-        let response = self.execute(&format!("UID FETCH {uid} (BODY.PEEK[{section}])"))?;
-        body_bytes(&response.untagged)
-            .ok_or_else(|| protocol(format!("part {section} has no body")))
-    }
 }
 
 impl Client {
@@ -269,15 +261,4 @@ fn parse_uid(value: &str) -> Result<u32, ImapError> {
     value
         .parse()
         .map_err(|_| protocol(format!("invalid UID: {value}")))
-}
-
-fn validate_section(section: &str) -> Result<(), ImapError> {
-    let valid = !section.is_empty()
-        && section
-            .chars()
-            .all(|character| character.is_ascii_digit() || character == '.');
-    match valid {
-        true => Ok(()),
-        false => Err(protocol(format!("invalid MIME section: {section}"))),
-    }
 }

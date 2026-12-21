@@ -58,6 +58,30 @@ pub fn build(raw: &[u8]) -> Result<MessageView, ViewError> {
     Ok(view)
 }
 
+/// Декодирует тело вложения по его IMAP-секции.
+pub fn attachment_body(raw: &[u8], section: &str) -> Result<Option<Vec<u8>>, ViewError> {
+    let root = tree::parse(raw).map_err(ViewError::Parse)?;
+    let Some(entity) = find_section(&root, "", section) else {
+        return Ok(None);
+    };
+    entity.decoded_body(raw).map(Some).map_err(ViewError::Parse)
+}
+
+/// Ищет leaf entity по номеру IMAP-секции тем же обходом, что и представление.
+fn find_section<'a>(entity: &'a Entity, prefix: &str, wanted: &str) -> Option<&'a Entity> {
+    if is_multipart(&entity.media_type) {
+        return entity
+            .children
+            .iter()
+            .enumerate()
+            .find_map(|(index, child)| {
+                find_section(child, &join_section(prefix, index + 1), wanted)
+            });
+    }
+    let section = if prefix.is_empty() { "1" } else { prefix };
+    (section == wanted).then_some(entity)
+}
+
 /// Декодирует значение заголовка, при ошибке оставляя исходный текст.
 fn header_text(value: &[u8]) -> String {
     let text = String::from_utf8_lossy(value);

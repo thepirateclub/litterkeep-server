@@ -76,7 +76,7 @@ HTTP-стек и конкурентность: `axum` на `tokio`. Это но�
 | Список писем | `GET /api/mailboxes/{name}/messages?page=N&query=...` | `SELECT` без записи, `UID SEARCH ... RETURN (PARTIAL n:m)` для окна UID страницы, затем один `UID FETCH` по этому окну: `UID FLAGS ENVELOPE BODYSTRUCTURE` |
 | Поиск | тот же эндпоинт с `query` | `UID SEARCH` по теме, отправителю, получателю и телу; результат по UID, без `SORT` |
 | Письмо | `GET /api/mailboxes/{name}/messages/{uid}` | `UID FETCH` с `BODYSTRUCTURE` и `BODY.PEEK[]`, разбор через `mime_view` |
-| Вложение | `GET /api/mailboxes/{name}/messages/{uid}/parts/{section}` | `UID FETCH` части, отдача байтов с `Content-Disposition: attachment` |
+| Вложение | `GET /api/mailboxes/{name}/messages/{uid}/parts/{section}` | `UID FETCH` письма, часть декодируется через `mime_view`, отдача байтов с `Content-Disposition: attachment` |
 | Отправка | `POST /api/messages` | сборка MIME, отправка по SMTP, при успехе `APPEND` в `Sent` с флагом `\Seen` |
 | Черновик | `POST /api/drafts`, `PUT`, `DELETE` | `APPEND` в `Drafts`; `PUT` заменяет UID новым `APPEND`, удаляет старый UID через `EXPUNGE` и возвращает новый UID |
 | Флаги | `POST /api/mailboxes/{name}/messages/{uid}/flags` | `UID STORE` |

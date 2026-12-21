@@ -150,7 +150,7 @@ async fn get_attachment(
         let raw = client.fetch_message(uid)?;
         let view = mime_view::build(&raw)
             .map_err(|_| ImapError::Protocol("message cannot be parsed".to_owned()))?;
-        // Неизвестная секция дает 404 до обращения к серверу: на отсутствующую секцию он отвечает NO.
+        // Неизвестная секция дает 404 до декодирования: список секций приходит из разбора письма.
         if !view
             .attachments
             .iter()
@@ -158,7 +158,10 @@ async fn get_attachment(
         {
             return Ok(None);
         }
-        Ok(Some((view, client.fetch_part(uid, &part_section)?)))
+        let bytes = mime_view::attachment_body(&raw, &part_section)
+            .map_err(|_| ImapError::Protocol("attachment cannot be decoded".to_owned()))?
+            .ok_or_else(|| ImapError::Protocol("attachment body is missing".to_owned()))?;
+        Ok(Some((view, bytes)))
     })
     .await?;
     let Some((view, bytes)) = found else {

@@ -76,7 +76,7 @@ Domain types (message, mailbox, flag, draft) live apart from the protocol client
 | Message list | `GET /api/mailboxes/{name}/messages?page=N&query=...` | read-only `SELECT`, `UID SEARCH ... RETURN (PARTIAL n:m)` for the UID window of the page, then one `UID FETCH` over that window: `UID FLAGS ENVELOPE BODYSTRUCTURE` |
 | Search | the same endpoint with `query` | `UID SEARCH` over subject, sender, recipient and body; result in UID order, no `SORT` |
 | Message | `GET /api/mailboxes/{name}/messages/{uid}` | `UID FETCH` with `BODYSTRUCTURE` and `BODY.PEEK[]`, parsed by `mime_view` |
-| Attachment | `GET /api/mailboxes/{name}/messages/{uid}/parts/{section}` | `UID FETCH` of the part, bytes with `Content-Disposition: attachment` |
+| Attachment | `GET /api/mailboxes/{name}/messages/{uid}/parts/{section}` | `UID FETCH` of the message, the part is decoded by `mime_view`, bytes with `Content-Disposition: attachment` |
 | Send | `POST /api/messages` | MIME assembly, SMTP send, on success `APPEND` to `Sent` with the `\Seen` flag |
 | Draft | `POST /api/drafts`, `PUT`, `DELETE` | `APPEND` to `Drafts`; `PUT` replaces the UID with a new `APPEND`, expunges the old UID and returns the new UID |
 | Flags | `POST /api/mailboxes/{name}/messages/{uid}/flags` | `UID STORE` |
