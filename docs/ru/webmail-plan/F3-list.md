@@ -49,7 +49,7 @@ describe('MailListScreen', () => {
   });
 });
 ```
-Запуск: `npm test -- --run src/screens/MailListScreen.test.tsx` из `webmail-ui`
+Запуск: `npm test '--' --run src/screens/MailListScreen.test.tsx` из `webmail-ui`
 Ожидается: FAIL, `Failed to resolve import "./MailListScreen" from "src/screens/MailListScreen.test.tsx". Does the file exist?`.
 - [ ] **Step 2: Написать экран списка писем**
 Создайте `webmail-ui/src/screens/MailListScreen.tsx`:
@@ -115,7 +115,7 @@ export function MailListScreen() {
           );
         })}
       </tbody></table></div>
-      <div className="border-top px-3 py-2 text-body-secondary small">Папка «{currentFolder ? folderLabel(currentFolder) : mailbox}», {data?.total ?? 0} писем, {currentFolder?.unseen ?? 0} непрочитанных</div>
+      <div className="border-top px-3 py-2 text-body-secondary small">Папка «{currentFolder ? folderLabel(currentFolder) : mailbox}», {data?.total ?? 0} писем{typeof unseen === 'number' ? ', ' + unseen + ' непрочитанных' : ''}</div>
     </>
   );
 }
@@ -131,7 +131,7 @@ export function MailListScreen() {
 </Route>
 ```
 - [ ] **Step 4: Запустить тесты и сборку**
-Запуск: `npm test -- --run` из `webmail-ui`
+Запуск: `npm test '--' --run` из `webmail-ui`
 Ожидается: PASS, 14 тестов в 4 файлах (9 из F1 и F2, 4 в `MailListScreen.test.tsx` и 1 тест нулевых счётчиков в `AppLayout.test.tsx`).
 Запуск: `npm run build` - ожидается: PASS, ошибок TypeScript нет.
 - [ ] **Step 5: Сделать коммит**

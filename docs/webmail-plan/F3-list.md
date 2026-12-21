@@ -49,7 +49,7 @@ describe('MailListScreen', () => {
   });
 });
 ```
-Run: `npm test -- --run src/screens/MailListScreen.test.tsx` from `webmail-ui`
+Run: `npm test '--' --run src/screens/MailListScreen.test.tsx` from `webmail-ui`
 Expected: FAIL, `Failed to resolve import "./MailListScreen" from "src/screens/MailListScreen.test.tsx". Does the file exist?`.
 - [ ] **Step 2: Write the message list screen**
 Create `webmail-ui/src/screens/MailListScreen.tsx`:
@@ -115,7 +115,7 @@ export function MailListScreen() {
           );
         })}
       </tbody></table></div>
-      <div className="border-top px-3 py-2 text-body-secondary small">Папка «{currentFolder ? folderLabel(currentFolder) : mailbox}», {data?.total ?? 0} писем, {currentFolder?.unseen ?? 0} непрочитанных</div>
+      <div className="border-top px-3 py-2 text-body-secondary small">Папка «{currentFolder ? folderLabel(currentFolder) : mailbox}», {data?.total ?? 0} писем{typeof unseen === 'number' ? ', ' + unseen + ' непрочитанных' : ''}</div>
     </>
   );
 }
@@ -131,7 +131,7 @@ In `webmail-ui/src/App.tsx` add `import { MailListScreen } from './screens/MailL
 </Route>
 ```
 - [ ] **Step 4: Run the tests and the build**
-Run: `npm test -- --run` from `webmail-ui`
+Run: `npm test '--' --run` from `webmail-ui`
 Expected: PASS, 14 tests in 4 files (9 from F1 and F2, 4 in `MailListScreen.test.tsx` and 1 null counter test in `AppLayout.test.tsx`).
 Run: `npm run build` - Expected: PASS, no TypeScript errors.
 - [ ] **Step 5: Commit**
