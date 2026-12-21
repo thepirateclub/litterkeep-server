@@ -37,11 +37,11 @@ function replyPath(kind: 'reply' | 'all' | 'forward', detail: MessageDetail): st
 // Политика srcDoc: внешние картинки, стили и медиа не загружаются, инлайновый текст разрешён.
 const CONTENT_SECURITY_POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'";
 const CSP_META = '<meta http-equiv="Content-Security-Policy" content="' + CONTENT_SECURITY_POLICY + '">';
-// Вставляет meta с политикой в head документа письма или перед его содержимым.
+// Вставляет meta с политикой сразу после ведущего doctype или в самое начало документа.
+// Содержимое письма не участвует в выборе позиции, поэтому комментарий или атрибут со строкой <head> не сдвигают политику.
 function secureHtml(html: string): string {
-  const anchor = /<head(?:\s[^>]*)?>/i.exec(html) ?? /<html(?:\s[^>]*)?>/i.exec(html) ?? /<!doctype[^>]*>/i.exec(html);
-  if (anchor === null) return CSP_META + html;
-  const at = anchor.index + anchor[0].length;
+  const doctype = /^\s*<!doctype[^>]*>/i.exec(html);
+  const at = doctype === null ? 0 : doctype[0].length;
   return html.slice(0, at) + CSP_META + html.slice(at);
 }
 

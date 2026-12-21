@@ -46,6 +46,8 @@ const renderRoutes = (path: string) => render(
   </MemoryRouter>,
 );
 
+const POLICY_META = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'">';
+
 const renderMessage = () => {
   stubFetch((url) => url === '/api/session'
     ? jsonResponse({ account: 'alice@litterkeep.test' })
@@ -53,6 +55,18 @@ const renderMessage = () => {
       ? jsonResponse({ mailboxes })
       : jsonResponse(detail));
   return renderRoutes('/mail/INBOX/12');
+};
+
+const renderHtml = async (html: string): Promise<string> => {
+  stubFetch((url) => url === '/api/session'
+    ? jsonResponse({ account: 'alice@litterkeep.test' })
+    : url === '/api/mailboxes'
+      ? jsonResponse({ mailboxes })
+      : jsonResponse({ ...detail, html }));
+  renderRoutes('/mail/INBOX/12');
+  await screen.findByRole('heading', { name: 'Invoice' });
+  fireEvent.click(screen.getByRole('button', { name: 'HTML' }));
+  return screen.getByTitle('HTML письма').getAttribute('srcdoc') ?? '';
 };
 
 describe('MessageScreen', () => {
@@ -78,11 +92,36 @@ describe('MessageScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'HTML' }));
     const frame = screen.getByTitle('HTML письма');
     const srcDoc = frame.getAttribute('srcdoc') ?? '';
+    expect(srcDoc.startsWith(POLICY_META)).toBe(true);
     expect(srcDoc).toContain('<meta http-equiv="Content-Security-Policy"');
     expect(srcDoc).toContain("default-src 'none'");
     expect(srcDoc).toContain('img-src data:');
     expect(srcDoc).toContain("style-src 'unsafe-inline'");
     expect(srcDoc.indexOf('Content-Security-Policy')).toBeLessThan(srcDoc.indexOf('<p>Hello</p>'));
+  });
+  it('keeps the policy outside a comment that contains a head tag', async () => {
+    const html = '<!-- <head> --><img src="https://t.example/p.gif">';
+    const srcDoc = await renderHtml(html);
+    expect(srcDoc).toBe(POLICY_META + html);
+    expect(srcDoc.indexOf('Content-Security-Policy')).toBeLessThan(srcDoc.indexOf('<!--'));
+  });
+  it('keeps the policy before an element whose attribute contains a head tag', async () => {
+    const html = '<div data-tip="<head>"></div><img src="https://t.example/p.gif">';
+    const srcDoc = await renderHtml(html);
+    expect(srcDoc).toBe(POLICY_META + html);
+    expect(srcDoc.indexOf('Content-Security-Policy')).toBeLessThan(srcDoc.indexOf('<div'));
+  });
+  it('puts the policy right after a leading doctype and before a following comment', async () => {
+    const html = '  <!doctype html><!-- <head> --><html><head></head><body><img src="https://t.example/p.gif"></body></html>';
+    const srcDoc = await renderHtml(html);
+    expect(srcDoc).toBe('  <!doctype html>' + POLICY_META + '<!-- <head> --><html><head></head><body><img src="https://t.example/p.gif"></body></html>');
+    expect(srcDoc.indexOf('Content-Security-Policy')).toBeLessThan(srcDoc.indexOf('<!--'));
+  });
+  it('puts the policy first when the document has no doctype', async () => {
+    const html = '<html><head><title>Письмо</title></head><body><p>Привет</p></body></html>';
+    const srcDoc = await renderHtml(html);
+    expect(srcDoc).toBe(POLICY_META + html);
+    expect(srcDoc.indexOf('Content-Security-Policy')).toBeLessThan(srcDoc.indexOf('<html>'));
   });
   it('opens the reply form with prefilled fields', async () => {
     renderMessage();
