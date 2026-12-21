@@ -1,14 +1,14 @@
 # Litterkeep Web (webmail-ui)
 
-Фронтенд собственной веб-почты Litterkeep: React, TypeScript и Vite. Сборка кладётся в `dist/` и отдаётся сервисом `litterkeep-webmail`.
+Frontend of Litterkeep's own webmail: React, TypeScript and Vite. The build is placed in `dist/` and served by the `litterkeep-webmail` service.
 
-## Команды
+## Commands
 
-Запускать из каталога `webmail-ui`:
+Run from the `webmail-ui` directory:
 
-- `npm run lint` - проверка кода ESLint.
-- `npm test '--' --run` - однократный прогон тестов Vitest.
-- `npm run build` - проверка типов и сборка в `dist/`.
-- `npm run dev` - сервер разработки Vite.
+- `npm run lint` - ESLint check.
+- `npm test '--' --run` - single Vitest run.
+- `npm run build` - type check and build into `dist/`.
+- `npm run dev` - Vite development server.
 
-Одиночный файл тестов: `npm test '--' --run src/api/client.test.ts`.
+Single test file: `npm test '--' --run src/api/client.test.ts`.
