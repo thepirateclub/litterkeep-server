@@ -61,27 +61,35 @@ const listDate = (raw: string): string => { const date = new Date(raw); if (Numb
 export function MailListScreen() {
   const mailbox = useParams().mailbox ?? 'INBOX'; const layout = useLayout(); const [searchParams, setSearchParams] = useSearchParams();
   const page = Math.max(1, Number(searchParams.get('page') ?? '1') || 1); const query = searchParams.get('query') ?? '';
-  const [search, setSearch] = useState(query); const [data, setData] = useState<MessageList | null>(null); const [error, setError] = useState('');
-  const [selected, setSelected] = useState<number[]>([]); const [destination, setDestination] = useState('');
+  const [searchDraft, setSearchDraft] = useState<{ query: string; value: string } | null>(null);
+  const search = searchDraft !== null && searchDraft.query === query ? searchDraft.value : query;
+  const [data, setData] = useState<MessageList | null>(null); const [error, setError] = useState('');
+  const [pickedDestination, setPickedDestination] = useState('');
   const destinations = useMemo(() => layout.folders.filter((folder) => folder.name !== mailbox), [layout.folders, mailbox]);
+  const destination = pickedDestination !== '' ? pickedDestination : (destinations[0]?.name ?? '');
   const currentFolder = layout.folders.find((folder) => folder.name === mailbox);
   const unseen = currentFolder?.unseen;
   const base = '/api/mailboxes/' + encodeURIComponent(mailbox) + '/messages';
+  const selectionKey = base + '|' + page + '|' + query + '|' + layout.refreshToken;
+  const [selection, setSelection] = useState<{ key: string; uids: number[] }>({ key: selectionKey, uids: [] });
+  const selected = selection.key === selectionKey ? selection.uids : [];
   const load = useCallback(async () => {
     try { setData(await request<MessageList>('GET', base + '?page=' + page + '&query=' + encodeURIComponent(query))); setError(''); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Не удалось загрузить список'); }
   }, [base, page, query]);
-  useEffect(() => { setSelected([]); void load(); }, [load, layout.refreshToken]); useEffect(() => { setSearch(query); }, [query]);
+  useEffect(() => { void load(); }, [load, layout.refreshToken]);
   useEffect(() => { const timer = window.setInterval(() => { void load(); }, 60_000); return () => window.clearInterval(timer); }, [load]);
-  useEffect(() => { if (destination === '' && destinations.length > 0) setDestination(destinations[0].name); }, [destination, destinations]);
   const size = data === null || data.pageSize <= 0 ? 50 : data.pageSize; const pageCount = data === null ? 1 : Math.max(1, Math.ceil(data.total / size));
   const first = data === null || data.total === 0 ? 0 : (page - 1) * size + 1; const last = data === null ? 0 : Math.min(page * size, data.total);
   const go = (next: number) => { const params = new URLSearchParams(searchParams); params.set('page', String(next)); setSearchParams(params); };
   const find = (event: FormEvent) => { event.preventDefault(); const params = new URLSearchParams(); if (search.trim() !== '') params.set('query', search.trim()); params.set('page', '1'); setSearchParams(params); };
-  const toggle = (uid: number) => setSelected((items) => items.includes(uid) ? items.filter((item) => item !== uid) : [...items, uid]);
-  const toggleAll = () => { const uids = data === null ? [] : data.messages.map((item) => item.uid); setSelected(selected.length === uids.length ? [] : uids); };
+  const toggle = (uid: number) => setSelection((current) => {
+    const items = current.key === selectionKey ? current.uids : [];
+    return { key: selectionKey, uids: items.includes(uid) ? items.filter((item) => item !== uid) : [...items, uid] };
+  });
+  const toggleAll = () => { const uids = data === null ? [] : data.messages.map((item) => item.uid); setSelection({ key: selectionKey, uids: selected.length === uids.length ? [] : uids }); };
   const forSelected = async (action: (uid: number) => Promise<void>) => {
     if (selected.length === 0) return;
-    try { setError(''); for (const uid of selected) await action(uid); setSelected([]); layout.refresh(); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Не удалось выполнить действие'); }
+    try { setError(''); for (const uid of selected) await action(uid); setSelection({ key: selectionKey, uids: [] }); layout.refresh(); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Не удалось выполнить действие'); }
   };
   const flags = (flag: string) => forSelected((uid) => command('POST', base + '/' + uid + '/flags', { add: [flag], remove: [] }));
   const remove = () => forSelected((uid) => command('DELETE', base + '/' + uid));
@@ -94,9 +102,9 @@ export function MailListScreen() {
           <button type="button" className="btn btn-light border" title="Обновить" onClick={() => layout.refresh()}><i className="bi bi-arrow-clockwise" /></button><button type="button" className="btn btn-light border" title="Отметить прочитанным" disabled={selected.length === 0} onClick={() => void flags('\\Seen')}><i className="bi bi-envelope-open" /></button>
           <button type="button" className="btn btn-light border" title="Отметить флагом" disabled={selected.length === 0} onClick={() => void flags('\\Flagged')}><i className="bi bi-flag" /></button><button type="button" className="btn btn-light border" title="Удалить" disabled={selected.length === 0} onClick={() => void remove()}><i className="bi bi-trash" /></button>
         </div>
-        <select className="form-select form-select-sm w-auto" aria-label="Папка назначения" value={destination} onChange={(event) => setDestination(event.target.value)} disabled={destinations.length === 0}>{destinations.map((folder) => <option key={folder.name} value={folder.name}>{folderLabel(folder)}</option>)}</select>
+        <select className="form-select form-select-sm w-auto" aria-label="Папка назначения" value={destination} onChange={(event) => setPickedDestination(event.target.value)} disabled={destinations.length === 0}>{destinations.map((folder) => <option key={folder.name} value={folder.name}>{folderLabel(folder)}</option>)}</select>
         <button type="button" className="btn btn-sm btn-light border" title="Переместить" disabled={selected.length === 0 || destination === ''} onClick={move}><i className="bi bi-folder-symlink" /></button>
-        <form className="lk-search" onSubmit={find}><input type="search" className="form-control form-control-sm" aria-label="Поиск писем" placeholder="Поиск писем: тема, отправитель, текст" value={search} onChange={(event) => setSearch(event.target.value)} /></form>
+        <form className="lk-search" onSubmit={find}><input type="search" className="form-control form-control-sm" aria-label="Поиск писем" placeholder="Поиск писем: тема, отправитель, текст" value={search} onChange={(event) => setSearchDraft({ query, value: event.target.value })} /></form>
         <span className="text-body-secondary small">{first}-{last} из {data?.total ?? 0}</span>
         <div className="ms-auto btn-group btn-group-sm">
           <button type="button" className="btn btn-light border" aria-label="Предыдущая страница" disabled={page <= 1} onClick={() => go(page - 1)}><i className="bi bi-chevron-left" /></button><button type="button" className="btn btn-light border" aria-label="Следующая страница" disabled={page >= pageCount} onClick={() => go(page + 1)}><i className="bi bi-chevron-right" /></button>

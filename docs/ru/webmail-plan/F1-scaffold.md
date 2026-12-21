@@ -3,11 +3,11 @@
 Часть плана реализации веб-почты. Сначала прочитайте [README.md](README.md): там собраны общие ограничения, общий контракт, формы JSON и факты о сервере.
 
 **Файлы:**
-- Создать: `webmail-ui/` (шаблон Vite React + TypeScript), `webmail-ui/vite.config.ts`, `webmail-ui/index.html`, `webmail-ui/src/main.tsx`, `webmail-ui/src/App.tsx`, `webmail-ui/src/test/setup.ts`, `webmail-ui/src/test/http.ts`, `webmail-ui/src/api/types.ts`, `webmail-ui/src/api/client.ts`, `webmail-ui/src/api/client.test.ts`, `webmail-ui/src/layout/AppLayout.tsx`, `webmail-ui/src/layout/AppLayout.test.tsx`, `webmail-ui/src/styles/litterkeep.css`
+- Создать: `webmail-ui/` (шаблон Vite React + TypeScript), `webmail-ui/vite.config.ts`, `webmail-ui/index.html`, `webmail-ui/src/main.tsx`, `webmail-ui/src/App.tsx`, `webmail-ui/src/test/setup.ts`, `webmail-ui/src/test/http.ts`, `webmail-ui/src/api/types.ts`, `webmail-ui/src/api/client.ts`, `webmail-ui/src/api/client.test.ts`, `webmail-ui/src/layout/layout-context.ts`, `webmail-ui/src/layout/folders.ts`, `webmail-ui/src/layout/AppLayout.tsx`, `webmail-ui/src/layout/AppLayout.test.tsx`, `webmail-ui/src/styles/litterkeep.css`
 
 **Интерфейсы:**
 - Использует: ничего.
-- Предоставляет: `api/client.ts` экспортирует `ApiError`, `request<T>(method, path, body?)`, `command(method, path, body?)`; `api/types.ts` экспортирует DTO для всех форм JSON; `layout/AppLayout.tsx` экспортирует `AppLayout`, `useLayout()`, `folderLabel`, `mailPath`; `App.tsx` экспортирует `App` и `AppRoutes`.
+- Предоставляет: `api/client.ts` экспортирует `ApiError`, `request<T>(method, path, body?)`, `command(method, path, body?)`; `api/types.ts` экспортирует DTO для всех форм JSON; `layout/layout-context.ts` экспортирует `LayoutContextValue` и `useLayout()`; `layout/folders.ts` экспортирует `folderLabel`, `folderIcon`, `folderCount`, `mailPath`; `layout/AppLayout.tsx` экспортирует `AppLayout`; `App.tsx` экспортирует `App` и `AppRoutes`.
 
 - [ ] **Step 1: Создать проект Vite и установить зависимости**
 
@@ -179,15 +179,18 @@ export interface ActiveScript { name: string; source: string }
 export interface FiltersResponse { scripts: Script[]; active: ActiveScript | null }
 ```
 - [ ] **Step 4: Написать компонент раскладки**
-Создайте `webmail-ui/src/layout/AppLayout.tsx`:
-```tsx
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
-import { request } from '../api/client';
-import type { Account, Mailbox, MailboxList } from '../api/types';
+Создайте `webmail-ui/src/layout/layout-context.ts`:
+```ts
+import { useOutletContext } from 'react-router-dom';
+import type { Mailbox } from '../api/types';
 
 export interface LayoutContextValue { folders: Mailbox[]; refreshToken: number; refresh: () => void }
 export function useLayout(): LayoutContextValue { return useOutletContext<LayoutContextValue>(); }
+```
+Создайте `webmail-ui/src/layout/folders.ts`:
+```ts
+import type { Mailbox } from '../api/types';
+
 // Русские подписи и иконки по SPECIAL-USE атрибутам папок.
 const LABELS: Record<string, string> = { '\\Inbox': 'Входящие', '\\Sent': 'Отправленные', '\\Drafts': 'Черновики', '\\Trash': 'Корзина', '\\Junk': 'Спам', '\\Archive': 'Архив' };
 const ICONS: Record<string, string> = { '\\Inbox': 'bi-inbox', '\\Sent': 'bi-send', '\\Drafts': 'bi-file-earmark-text', '\\Trash': 'bi-trash', '\\Junk': 'bi-exclamation-octagon', '\\Archive': 'bi-archive' };
@@ -196,7 +199,19 @@ function pick(map: Record<string, string>, folder: Mailbox): string | undefined 
   return undefined;
 }
 export function folderLabel(folder: Mailbox): string { return pick(LABELS, folder) ?? folder.name; }
+export function folderIcon(folder: Mailbox): string { return 'bi ' + (pick(ICONS, folder) ?? 'bi-folder2'); }
 export function mailPath(folder: string): string { return '/mail/' + encodeURIComponent(folder); }
+// Счётчик папки: сервер может прислать null, такой счётчик не показываем.
+export function folderCount(value: number | null): number | null { return value !== null && value > 0 ? value : null; }
+```
+Создайте `webmail-ui/src/layout/AppLayout.tsx`:
+```tsx
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { request } from '../api/client';
+import type { Account, Mailbox, MailboxList } from '../api/types';
+import { folderCount, folderIcon, folderLabel, mailPath } from './folders';
+import type { LayoutContextValue } from './layout-context';
 
 export function AppLayout() {
   const [folders, setFolders] = useState<Mailbox[]>([]);
@@ -229,18 +244,21 @@ export function AppLayout() {
       </header>
       <div className="lk-mobile-folders border-bottom px-3 py-2 bg-body-tertiary">
         <select className="form-select form-select-sm" aria-label="Папка" value={current} onChange={(event) => navigate(mailPath(event.target.value))}>
-          {folders.map((folder) => <option key={folder.name} value={folder.name}>{folderLabel(folder)}{folder.messages > 0 ? ' (' + folder.messages + ')' : ''}</option>)}
+          {folders.map((folder) => { const count = folderCount(folder.messages); return <option key={folder.name} value={folder.name}>{folderLabel(folder)}{count !== null ? ' (' + count + ')' : ''}</option>; })}
         </select>
       </div>
       <div className="lk-layout">
         <nav className="lk-sidebar p-3">
           <Link className="btn btn-primary w-100 mb-3" to="/compose"><i className="bi bi-pencil-square me-2" />Написать</Link>
           <div className="text-uppercase small text-body-secondary fw-semibold mb-1">Почта</div>
-          {folders.map((folder) => (
-            <Link key={folder.name} className={'lk-folder-link' + (current === folder.name ? ' active' : '')} to={mailPath(folder.name)}>
-              <i className={'bi ' + (pick(ICONS, folder) ?? 'bi-folder2')} />{folderLabel(folder)}{folder.messages > 0 && <span className="lk-folder-count">{folder.messages}</span>}
-            </Link>
-          ))}
+          {folders.map((folder) => {
+            const count = folderCount(folder.messages);
+            return (
+              <Link key={folder.name} className={'lk-folder-link' + (current === folder.name ? ' active' : '')} to={mailPath(folder.name)}>
+                <i className={folderIcon(folder)} />{folderLabel(folder)}{count !== null && <span className="lk-folder-count">{count}</span>}
+              </Link>
+            );
+          })}
           <div className="text-uppercase small text-body-secondary fw-semibold mt-4 mb-1">Настройки</div>
           <NavLink className={({ isActive }) => 'lk-folder-link' + (isActive ? ' active' : '')} to="/filters"><i className="bi bi-funnel" />Фильтры</NavLink>
         </nav>

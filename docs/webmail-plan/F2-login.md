@@ -3,12 +3,12 @@
 Part of the webmail implementation plan. Read [README.md](README.md) first: it holds the global constraints, the shared contract, the JSON shapes and the server facts.
 
 **Files:**
-- Create: `webmail-ui/src/state/session.tsx`, `webmail-ui/src/screens/LoginScreen.tsx`, `webmail-ui/src/screens/LoginScreen.test.tsx`
+- Create: `webmail-ui/src/state/session-context.ts`, `webmail-ui/src/state/session.tsx`, `webmail-ui/src/screens/LoginScreen.tsx`, `webmail-ui/src/screens/LoginScreen.test.tsx`
 - Modify: `webmail-ui/src/layout/AppLayout.tsx`, `webmail-ui/src/layout/AppLayout.test.tsx`, `webmail-ui/src/App.tsx`
 
 **Interfaces:**
 - Consumes: `ApiError`, `request`, `command` from F1; `Account` from F1; `AppLayout` from F1.
-- Produces: `state/session.tsx` exports `SessionProvider`, `useSession()` with `{ account, loading, refresh, login, logout }`, `ProtectedRoute`; `screens/LoginScreen.tsx` exports `LoginScreen`.
+- Produces: `state/session-context.ts` exports `SessionValue`, `SessionContext`, `useSession()` with `{ account, loading, refresh, login, logout }`; `state/session.tsx` exports `SessionProvider`, `ProtectedRoute`; `screens/LoginScreen.tsx` exports `LoginScreen`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -74,44 +74,52 @@ Expected: FAIL, `Failed to resolve import "../state/session" from "src/screens/L
 
 - [ ] **Step 2: Write the session state**
 
-Create `webmail-ui/src/state/session.tsx`:
-```tsx
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Navigate, Outlet } from 'react-router-dom';
-import { command, request } from '../api/client';
-import type { Account, SessionRequest } from '../api/types';
+Create `webmail-ui/src/state/session-context.ts`:
+```ts
+import { createContext, useContext } from 'react';
 
-interface SessionValue {
+export interface SessionValue {
   account: string | null;
   loading: boolean;
   refresh: () => Promise<void>;
   login: (account: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 }
-const SessionContext = createContext<SessionValue | null>(null);
+export const SessionContext = createContext<SessionValue | null>(null);
+export function useSession(): SessionValue {
+  const value = useContext(SessionContext);
+  if (value === null) throw new Error('SessionProvider is missing');
+  return value;
+}
+```
+Create `webmail-ui/src/state/session.tsx`:
+```tsx
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Navigate, Outlet } from 'react-router-dom';
+import { command, request } from '../api/client';
+import type { Account, SessionRequest } from '../api/types';
+import { SessionContext, useSession, type SessionValue } from './session-context';
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const fetchAccount = useCallback(async (): Promise<string | null> => {
+    try { return (await request<Account>('GET', '/api/session')).account; }
+    catch { return null; }
+  }, []);
+  const applyAccount = useCallback((value: string | null) => { setAccount(value); setLoading(false); }, []);
   const refresh = useCallback(async () => {
     setLoading(true);
-    try { setAccount((await request<Account>('GET', '/api/session')).account); }
-    catch { setAccount(null); }
-    finally { setLoading(false); }
-  }, []);
-  useEffect(() => { void refresh(); }, [refresh]);
+    applyAccount(await fetchAccount());
+  }, [fetchAccount, applyAccount]);
+  useEffect(() => { void fetchAccount().then(applyAccount); }, [fetchAccount, applyAccount]);
   const login = useCallback(async (name: string, password: string) => {
     const body: SessionRequest = { account: name, password };
     setAccount((await request<Account>('POST', '/api/session', body)).account);
   }, []);
   const logout = useCallback(async () => { try { await command('DELETE', '/api/session'); } finally { setAccount(null); } }, []);
-  const value = useMemo(() => ({ account, loading, refresh, login, logout }), [account, loading, refresh, login, logout]);
+  const value = useMemo<SessionValue>(() => ({ account, loading, refresh, login, logout }), [account, loading, refresh, login, logout]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
-}
-export function useSession(): SessionValue {
-  const value = useContext(SessionContext);
-  if (value === null) throw new Error('SessionProvider is missing');
-  return value;
 }
 // Защищённый маршрут: пока сессия проверяется, показываем загрузку; без входа уводим на /login.
 export function ProtectedRoute() {
