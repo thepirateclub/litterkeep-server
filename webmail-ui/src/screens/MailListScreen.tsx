@@ -60,6 +60,7 @@ export function MailListScreen() {
     const params = new URLSearchParams();
     if (search.trim() !== '') params.set('query', search.trim());
     params.set('page', '1');
+    setSearchDraft(null);
     setSearchParams(params);
   };
   const toggle = (uid: number) => setSelection((current) => {

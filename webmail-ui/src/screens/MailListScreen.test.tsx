@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppLayout } from '../layout/AppLayout';
 import { SessionProvider } from '../state/session';
@@ -30,6 +30,10 @@ const api = (messages: (url: string) => Response) => (url: string, init?: Reques
     ? messages(url)
     : jsonResponse({ error: { code: 'not_found', message: 'not found' } }, 404);
 };
+function BackButton() {
+  const navigate = useNavigate();
+  return <button type="button" onClick={() => navigate(-1)}>Назад</button>;
+}
 const renderList = () => render(
   <MemoryRouter initialEntries={['/mail/INBOX']}>
     <SessionProvider>
@@ -40,6 +44,7 @@ const renderList = () => render(
         </Route>
       </Routes>
     </SessionProvider>
+    <BackButton />
   </MemoryRouter>,
 );
 
@@ -72,5 +77,17 @@ describe('MailListScreen', () => {
     fireEvent.click(screen.getByTitle('Удалить'));
     await waitFor(() => expect(mock.mock.calls.some(([url, init]) => String(url) === '/api/mailboxes/INBOX/messages/12' && init?.method === 'DELETE')).toBe(true));
     await waitFor(() => expect(loads).toBeGreaterThanOrEqual(2));
+  });
+  it('follows the query again after a search is submitted and the browser goes back', async () => {
+    stubFetch(api((url) => url.includes('query=abc') ? list(1, 1, [row(12, 'Invoice')]) : list(1, 0, [])));
+    renderList();
+    const field = screen.getByLabelText('Поиск писем');
+    fireEvent.change(field, { target: { value: 'abc' } });
+    const form = field.closest('form');
+    if (form !== null) fireEvent.submit(form);
+    expect(await screen.findByRole('link', { name: 'Invoice' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    expect(await screen.findByText('Писем нет')).toBeInTheDocument();
+    expect(screen.getByLabelText('Поиск писем')).toHaveValue('');
   });
 });
