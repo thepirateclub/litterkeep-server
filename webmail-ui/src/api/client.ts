@@ -17,9 +17,12 @@ async function perform(method: string, path: string, body?: unknown): Promise<Re
   catch { throw new ApiError(0, 'network', 'Нет связи с сервером'); }
   if (response.ok) return response;
   const parsed: unknown = await response.json().catch(() => null);
+  if (response.status === 413) {
+    const code = isErrorBody(parsed) ? parsed.error.code : 'http_' + response.status;
+    throw new ApiError(response.status, code, 'Письмо слишком большое');
+  }
   if (isErrorBody(parsed)) throw new ApiError(response.status, parsed.error.code, parsed.error.message);
-  const fallback = response.status === 413 ? 'Письмо слишком большое' : response.statusText || 'HTTP ' + response.status;
-  throw new ApiError(response.status, 'http_' + response.status, fallback);
+  throw new ApiError(response.status, 'http_' + response.status, response.statusText || 'HTTP ' + response.status);
 }
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const response = await perform(method, path, body);

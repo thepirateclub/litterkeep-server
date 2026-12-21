@@ -5,14 +5,18 @@ import type { DraftRef, OutgoingAttachment, OutgoingMessage, SentResult } from '
 
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 const MIME_ALLOWANCE_BYTES = 64 * 1024;
+const OVER_LIMIT_MESSAGE = 'Письмо с вложениями больше 25 МиБ';
 const encoder = new TextEncoder();
 const estimateMessageBytes = (text: string, sizes: number[]): number => {
   const attachments = sizes.reduce((sum, size) => {
     const encoded = Math.ceil(size / 3) * 4;
     return sum + encoded + Math.ceil(encoded / 76) * 2;
   }, 0);
-  return encoder.encode(text).length * 3 + MIME_ALLOWANCE_BYTES + attachments;
+  const textBytes = encoder.encode(text).length;
+  return textBytes * 3 + Math.ceil(textBytes / 25) * 3 + MIME_ALLOWANCE_BYTES + attachments;
 };
+const withinMessageLimit = (text: string, attachments: { size: number }[]): boolean =>
+  estimateMessageBytes(text, attachments.map((item) => item.size)) <= MAX_ATTACHMENT_BYTES;
 
 interface AttachmentItem { file: OutgoingAttachment; size: number }
 interface FormState { to: string; cc: string; bcc: string; subject: string; text: string; attachments: AttachmentItem[] }
@@ -69,7 +73,12 @@ export function ComposeScreen() {
   const saveDraft = useCallback(async () => {
     try {
       setError('');
-      const body = payloadOf(formRef.current, inReplyTo);
+      const form = formRef.current;
+      if (!withinMessageLimit(form.text, form.attachments)) {
+        setError(OVER_LIMIT_MESSAGE);
+        return;
+      }
+      const body = payloadOf(form, inReplyTo);
       if (draftRef.current === null) draftRef.current = await request<DraftRef>('POST', '/api/drafts', body);
       else await command('PUT', '/api/drafts/' + encodeURIComponent(draftRef.current.mailbox) + '/' + draftRef.current.uid, body);
       setStatus('Черновик сохранён');
@@ -87,9 +96,8 @@ export function ComposeScreen() {
     if (files === null || files.length === 0) return;
     setError('');
     const incoming = Array.from(files);
-    const sizes = [...attachments.map((item) => item.size), ...incoming.map((file) => file.size)];
-    if (estimateMessageBytes(text, sizes) > MAX_ATTACHMENT_BYTES) {
-      setError('Письмо с вложениями больше 25 МиБ');
+    if (!withinMessageLimit(text, [...attachments, ...incoming])) {
+      setError(OVER_LIMIT_MESSAGE);
       return;
     }
     try {
@@ -103,9 +111,14 @@ export function ComposeScreen() {
   const send = async (event: FormEvent) => {
     event.preventDefault();
     setError('');
+    const form = formRef.current;
+    if (!withinMessageLimit(form.text, form.attachments)) {
+      setError(OVER_LIMIT_MESSAGE);
+      return;
+    }
     setBusy(true);
     try {
-      navigate('/mail/Sent/' + (await request<SentResult>('POST', '/api/messages', payloadOf(formRef.current, inReplyTo))).sentUid);
+      navigate('/mail/Sent/' + (await request<SentResult>('POST', '/api/messages', payloadOf(form, inReplyTo))).sentUid);
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'Не удалось отправить письмо');
     } finally {

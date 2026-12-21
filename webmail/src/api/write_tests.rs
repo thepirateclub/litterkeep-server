@@ -179,7 +179,7 @@ async fn assembled_message_limit_is_checked_after_base64_decoding() {
         .expect("session id");
     let cookie = format!("lk_session={}", id.as_str());
     let limit = state.config.max_body_bytes;
-    // Лимит относится к собранному письму, а тело запроса всегда меньше него.
+    // Лимит относится к собранному письму, для вложений тело этого запроса меньше него.
     // Черновик в пределах лимита проходит проверку размера и упирается в недоступный IMAP.
     let accepted = draft_body(6);
     assert!(accepted.len() < limit);

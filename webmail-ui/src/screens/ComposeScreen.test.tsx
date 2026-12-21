@@ -72,6 +72,22 @@ describe('ComposeScreen', () => {
     expect(call).toBeDefined();
   });
 
+  it('blocks sending when the text pushes the estimated message over the limit', async () => {
+    const mock = stubFetch((url, init) => (url === '/api/messages' && init?.method === 'POST'
+      ? jsonResponse({ sentUid: 7 }, 201)
+      : new Response(null, { status: 204 })));
+    renderCompose();
+    fireEvent.change(screen.getByLabelText('Кому'), { target: { value: 'bob@litterkeep.test' } });
+    const fits = new File(['hello'], 'fits.txt', { type: 'text/plain' });
+    Object.defineProperty(fits, 'size', { value: 19_000_000 });
+    fireEvent.change(screen.getByLabelText('Прикрепить файл'), { target: { files: [fits] } });
+    await screen.findByText('fits.txt');
+    fireEvent.change(screen.getByLabelText('Текст'), { target: { value: 'я'.repeat(34_000) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('25 МиБ');
+    expect(mock.mock.calls.some(([url, init]) => String(url) === '/api/messages' && init?.method === 'POST')).toBe(false);
+  });
+
   it('autosaves a draft every 60 seconds through POST then PUT', async () => {
     vi.useFakeTimers();
     const mock = stubFetch((url, init) => (url === '/api/drafts' && init?.method === 'POST'

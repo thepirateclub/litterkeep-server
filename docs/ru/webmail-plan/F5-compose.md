@@ -47,6 +47,15 @@ describe('ComposeScreen', () => {
     expect(await screen.findByTestId('location')).toHaveTextContent('/mail/Sent/6');
     const call = mock.mock.calls.find(([url, init]) => String(url) === '/api/messages' && init?.method === 'POST'); expect(call).toBeDefined();
   });
+  it('blocks sending when the text pushes the estimated message over the limit', async () => {
+    const mock = stubFetch((url, init) => url === '/api/messages' && init?.method === 'POST' ? jsonResponse({ sentUid: 7 }, 201) : new Response(null, { status: 204 })); renderCompose();
+    fireEvent.change(screen.getByLabelText('Кому'), { target: { value: 'bob@litterkeep.test' } });
+    const fits = new File(['hello'], 'fits.txt', { type: 'text/plain' }); Object.defineProperty(fits, 'size', { value: 19_000_000 });
+    fireEvent.change(screen.getByLabelText('Прикрепить файл'), { target: { files: [fits] } }); await screen.findByText('fits.txt');
+    fireEvent.change(screen.getByLabelText('Текст'), { target: { value: 'я'.repeat(34_000) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('25 МиБ'); expect(mock.mock.calls.some(([url, init]) => String(url) === '/api/messages' && init?.method === 'POST')).toBe(false);
+  });
   it('autosaves a draft every 60 seconds through POST then PUT', async () => {
     vi.useFakeTimers(); const mock = stubFetch((url, init) => url === '/api/drafts' && init?.method === 'POST' ? jsonResponse({ mailbox: 'Drafts', uid: 7 }, 201) : new Response(null, { status: 204 }));
     renderCompose(); fireEvent.change(screen.getByLabelText('Тема'), { target: { value: 'Draft' } });
@@ -65,8 +74,9 @@ describe('ComposeScreen', () => {
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'; import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError, command, request } from '../api/client'; import type { DraftRef, OutgoingAttachment, OutgoingMessage, SentResult } from '../api/types';
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
-const MIME_ALLOWANCE_BYTES = 64 * 1024; const encoder = new TextEncoder();
-const estimateMessageBytes = (text: string, sizes: number[]): number => { const attachments = sizes.reduce((sum, size) => { const encoded = Math.ceil(size / 3) * 4; return sum + encoded + Math.ceil(encoded / 76) * 2; }, 0); return encoder.encode(text).length * 3 + MIME_ALLOWANCE_BYTES + attachments; };
+const MIME_ALLOWANCE_BYTES = 64 * 1024; const OVER_LIMIT_MESSAGE = 'Письмо с вложениями больше 25 МиБ'; const encoder = new TextEncoder();
+const estimateMessageBytes = (text: string, sizes: number[]): number => { const attachments = sizes.reduce((sum, size) => { const encoded = Math.ceil(size / 3) * 4; return sum + encoded + Math.ceil(encoded / 76) * 2; }, 0); const textBytes = encoder.encode(text).length; return textBytes * 3 + Math.ceil(textBytes / 25) * 3 + MIME_ALLOWANCE_BYTES + attachments; };
+const withinMessageLimit = (text: string, attachments: { size: number }[]): boolean => estimateMessageBytes(text, attachments.map((item) => item.size)) <= MAX_ATTACHMENT_BYTES;
 interface AttachmentItem { file: OutgoingAttachment; size: number }
 interface FormState { to: string; cc: string; bcc: string; subject: string; text: string; attachments: AttachmentItem[] }
 const addresses = (value: string): string[] => value.split(/[\s,;]+/).map((part) => part.trim()).filter((part) => part.length > 0);
@@ -87,7 +97,7 @@ export function ComposeScreen() {
   useEffect(() => { formRef.current = { to, cc, bcc, subject, text, attachments }; }, [to, cc, bcc, subject, text, attachments]);
   const saveDraft = useCallback(async () => {
     try {
-      setError(''); const body = payloadOf(formRef.current, inReplyTo);
+      setError(''); const form = formRef.current; if (!withinMessageLimit(form.text, form.attachments)) { setError(OVER_LIMIT_MESSAGE); return; } const body = payloadOf(form, inReplyTo);
       if (draftRef.current === null) draftRef.current = await request<DraftRef>('POST', '/api/drafts', body);
       else await command('PUT', '/api/drafts/' + encodeURIComponent(draftRef.current.mailbox) + '/' + draftRef.current.uid, body);
       setStatus('Черновик сохранён');
@@ -96,12 +106,12 @@ export function ComposeScreen() {
   useEffect(() => { const timer = window.setInterval(() => { void saveDraft(); }, 60_000); return () => window.clearInterval(timer); }, [saveDraft]);
   const addFiles = async (files: FileList | null) => {
     if (files === null || files.length === 0) return; setError(''); const incoming = Array.from(files);
-    const sizes = [...attachments.map((item) => item.size), ...incoming.map((file) => file.size)]; if (estimateMessageBytes(text, sizes) > MAX_ATTACHMENT_BYTES) { setError('Письмо с вложениями больше 25 МиБ'); return; }
+    if (!withinMessageLimit(text, [...attachments, ...incoming])) { setError(OVER_LIMIT_MESSAGE); return; }
     try { const read = await Promise.all(incoming.map(async (file) => ({ file: await readFile(file), size: file.size }))); setAttachments((items) => [...items, ...read]); } catch { setError('Не удалось прочитать файл'); }
   };
   const send = async (event: FormEvent) => {
-    event.preventDefault(); setError(''); setBusy(true);
-    try { navigate('/mail/Sent/' + (await request<SentResult>('POST', '/api/messages', payloadOf(formRef.current, inReplyTo))).sentUid); } catch (cause) { setError(cause instanceof ApiError ? cause.message : 'Не удалось отправить письмо'); } finally { setBusy(false); }
+    event.preventDefault(); setError(''); const form = formRef.current; if (!withinMessageLimit(form.text, form.attachments)) { setError(OVER_LIMIT_MESSAGE); return; } setBusy(true);
+    try { navigate('/mail/Sent/' + (await request<SentResult>('POST', '/api/messages', payloadOf(form, inReplyTo))).sentUid); } catch (cause) { setError(cause instanceof ApiError ? cause.message : 'Не удалось отправить письмо'); } finally { setBusy(false); }
   };
   const total = attachments.reduce((sum, item) => sum + item.size, 0);
   return (
@@ -129,7 +139,7 @@ export function ComposeScreen() {
 В `webmail-ui/src/App.tsx` добавьте `import { ComposeScreen } from './screens/ComposeScreen';` и добавьте `<Route path="/compose" element={<ComposeScreen />} />` во вложенные маршруты `AppLayout`.
 - [ ] **Step 4: Запустить тесты и сборку**
 Запуск: `npm test '--' --run` из `webmail-ui`
-Ожидается: PASS, 24 теста в 7 файлах (20 из F1-F4, 4 в `ComposeScreen.test.tsx`).
+Ожидается: PASS, 27 тестов в 7 файлах (5 в `ComposeScreen.test.tsx`, 5 в `client.test.ts`).
 Запуск: `npm run build` - ожидается: PASS, ошибок TypeScript нет.
 - [ ] **Step 5: Сделать коммит**
 ```powershell

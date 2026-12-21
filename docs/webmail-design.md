@@ -103,7 +103,7 @@ One error format: `{"error": {"code": "...", "message": "..."}}`.
 | 502 | the mail server answered with an error |
 | 504 | timeout |
 
-- Timeouts are set for connect, read and write. The 25 MiB limit applies to the assembled message (text plus decoded attachments), the server's own maximum. Attachments travel base64-encoded inside the JSON body, and the assembled message is always larger than that body because it adds line wrapping, MIME headers and boundaries, so the HTTP body limit equals the message limit.
+- Timeouts are set for connect, read and write. The 25 MiB limit applies to the assembled message (text plus decoded attachments), the server's own maximum. Attachments travel base64-encoded inside the JSON body, and for attachments the assembled message is larger than the body that carries them because it adds line wrapping, MIME headers and boundaries, so the HTTP body limit equals the message limit. A text with many escaped characters (quotes, backslashes, control characters) can make the JSON body larger than the assembled message, in which case the transport layer answers 413 before the assembled-size check.
 - Broken IMAP connection: the service reconnects once with the same credentials; if that fails it answers 401 and the interface shows the login screen.
 - The HTML part of a message is shown in an `<iframe sandbox>` without scripts and without access to the origin. External images are not loaded by default.
 - Changing requests check the `Origin` header in addition to `SameSite=Strict`.
