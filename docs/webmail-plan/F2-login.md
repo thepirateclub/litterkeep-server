@@ -230,7 +230,7 @@ export function App() { return <BrowserRouter><SessionProvider><AppRoutes /></Se
 - [ ] **Step 5: Run the tests and the build**
 
 Run: `npm test -- --run` from `webmail-ui`
-Expected: PASS, 9 tests (4 from F1, 2 layout tests, 3 in `LoginScreen.test.tsx`).
+Expected: PASS, 10 tests in 3 files (3 in `client.test.ts`, 4 in `AppLayout.test.tsx`, 3 in `LoginScreen.test.tsx`).
 Run: `npm run build`
 Expected: PASS, no TypeScript errors.
 
