@@ -56,7 +56,7 @@ describe('MailListScreen', () => {
 ```tsx
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'; import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { command, request } from '../api/client'; import type { MessageList, MoveRequest } from '../api/types';
-import { folderLabel, mailPath, useLayout } from '../layout/AppLayout';
+import { folderLabel, mailPath } from '../layout/folders'; import { useLayout } from '../layout/layout-context';
 const listDate = (raw: string): string => { const date = new Date(raw); if (Number.isNaN(date.getTime())) return raw; return date.toDateString() === new Date().toDateString() ? date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : date.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }); };
 export function MailListScreen() {
   const mailbox = useParams().mailbox ?? 'INBOX'; const layout = useLayout(); const [searchParams, setSearchParams] = useSearchParams();

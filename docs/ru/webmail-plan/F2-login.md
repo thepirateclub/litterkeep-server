@@ -128,7 +128,7 @@ export function ProtectedRoute() {
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
-import { useSession } from '../state/session';
+import { useSession } from '../state/session-context';
 
 export function LoginScreen() {
   const { login } = useSession();
@@ -172,7 +172,7 @@ export function LoginScreen() {
 - [ ] **Step 4: Связать раскладку с сессией и настроить маршруты экранов**
 
 В `webmail-ui/src/layout/AppLayout.tsx`:
-- Замените импорт типов на `import type { Mailbox, MailboxList } from '../api/types';` и добавьте `import { useSession } from '../state/session';`. Удалите импорты `Account` и `useLocation`, они становятся неиспользуемыми.
+- Замените импорт типов на `import type { Mailbox, MailboxList } from '../api/types';` и добавьте `import { useSession } from '../state/session-context';`. Удалите импорты `Account` и `useLocation`, они становятся неиспользуемыми.
 - Удалите `const [account, setAccount] = useState('');` и добавьте `const { account, logout } = useSession();` рядом с `useNavigate`.
 - Замените `const current = decodeURIComponent(location.pathname.split('/')[2] ?? '');` на `const params = useParams();` и `const current = params.mailbox ?? '';`: react-router уже декодирует параметр маршрута, поэтому повторное декодирование не применяется. `mailPath` сохраняет `encodeURIComponent`.
 - Замените всё тело `useEffect` одной строкой: `useEffect(() => { void load(); }, [load]);`.

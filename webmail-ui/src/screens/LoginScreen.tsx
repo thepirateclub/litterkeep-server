@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
-import { useSession } from '../state/session';
+import { useSession } from '../state/session-context';
 
 export function LoginScreen() {
   const { login } = useSession();

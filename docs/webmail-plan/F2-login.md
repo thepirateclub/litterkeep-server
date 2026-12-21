@@ -128,7 +128,7 @@ Create `webmail-ui/src/screens/LoginScreen.tsx`:
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
-import { useSession } from '../state/session';
+import { useSession } from '../state/session-context';
 
 export function LoginScreen() {
   const { login } = useSession();
@@ -172,7 +172,7 @@ export function LoginScreen() {
 - [ ] **Step 4: Connect the layout to the session and route the screens**
 
 In `webmail-ui/src/layout/AppLayout.tsx`:
-- Replace the type import with `import type { Mailbox, MailboxList } from '../api/types';` and add `import { useSession } from '../state/session';`. Remove the `Account` and `useLocation` imports, since both become unused.
+- Replace the type import with `import type { Mailbox, MailboxList } from '../api/types';` and add `import { useSession } from '../state/session-context';`. Remove the `Account` and `useLocation` imports, since both become unused.
 - Remove `const [account, setAccount] = useState('');` and add `const { account, logout } = useSession();` next to `useNavigate`.
 - Replace `const current = decodeURIComponent(location.pathname.split('/')[2] ?? '');` with `const params = useParams();` and `const current = params.mailbox ?? '';`: react-router already decodes the route parameter, so no second decode is applied. `mailPath` keeps `encodeURIComponent`.
 - Replace the whole `useEffect` body with one line: `useEffect(() => { void load(); }, [load]);`.

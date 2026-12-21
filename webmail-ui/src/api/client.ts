@@ -16,8 +16,7 @@ async function perform(method: string, path: string, body?: unknown): Promise<Re
   try { response = await fetch(path, { method, credentials: 'same-origin', headers, body: body === undefined ? undefined : JSON.stringify(body) }); }
   catch { throw new ApiError(0, 'network', 'Нет связи с сервером'); }
   if (response.ok) return response;
-  let parsed: unknown = null;
-  try { parsed = await response.json(); } catch { parsed = null; }
+  const parsed: unknown = await response.json().catch(() => null);
   if (isErrorBody(parsed)) throw new ApiError(response.status, parsed.error.code, parsed.error.message);
   throw new ApiError(response.status, 'http_' + response.status, response.statusText || 'HTTP ' + response.status);
 }

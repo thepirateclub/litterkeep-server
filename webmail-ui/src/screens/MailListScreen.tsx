@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { command, request } from '../api/client';
 import type { MessageList, MoveRequest } from '../api/types';
-import { folderLabel, mailPath, useLayout } from '../layout/AppLayout';
+import { folderLabel, mailPath } from '../layout/folders';
+import { useLayout } from '../layout/layout-context';
 
 const listDate = (raw: string): string => {
   const date = new Date(raw);
@@ -18,34 +19,32 @@ export function MailListScreen() {
   const [searchParams, setSearchParams] = useSearchParams();
   const page = Math.max(1, Number(searchParams.get('page') ?? '1') || 1);
   const query = searchParams.get('query') ?? '';
-  const [search, setSearch] = useState(query);
+  const [searchDraft, setSearchDraft] = useState<{ query: string; value: string } | null>(null);
+  const search = searchDraft !== null && searchDraft.query === query ? searchDraft.value : query;
   const [data, setData] = useState<MessageList | null>(null);
   const [error, setError] = useState('');
-  const [selected, setSelected] = useState<number[]>([]);
-  const [destination, setDestination] = useState('');
+  const [pickedDestination, setPickedDestination] = useState('');
   const destinations = useMemo(() => layout.folders.filter((folder) => folder.name !== mailbox), [layout.folders, mailbox]);
+  const destination = pickedDestination !== '' ? pickedDestination : (destinations[0]?.name ?? '');
   const currentFolder = layout.folders.find((folder) => folder.name === mailbox);
   const unseen = currentFolder?.unseen;
   const base = '/api/mailboxes/' + encodeURIComponent(mailbox) + '/messages';
+  const selectionKey = base + '|' + page + '|' + query + '|' + layout.refreshToken;
+  const [selection, setSelection] = useState<{ key: string; uids: number[] }>({ key: selectionKey, uids: [] });
+  const selected = selection.key === selectionKey ? selection.uids : [];
 
-  const load = useCallback(async () => {
-    try {
-      setData(await request<MessageList>('GET', base + '?page=' + page + '&query=' + encodeURIComponent(query)));
-      setError('');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Не удалось загрузить список');
-    }
+  const load = useCallback(() => {
+    void request<MessageList>('GET', base + '?page=' + page + '&query=' + encodeURIComponent(query)).then(
+      (list) => { setData(list); setError(''); },
+      (cause: unknown) => { setError(cause instanceof Error ? cause.message : 'Не удалось загрузить список'); },
+    );
   }, [base, page, query]);
 
-  useEffect(() => { setSelected([]); void load(); }, [load, layout.refreshToken]);
-  useEffect(() => { setSearch(query); }, [query]);
+  useEffect(() => { load(); }, [load, layout.refreshToken]);
   useEffect(() => {
-    const timer = window.setInterval(() => { void load(); }, 60_000);
+    const timer = window.setInterval(() => { load(); }, 60_000);
     return () => window.clearInterval(timer);
   }, [load]);
-  useEffect(() => {
-    if (destination === '' && destinations.length > 0) setDestination(destinations[0].name);
-  }, [destination, destinations]);
 
   const size = data === null || data.pageSize <= 0 ? 50 : data.pageSize;
   const pageCount = data === null ? 1 : Math.max(1, Math.ceil(data.total / size));
@@ -63,17 +62,20 @@ export function MailListScreen() {
     params.set('page', '1');
     setSearchParams(params);
   };
-  const toggle = (uid: number) => setSelected((items) => items.includes(uid) ? items.filter((item) => item !== uid) : [...items, uid]);
+  const toggle = (uid: number) => setSelection((current) => {
+    const items = current.key === selectionKey ? current.uids : [];
+    return { key: selectionKey, uids: items.includes(uid) ? items.filter((item) => item !== uid) : [...items, uid] };
+  });
   const toggleAll = () => {
     const uids = data === null ? [] : data.messages.map((item) => item.uid);
-    setSelected(selected.length === uids.length ? [] : uids);
+    setSelection({ key: selectionKey, uids: selected.length === uids.length ? [] : uids });
   };
   const forSelected = async (action: (uid: number) => Promise<void>) => {
     if (selected.length === 0) return;
     try {
       setError('');
       for (const uid of selected) await action(uid);
-      setSelected([]);
+      setSelection({ key: selectionKey, uids: [] });
       layout.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось выполнить действие');
@@ -106,7 +108,7 @@ export function MailListScreen() {
           className="form-select form-select-sm w-auto"
           aria-label="Папка назначения"
           value={destination}
-          onChange={(event) => setDestination(event.target.value)}
+          onChange={(event) => setPickedDestination(event.target.value)}
           disabled={destinations.length === 0}
         >
           {destinations.map((folder) => <option key={folder.name} value={folder.name}>{folderLabel(folder)}</option>)}
@@ -119,7 +121,7 @@ export function MailListScreen() {
             aria-label="Поиск писем"
             placeholder="Поиск писем: тема, отправитель, текст"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => setSearchDraft({ query, value: event.target.value })}
           />
         </form>
         <span className="text-body-secondary small">{first}-{last} из {data?.total ?? 0}</span>

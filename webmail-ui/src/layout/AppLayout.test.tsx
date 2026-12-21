@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SessionProvider, useSession } from '../state/session';
+import { SessionProvider } from '../state/session';
+import { useSession } from '../state/session-context';
 import { jsonResponse, stubFetch } from '../test/http';
 import { AppLayout } from './AppLayout';
 

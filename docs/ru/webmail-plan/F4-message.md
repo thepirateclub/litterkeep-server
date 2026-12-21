@@ -48,7 +48,7 @@ describe('MessageScreen', () => {
 ```tsx
 import { useCallback, useEffect, useState } from 'react'; import { Link, useNavigate, useParams } from 'react-router-dom';
 import { command, request } from '../api/client'; import type { MessageDetail, MoveRequest } from '../api/types';
-import { folderLabel, mailPath, useLayout } from '../layout/AppLayout';
+import { folderLabel, mailPath } from '../layout/folders'; import { useLayout } from '../layout/layout-context';
 const addressOf = (value: string): string => { const match = /<([^>]+)>/.exec(value); return (match !== null && match[1] !== undefined ? match[1] : value).trim(); };
 const fullDate = (raw: string): string => { const date = new Date(raw); return Number.isNaN(date.getTime()) ? raw : date.toLocaleString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
 const sizeText = (size: number | null): string => size === null ? '' : size >= 1048576 ? (size / 1048576).toFixed(1) + ' МБ' : Math.max(1, Math.round(size / 1024)) + ' КБ';

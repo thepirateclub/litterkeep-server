@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { command, request } from '../api/client';
 import type { MessageDetail, MoveRequest } from '../api/types';
-import { folderLabel, mailPath, useLayout } from '../layout/AppLayout';
+import { folderLabel, mailPath } from '../layout/folders';
+import { useLayout } from '../layout/layout-context';
 
 const addressOf = (value: string): string => {
   const match = /<([^>]+)>/.exec(value);
@@ -42,26 +43,24 @@ export function MessageScreen() {
   const [detail, setDetail] = useState<MessageDetail | null>(null);
   const [mode, setMode] = useState<'text' | 'html'>('text');
   const [error, setError] = useState('');
-  const [destination, setDestination] = useState('');
+  const [pickedDestination, setPickedDestination] = useState('');
   const base = '/api/mailboxes/' + encodeURIComponent(mailbox) + '/messages/' + encodeURIComponent(uid);
   const destinations = layout.folders.filter((folder) => folder.name !== mailbox);
+  const destination = pickedDestination !== '' ? pickedDestination : (destinations[0]?.name ?? '');
   const current = layout.folders.find((folder) => folder.name === mailbox);
 
-  const load = useCallback(async () => {
-    try {
-      const data = await request<MessageDetail>('GET', base);
-      setDetail(data);
-      setMode(data.html !== null && data.text === null ? 'html' : 'text');
-      setError('');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Не удалось загрузить письмо');
-    }
+  const load = useCallback(() => {
+    void request<MessageDetail>('GET', base).then(
+      (data) => {
+        setDetail(data);
+        setMode(data.html !== null && data.text === null ? 'html' : 'text');
+        setError('');
+      },
+      (cause: unknown) => { setError(cause instanceof Error ? cause.message : 'Не удалось загрузить письмо'); },
+    );
   }, [base]);
 
-  useEffect(() => { void load(); }, [load, layout.refreshToken]);
-  useEffect(() => {
-    if (destination === '' && destinations.length > 0) setDestination(destinations[0].name);
-  }, [destination, destinations]);
+  useEffect(() => { load(); }, [load, layout.refreshToken]);
 
   const remove = async () => {
     try {
@@ -98,7 +97,7 @@ export function MessageScreen() {
               className="form-select form-select-sm w-auto ms-auto"
               aria-label="Папка назначения"
               value={destination}
-              onChange={(event) => setDestination(event.target.value)}
+              onChange={(event) => setPickedDestination(event.target.value)}
               disabled={destinations.length === 0}
             >
               {destinations.map((folder) => <option key={folder.name} value={folder.name}>{folderLabel(folder)}</option>)}
