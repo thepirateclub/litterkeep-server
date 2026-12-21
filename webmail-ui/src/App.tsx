@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './layout/AppLayout';
 import { ComposeScreen } from './screens/ComposeScreen';
+import { FiltersScreen } from './screens/FiltersScreen';
 import { LoginScreen } from './screens/LoginScreen';
 import { MailListScreen } from './screens/MailListScreen';
 import { MessageScreen } from './screens/MessageScreen';
@@ -16,6 +17,7 @@ export function AppRoutes() {
           <Route path="/mail/:mailbox" element={<MailListScreen />} />
           <Route path="/mail/:mailbox/:uid" element={<MessageScreen />} />
           <Route path="/compose" element={<ComposeScreen />} />
+          <Route path="/filters" element={<FiltersScreen />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
