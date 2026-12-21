@@ -7,7 +7,7 @@
 ## The matrix format
 
 The full acceptance is in [`acceptance.tsv`](acceptance.tsv) - it is a TSV
-without escaping, 471 data rows plus the column header:
+without escaping, 472 data rows plus the column header:
 
 | Column | Value |
 |---|---|
@@ -20,7 +20,7 @@ The `status` values and their actual count in the current matrix:
 
 | Status | Count | Value |
 |---|---:|---|
-| `PASS` | 358 | The check was performed and confirmed by an independent observation |
+| `PASS` | 359 | The check was performed and confirmed by an independent observation |
 | `PARTIAL` | 101 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
 | `SUPERSEDED` | 8 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |

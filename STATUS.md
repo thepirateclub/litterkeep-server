@@ -61,11 +61,11 @@ Review date: **2026-12-20**. Sources: `README.md`, `docs/imap-profile.md`,
 
 ## Acceptance in numbers
 
-The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 471 checks:
+The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 472 checks:
 
 | Status | Count | Meaning |
 |---|---:|---|
-| `PASS` | 358 | The check was performed and confirmed by an independent observation |
+| `PASS` | 359 | The check was performed and confirmed by an independent observation |
 | `PARTIAL` | 101 | Only part of the boundary is confirmed, the rest is named explicitly |
 | `SUPERSEDED` | 8 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
