@@ -79,7 +79,7 @@ Create `webmail-ui/src/state/session.tsx`:
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { command, request } from '../api/client';
-import type { Account } from '../api/types';
+import type { Account, SessionRequest } from '../api/types';
 
 interface SessionValue {
   account: string | null;
@@ -101,9 +101,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
   const login = useCallback(async (name: string, password: string) => {
-    setAccount((await request<Account>('POST', '/api/session', { account: name, password })).account);
+    const body: SessionRequest = { account: name, password };
+    setAccount((await request<Account>('POST', '/api/session', body)).account);
   }, []);
-  const logout = useCallback(async () => { await command('DELETE', '/api/session'); setAccount(null); }, []);
+  const logout = useCallback(async () => { try { await command('DELETE', '/api/session'); } finally { setAccount(null); } }, []);
   const value = useMemo(() => ({ account, loading, refresh, login, logout }), [account, loading, refresh, login, logout]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
@@ -173,13 +174,13 @@ export function LoginScreen() {
 In `webmail-ui/src/layout/AppLayout.tsx`:
 - Replace the type import with `import type { Mailbox, MailboxList } from '../api/types';` and add `import { useSession } from '../state/session';`. Remove the `Account` and `useLocation` imports, since both become unused.
 - Remove `const [account, setAccount] = useState('');` and add `const { account, logout } = useSession();` next to `useNavigate`.
-- Replace `const current = decodeURIComponent(location.pathname.split('/')[2] ?? '');` with `const params = useParams();` and a guarded decode: the `current` value is `safeDecode(params.mailbox ?? '')`, where `safeDecode` returns `decodeURIComponent(value)` and falls back to the raw value when it throws. `mailPath` keeps `encodeURIComponent`.
+- Replace `const current = decodeURIComponent(location.pathname.split('/')[2] ?? '');` with `const params = useParams();` and `const current = params.mailbox ?? '';`: react-router already decodes the route parameter, so no second decode is applied. `mailPath` keeps `encodeURIComponent`.
 - Replace the whole `useEffect` body with one line: `useEffect(() => { void load(); }, [load]);`.
 - Replace the avatar and address block in the top bar with:
 ```tsx
 <span className="lk-avatar">{(account ?? '').slice(0, 1).toUpperCase()}</span>
 <span className="small text-body-secondary d-none d-md-inline">{account ?? ''}</span>
-<button type="button" className="btn btn-sm btn-light border" title="Выйти" onClick={() => { void logout(); navigate('/login', { replace: true }); }}><i className="bi bi-box-arrow-right" /></button>
+<button type="button" className="btn btn-sm btn-light border" title="Выйти" onClick={() => { void logout().catch(() => undefined); navigate('/login', { replace: true }); }}><i className="bi bi-box-arrow-right" /></button>
 ```
 The layout now reads the account through `useSession()`, which throws outside the provider, so the test of F1 must render inside it. In `webmail-ui/src/layout/AppLayout.test.tsx` add `import { SessionProvider } from '../state/session';` and replace the `render(` call with:
 
@@ -193,7 +194,7 @@ The layout now reads the account through `useSession()`, which throws outside th
     );
 ```
 
-Also add a test to `webmail-ui/src/layout/AppLayout.test.tsx` that renders the layout at a malformed path such as `/mail/%E0%A4%A` and asserts that the top bar still renders, so the decode guard cannot regress.
+Also add a test to `webmail-ui/src/layout/AppLayout.test.tsx` that renders the layout at a malformed path such as `/mail/%E0%A4%A` and asserts that the top bar still renders, so the route parameter never throws during render. Add one more test there where `DELETE /api/session` fails, and assert that clicking the exit button still navigates to `/login` and clears the session account.
 
 The stub already answers `/api/session` with `{ account: 'alice@litterkeep.test' }`, so the assertions stay the same.
 
@@ -221,7 +222,7 @@ export function App() { return <BrowserRouter><SessionProvider><AppRoutes /></Se
 - [ ] **Step 5: Run the tests and the build**
 
 Run: `npm test -- --run` from `webmail-ui`
-Expected: PASS, 8 tests (4 from F1, 1 new layout test, 3 in `LoginScreen.test.tsx`).
+Expected: PASS, 9 tests (4 from F1, 2 layout tests, 3 in `LoginScreen.test.tsx`).
 Run: `npm run build`
 Expected: PASS, no TypeScript errors.
 

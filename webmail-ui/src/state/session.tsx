@@ -26,7 +26,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const body: SessionRequest = { account: name, password };
     setAccount((await request<Account>('POST', '/api/session', body)).account);
   }, []);
-  const logout = useCallback(async () => { await command('DELETE', '/api/session'); setAccount(null); }, []);
+  const logout = useCallback(async () => { try { await command('DELETE', '/api/session'); } finally { setAccount(null); } }, []);
   const value = useMemo(() => ({ account, loading, refresh, login, logout }), [account, loading, refresh, login, logout]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

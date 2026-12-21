@@ -1,7 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SessionProvider } from '../state/session';
+import { SessionProvider, useSession } from '../state/session';
 import { jsonResponse, stubFetch } from '../test/http';
 import { AppLayout } from './AppLayout';
 
@@ -9,6 +9,11 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 const mailboxes = () => jsonResponse({ mailboxes: [{ name: 'INBOX', attributes: ['\\Inbox'], messages: 12, unseen: 3 }] });
 const session = (url: string) => url === '/api/session' ? jsonResponse({ account: 'alice@litterkeep.test' }) : mailboxes();
+
+function AccountProbe() {
+  const { account } = useSession();
+  return <div data-testid="account">{account ?? 'гость'}</div>;
+}
 
 describe('AppLayout', () => {
   it('renders the top bar, folders and the user address', async () => {
@@ -36,5 +41,26 @@ describe('AppLayout', () => {
     );
     expect(screen.getByText('Litterkeep Web')).toBeInTheDocument();
     expect(await screen.findByText('alice@litterkeep.test')).toBeInTheDocument();
+  });
+  it('clears the session and leaves for login when logout fails', async () => {
+    stubFetch((url, init) => {
+      if (url === '/api/session' && init?.method === 'DELETE') return jsonResponse({ error: { code: 'bad_gateway', message: 'нет связи' } }, 502);
+      return session(url);
+    });
+    render(
+      <SessionProvider>
+        <MemoryRouter initialEntries={['/mail/INBOX']}>
+          <AccountProbe />
+          <Routes>
+            <Route path="/login" element={<div>вход</div>} />
+            <Route element={<AppLayout />}><Route path="/mail/:mailbox" element={<div>list</div>} /></Route>
+          </Routes>
+        </MemoryRouter>
+      </SessionProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('account')).toHaveTextContent('alice@litterkeep.test'));
+    fireEvent.click(screen.getByTitle('Выйти'));
+    expect(await screen.findByText('вход')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('account')).toHaveTextContent('гость'));
   });
 });

@@ -79,7 +79,7 @@ describe('LoginScreen', () => {
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { command, request } from '../api/client';
-import type { Account } from '../api/types';
+import type { Account, SessionRequest } from '../api/types';
 
 interface SessionValue {
   account: string | null;
@@ -101,9 +101,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
   const login = useCallback(async (name: string, password: string) => {
-    setAccount((await request<Account>('POST', '/api/session', { account: name, password })).account);
+    const body: SessionRequest = { account: name, password };
+    setAccount((await request<Account>('POST', '/api/session', body)).account);
   }, []);
-  const logout = useCallback(async () => { await command('DELETE', '/api/session'); setAccount(null); }, []);
+  const logout = useCallback(async () => { try { await command('DELETE', '/api/session'); } finally { setAccount(null); } }, []);
   const value = useMemo(() => ({ account, loading, refresh, login, logout }), [account, loading, refresh, login, logout]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
@@ -173,13 +174,13 @@ export function LoginScreen() {
 В `webmail-ui/src/layout/AppLayout.tsx`:
 - Замените импорт типов на `import type { Mailbox, MailboxList } from '../api/types';` и добавьте `import { useSession } from '../state/session';`. Удалите импорты `Account` и `useLocation`, они становятся неиспользуемыми.
 - Удалите `const [account, setAccount] = useState('');` и добавьте `const { account, logout } = useSession();` рядом с `useNavigate`.
-- Замените `const current = decodeURIComponent(location.pathname.split('/')[2] ?? '');` на `const params = useParams();` и защищённое декодирование: значение `current` равно `safeDecode(params.mailbox ?? '')`, где `safeDecode` возвращает `decodeURIComponent(value)`, а при исключении отдаёт исходное значение. `mailPath` сохраняет `encodeURIComponent`.
+- Замените `const current = decodeURIComponent(location.pathname.split('/')[2] ?? '');` на `const params = useParams();` и `const current = params.mailbox ?? '';`: react-router уже декодирует параметр маршрута, поэтому повторное декодирование не применяется. `mailPath` сохраняет `encodeURIComponent`.
 - Замените всё тело `useEffect` одной строкой: `useEffect(() => { void load(); }, [load]);`.
 - Замените блок аватара и адреса в верхней панели на:
 ```tsx
 <span className="lk-avatar">{(account ?? '').slice(0, 1).toUpperCase()}</span>
 <span className="small text-body-secondary d-none d-md-inline">{account ?? ''}</span>
-<button type="button" className="btn btn-sm btn-light border" title="Выйти" onClick={() => { void logout(); navigate('/login', { replace: true }); }}><i className="bi bi-box-arrow-right" /></button>
+<button type="button" className="btn btn-sm btn-light border" title="Выйти" onClick={() => { void logout().catch(() => undefined); navigate('/login', { replace: true }); }}><i className="bi bi-box-arrow-right" /></button>
 ```
 Теперь раскладка читает аккаунт через `useSession()`, который вне провайдера бросает исключение, поэтому тест F1 должен рендериться внутри него. В `webmail-ui/src/layout/AppLayout.test.tsx` добавьте `import { SessionProvider } from '../state/session';` и замените вызов `render(` на:
 
@@ -193,7 +194,7 @@ export function LoginScreen() {
     );
 ```
 
-Добавьте также тест в `webmail-ui/src/layout/AppLayout.test.tsx`, который рендерит раскладку на битом пути вроде `/mail/%E0%A4%A` и проверяет, что верхняя панель всё равно отрисована, чтобы защита декодирования не сломалась снова.
+Добавьте также тест в `webmail-ui/src/layout/AppLayout.test.tsx`, который рендерит раскладку на битом пути вроде `/mail/%E0%A4%A` и проверяет, что верхняя панель всё равно отрисована, чтобы параметр маршрута не бросал исключение при рендере. Добавьте туда же тест, где `DELETE /api/session` завершается ошибкой, и проверьте, что клик по кнопке выхода всё равно уводит на `/login` и очищает аккаунт сессии.
 
 Заглушка уже отвечает на `/api/session` как `{ account: 'alice@litterkeep.test' }`, поэтому проверки не меняются.
 
@@ -221,7 +222,7 @@ export function App() { return <BrowserRouter><SessionProvider><AppRoutes /></Se
 - [ ] **Step 5: Запустить тесты и сборку**
 
 Запуск: `npm test -- --run` из `webmail-ui`
-Ожидается: PASS, 8 тестов (4 из F1, 1 новый тест раскладки, 3 в `LoginScreen.test.tsx`).
+Ожидается: PASS, 9 тестов (4 из F1, 2 теста раскладки, 3 в `LoginScreen.test.tsx`).
 Запуск: `npm run build`
 Ожидается: PASS, ошибок TypeScript нет.
 

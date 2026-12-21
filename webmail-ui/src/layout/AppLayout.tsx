@@ -15,10 +15,6 @@ function pick(map: Record<string, string>, folder: Mailbox): string | undefined 
 }
 export function folderLabel(folder: Mailbox): string { return pick(LABELS, folder) ?? folder.name; }
 export function mailPath(folder: string): string { return '/mail/' + encodeURIComponent(folder); }
-// Безопасное декодирование сегмента пути: битый процентный ввод возвращаем как есть.
-function safeDecode(value: string): string {
-  try { return decodeURIComponent(value); } catch { return value; }
-}
 
 export function AppLayout() {
   const [folders, setFolders] = useState<Mailbox[]>([]);
@@ -32,7 +28,7 @@ export function AppLayout() {
   useEffect(() => { void load(); }, [load]);
   const refresh = useCallback(() => { setRefreshToken((value) => value + 1); void load(); }, [load]);
   const context = useMemo(() => ({ folders, refreshToken, refresh }), [folders, refreshToken, refresh]);
-  const current = safeDecode(params.mailbox ?? '');
+  const current = params.mailbox ?? '';
   return (
     <>
       <header className="lk-topbar border-bottom bg-body d-flex align-items-center gap-3 px-3">
@@ -44,7 +40,7 @@ export function AppLayout() {
           <button type="button" className="btn btn-sm btn-light border" title="Обновить" onClick={refresh}><i className="bi bi-arrow-clockwise" /></button>
           <span className="lk-avatar">{(account ?? '').slice(0, 1).toUpperCase()}</span>
           <span className="small text-body-secondary d-none d-md-inline">{account ?? ''}</span>
-          <button type="button" className="btn btn-sm btn-light border" title="Выйти" onClick={() => { void logout(); navigate('/login', { replace: true }); }}><i className="bi bi-box-arrow-right" /></button>
+          <button type="button" className="btn btn-sm btn-light border" title="Выйти" onClick={() => { void logout().catch(() => undefined); navigate('/login', { replace: true }); }}><i className="bi bi-box-arrow-right" /></button>
         </div>
       </header>
       <div className="lk-mobile-folders border-bottom px-3 py-2 bg-body-tertiary">
