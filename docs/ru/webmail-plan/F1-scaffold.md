@@ -227,7 +227,7 @@ export function AppLayout() {
     request<Account>('GET', '/api/session').then((data) => setAccount(data.account)).catch(() => setAccount(''));
   }, [load]);
   const refresh = useCallback(() => { setRefreshToken((value) => value + 1); void load(); }, [load]);
-  const context = useMemo(() => ({ folders, refreshToken, refresh }), [folders, refreshToken, refresh]);
+  const context = useMemo<LayoutContextValue>(() => ({ folders, refreshToken, refresh }), [folders, refreshToken, refresh]);
   const current = decodeURIComponent(location.pathname.split('/')[2] ?? '');
   return (
     <>
