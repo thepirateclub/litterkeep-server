@@ -1,9 +1,10 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppLayout } from '../layout/AppLayout';
 import { SessionProvider } from '../state/session';
 import { jsonResponse, stubFetch } from '../test/http';
+import { MailListScreen } from './MailListScreen';
 import { MessageScreen } from './MessageScreen';
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -31,24 +32,27 @@ const mailboxes = [
   { name: 'Archive', attributes: ['\\Archive'], messages: 0, unseen: 0 },
 ];
 
+const renderRoutes = (path: string) => render(
+  <MemoryRouter initialEntries={[path]}>
+    <SessionProvider>
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route path="/mail/:mailbox" element={<MailListScreen />} />
+          <Route path="/mail/:mailbox/:uid" element={<MessageScreen />} />
+          <Route path="/compose" element={<Probe />} />
+        </Route>
+      </Routes>
+    </SessionProvider>
+  </MemoryRouter>,
+);
+
 const renderMessage = () => {
   stubFetch((url) => url === '/api/session'
     ? jsonResponse({ account: 'alice@litterkeep.test' })
     : url === '/api/mailboxes'
       ? jsonResponse({ mailboxes })
       : jsonResponse(detail));
-  return render(
-    <MemoryRouter initialEntries={['/mail/INBOX/12']}>
-      <SessionProvider>
-        <Routes>
-          <Route element={<AppLayout />}>
-            <Route path="/mail/:mailbox/:uid" element={<MessageScreen />} />
-            <Route path="/compose" element={<Probe />} />
-          </Route>
-        </Routes>
-      </SessionProvider>
-    </MemoryRouter>,
-  );
+  return renderRoutes('/mail/INBOX/12');
 };
 
 describe('MessageScreen', () => {
@@ -78,5 +82,26 @@ describe('MessageScreen', () => {
     expect(query.get('subject')).toBe('Re: Invoice');
     expect(query.get('body')).toContain('Hello');
     expect(query.get('inReplyTo')).toBe('<m1@test>');
+  });
+  it('refreshes folder counters and returns to the list after delete', async () => {
+    let mailboxLoads = 0;
+    stubFetch((url, init) => {
+      if (url === '/api/session') return jsonResponse({ account: 'alice@litterkeep.test' });
+      if (url === '/api/mailboxes') {
+        mailboxLoads += 1;
+        return jsonResponse({ mailboxes });
+      }
+      if (init?.method === 'DELETE') return new Response(null, { status: 204 });
+      if (url.startsWith('/api/mailboxes/INBOX/messages?')) {
+        return jsonResponse({ mailbox: 'INBOX', page: 1, pageSize: 50, total: 0, messages: [] });
+      }
+      return jsonResponse(detail);
+    });
+    renderRoutes('/mail/INBOX/12');
+    await screen.findByRole('heading', { name: 'Invoice' });
+    expect(mailboxLoads).toBe(1);
+    fireEvent.click(screen.getByTitle('Удалить'));
+    expect(await screen.findByText('Писем нет')).toBeInTheDocument();
+    await waitFor(() => expect(mailboxLoads).toBe(2));
   });
 });

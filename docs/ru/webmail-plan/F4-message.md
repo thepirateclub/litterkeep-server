@@ -71,8 +71,8 @@ export function MessageScreen() {
     try { const data = await request<MessageDetail>('GET', base); setDetail(data); setMode(data.html !== null && data.text === null ? 'html' : 'text'); setError(''); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Не удалось загрузить письмо'); }
   }, [base]);
   useEffect(() => { void load(); }, [load, layout.refreshToken]); useEffect(() => { if (destination === '' && destinations.length > 0) setDestination(destinations[0].name); }, [destination, destinations]);
-  const remove = async () => { try { await command('DELETE', base); navigate(mailPath(mailbox)); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Не удалось удалить письмо'); } };
-  const move = async () => { const body: MoveRequest = { destination }; try { await command('POST', base + '/move', body); navigate(mailPath(mailbox)); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Не удалось переместить письмо'); } };
+  const remove = async () => { try { await command('DELETE', base); layout.refresh(); navigate(mailPath(mailbox)); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Не удалось удалить письмо'); } };
+  const move = async () => { const body: MoveRequest = { destination }; try { await command('POST', base + '/move', body); layout.refresh(); navigate(mailPath(mailbox)); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Не удалось переместить письмо'); } };
   return (
     <>
       <div className="d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom">
@@ -110,7 +110,7 @@ export function MessageScreen() {
 В `webmail-ui/src/App.tsx` добавьте `import { MessageScreen } from './screens/MessageScreen';` и добавьте `<Route path="/mail/:mailbox/:uid" element={<MessageScreen />} />` после маршрута `/mail/:mailbox`.
 - [ ] **Step 4: Запустить тесты и сборку**
 Запуск: `npm test '--' --run` из `webmail-ui`
-Ожидается: PASS, 18 тестов в 6 файлах (14 из F1-F3, 3 в `MessageScreen.test.tsx` и 1 тест маршрутизации в `App.test.tsx`).
+Ожидается: PASS, 19 тестов в 6 файлах (14 из F1-F3, 4 в `MessageScreen.test.tsx` и 1 тест маршрутизации в `App.test.tsx`).
 Запуск: `npm run build` - ожидается: PASS, ошибок TypeScript нет.
 - [ ] **Step 5: Сделать коммит**
 ```powershell

@@ -66,6 +66,7 @@ export function MessageScreen() {
   const remove = async () => {
     try {
       await command('DELETE', base);
+      layout.refresh();
       navigate(mailPath(mailbox));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось удалить письмо');
@@ -75,6 +76,7 @@ export function MessageScreen() {
     const body: MoveRequest = { destination };
     try {
       await command('POST', base + '/move', body);
+      layout.refresh();
       navigate(mailPath(mailbox));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось переместить письмо');
