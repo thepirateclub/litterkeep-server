@@ -70,10 +70,9 @@ export function ComposeScreen() {
     formRef.current = { to, cc, bcc, subject, text, attachments };
   }, [to, cc, bcc, subject, text, attachments]);
 
-  const saveDraft = useCallback(async () => {
+  const persistDraft = useCallback(async (form: FormState) => {
     try {
       setError('');
-      const form = formRef.current;
       if (!withinMessageLimit(form.text, form.attachments)) {
         setError(OVER_LIMIT_MESSAGE);
         return;
@@ -86,6 +85,10 @@ export function ComposeScreen() {
       setError(cause instanceof ApiError ? cause.message : 'Не удалось сохранить черновик');
     }
   }, [inReplyTo]);
+
+  const saveDraft = useCallback(async () => {
+    await persistDraft(formRef.current);
+  }, [persistDraft]);
 
   useEffect(() => {
     const timer = window.setInterval(() => { void saveDraft(); }, 60_000);
@@ -111,7 +114,7 @@ export function ComposeScreen() {
   const send = async (event: FormEvent) => {
     event.preventDefault();
     setError('');
-    const form = formRef.current;
+    const form = { to, cc, bcc, subject, text, attachments };
     if (!withinMessageLimit(form.text, form.attachments)) {
       setError(OVER_LIMIT_MESSAGE);
       return;
@@ -163,7 +166,7 @@ export function ComposeScreen() {
         {status !== '' && <div className="text-body-secondary small">{status}</div>}
         <div className="d-flex align-items-center gap-2">
           <button type="submit" className="btn btn-primary" disabled={busy}><i className="bi bi-send me-1" />Отправить</button>
-          <button type="button" className="btn btn-light border" onClick={() => void saveDraft()}>Сохранить черновик</button>
+          <button type="button" className="btn btn-light border" onClick={() => void persistDraft({ to, cc, bcc, subject, text, attachments })}>Сохранить черновик</button>
         </div>
       </form>
     </>
