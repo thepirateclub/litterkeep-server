@@ -88,7 +88,7 @@ fn rejected_recipient_returns_server_code_and_text() {
 fn starttls_without_advertisement_is_a_protocol_error() {
     let (address, handle) = peer("220 litterkeep.test ESMTP\r\n", vec!["250-litterkeep.test\r\n250 AUTH PLAIN\r\n"]);
     let tcp = TcpStream::connect(&address).expect("tcp");
-    let tls = TlsConfig { ca_der: vec![0; 8], server_name: "mail.test".to_owned() };
+    let tls = TlsConfig { ca_der: vec![vec![0; 8]], server_name: "mail.test".to_owned() };
     let error = match SmtpClient::from_stream(BufReader::new(Stream::Plain(tcp)), Some(&tls), "webmail.test") {
         Ok(_) => panic!("STARTTLS must fail"),
         Err(error) => error,

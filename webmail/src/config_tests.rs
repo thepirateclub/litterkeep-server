@@ -2,6 +2,18 @@ use super::*;
 use std::collections::HashMap;
 use std::io;
 
+const TEST_CA_PEM: &str = "-----BEGIN CERTIFICATE-----
+MIIBXjCCAQSgAwIBAgIUZ0u0pQT0IMEgsj7nps91u566Lx4wCgYIKoZIzj0EAwIw
+GjEYMBYGA1UEAwwPd2VibWFpbCB0ZXN0IGNhMCAXDTIwMDEwMTAwMDAwMFoYDzIw
+OTkxMjEyMDAwMDAwWjAaMRgwFgYDVQQDDA93ZWJtYWlsIHRlc3QgY2EwWTATBgcq
+hkjOPQIBBggqhkjOPQMBBwNCAATHfVt8HXktvicf3L+RatYyEoT+9UQNdzDfmxaU
+cDpEgn1XjjXff/4k79W6UJ2AvOO7bICa2mRJXQAKkVIPC3uVoyYwJDASBgNVHRMB
+Af8ECDAGAQH/AgEAMA4GA1UdDwEB/wQEAwIChDAKBggqhkjOPQQDAgNIADBFAiA1
+pyrxp8R8PJTrzOF3xYV7u5nzQwmay8EQLwvID2qQlAIhAM3oa/3eiwovXbF2HWwr
+gbXwnm9/1/mQ/VfoG383h3lM
+-----END CERTIFICATE-----
+";
+
 fn lookup(values: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     let map: HashMap<String, String> = values
         .iter()
@@ -10,8 +22,18 @@ fn lookup(values: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     move |name| map.get(name).cloned()
 }
 
+fn ca_der() -> Vec<u8> {
+    litterkeep_server::tls::ca_certificates(TEST_CA_PEM.as_bytes())
+        .expect("test ca")
+        .remove(0)
+}
+
 fn read_ca(_path: &Path) -> io::Result<Vec<u8>> {
-    Ok(vec![1, 2, 3])
+    Ok(TEST_CA_PEM.as_bytes().to_vec())
+}
+
+fn read_bytes(bytes: Vec<u8>) -> impl Fn(&Path) -> io::Result<Vec<u8>> {
+    move |_path| Ok(bytes.clone())
 }
 
 #[test]
@@ -26,7 +48,7 @@ fn defaults_are_loopback_with_starttls() {
     assert_eq!(config.timeouts.read, Duration::from_secs(60));
     assert_eq!(config.session_ttl, Duration::from_secs(28800));
     assert_eq!(config.max_body_bytes, 26_214_400);
-    assert_eq!(config.ca_der, vec![1, 2, 3]);
+    assert_eq!(config.ca_der, vec![ca_der()]);
 }
 
 #[test]
@@ -53,6 +75,47 @@ fn overrides_are_applied() {
     assert_eq!(config.static_dir, PathBuf::from("/srv/webmail"));
     assert_eq!(config.session_ttl, Duration::from_secs(600));
     assert_eq!(config.max_body_bytes, 1024);
+}
+
+#[test]
+fn pem_ca_certificate_is_loaded() {
+    let config = from_lookup(lookup(&[]), read_ca).expect("config");
+    assert_eq!(config.ca_der, vec![ca_der()]);
+}
+
+#[test]
+fn pem_ca_bundle_loads_every_certificate() {
+    let bundle = format!("{TEST_CA_PEM}{TEST_CA_PEM}");
+    let config = from_lookup(lookup(&[]), read_bytes(bundle.into_bytes())).expect("config");
+    assert_eq!(config.ca_der, vec![ca_der(), ca_der()]);
+}
+
+#[test]
+fn der_ca_certificate_is_loaded() {
+    let config = from_lookup(lookup(&[]), read_bytes(ca_der())).expect("config");
+    assert_eq!(config.ca_der, vec![ca_der()]);
+}
+
+#[test]
+fn malformed_ca_files_are_rejected() {
+    let rejected = [
+        Vec::new(),
+        b"not a certificate".to_vec(),
+        b"-----BEGIN PRIVATE KEY-----\nYQ==\n-----END PRIVATE KEY-----\n".to_vec(),
+        b"-----BEGIN CERTIFICATE-----\nYQ==\n".to_vec(),
+        b"-----BEGIN CERTIFICATE-----\n!!!\n-----END CERTIFICATE-----\n".to_vec(),
+        b"-----BEGIN CERTIFICATE-----\nYQ==\n-----END CERTIFICATE-----\n".to_vec(),
+    ];
+    for bytes in rejected {
+        let error = from_lookup(lookup(&[]), read_bytes(bytes)).expect_err("bad ca");
+        assert!(matches!(
+            error,
+            ConfigError::Invalid {
+                name: "WEBMAIL_CA_PATH",
+                ..
+            }
+        ));
+    }
 }
 
 #[test]

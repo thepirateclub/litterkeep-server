@@ -48,7 +48,7 @@ fn implicit_with_invalid_server_name_is_rejected() {
     let (address, _handle) = echo_server();
     let stream = connect(&address, timeouts()).expect("connect");
     let tls = TlsConfig {
-        ca_der: vec![0; 4],
+        ca_der: vec![vec![0; 4]],
         server_name: "bad name".to_owned(),
     };
     let error = implicit(stream, &tls).expect_err("server name");
@@ -60,7 +60,7 @@ fn implicit_with_unreadable_ca_is_rejected() {
     let (address, _handle) = echo_server();
     let stream = connect(&address, timeouts()).expect("connect");
     let tls = TlsConfig {
-        ca_der: vec![0; 4],
+        ca_der: vec![vec![0; 4]],
         server_name: "mail.test".to_owned(),
     };
     let error = implicit(stream, &tls).expect_err("ca");

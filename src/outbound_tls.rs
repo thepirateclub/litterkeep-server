@@ -173,10 +173,23 @@ pub fn deliver(
 }
 
 pub fn client_config(ca_der: &[u8]) -> io::Result<Arc<ClientConfig>> {
+    client_config_with_roots(&[ca_der.to_vec()])
+}
+
+/// Собирает конфигурацию TLS с несколькими DER-сертификатами доверенных CA.
+pub fn client_config_with_roots(certificates: &[Vec<u8>]) -> io::Result<Arc<ClientConfig>> {
+    if certificates.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "no CA certificate",
+        ));
+    }
     let mut roots = RootCertStore::empty();
-    roots
-        .add(CertificateDer::from(ca_der.to_vec()))
-        .map_err(io::Error::other)?;
+    for certificate in certificates {
+        roots
+            .add(CertificateDer::from(certificate.clone()))
+            .map_err(io::Error::other)?;
+    }
     Ok(Arc::new(
         ClientConfig::builder()
             .with_root_certificates(roots)

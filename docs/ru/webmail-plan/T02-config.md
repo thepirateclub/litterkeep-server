@@ -27,8 +27,20 @@ fn lookup(values: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     move |name| map.get(name).cloned()
 }
 
+const TEST_CA_PEM: &str = "-----BEGIN CERTIFICATE-----\nMIIBXjCCAQSgAwIBAgIUZ0u0pQT0IMEgsj7nps91u566Lx4wCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPd2VibWFpbCB0ZXN0IGNhMCAXDTIwMDEwMTAwMDAwMFoYDzIw\nOTkxMjEyMDAwMDAwWjAaMRgwFgYDVQQDDA93ZWJtYWlsIHRlc3QgY2EwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAATHfVt8HXktvicf3L+RatYyEoT+9UQNdzDfmxaU\ncDpEgn1XjjXff/4k79W6UJ2AvOO7bICa2mRJXQAKkVIPC3uVoyYwJDASBgNVHRMB\nAf8ECDAGAQH/AgEAMA4GA1UdDwEB/wQEAwIChDAKBggqhkjOPQQDAgNIADBFAiA1\npyrxp8R8PJTrzOF3xYV7u5nzQwmay8EQLwvID2qQlAIhAM3oa/3eiwovXbF2HWwr\ngbXwnm9/1/mQ/VfoG383h3lM\n-----END CERTIFICATE-----\n";
+
+fn ca_der() -> Vec<u8> {
+    litterkeep_server::tls::ca_certificates(TEST_CA_PEM.as_bytes())
+        .expect("test ca")
+        .remove(0)
+}
+
 fn read_ca(_path: &Path) -> io::Result<Vec<u8>> {
-    Ok(vec![1, 2, 3])
+    Ok(TEST_CA_PEM.as_bytes().to_vec())
+}
+
+fn read_bytes(bytes: Vec<u8>) -> impl Fn(&Path) -> io::Result<Vec<u8>> {
+    move |_path| Ok(bytes.clone())
 }
 
 #[test]
@@ -43,7 +55,7 @@ fn defaults_are_loopback_with_starttls() {
     assert_eq!(config.timeouts.read, Duration::from_secs(60));
     assert_eq!(config.session_ttl, Duration::from_secs(28800));
     assert_eq!(config.max_body_bytes, 26_214_400);
-    assert_eq!(config.ca_der, vec![1, 2, 3]);
+    assert_eq!(config.ca_der, vec![ca_der()]);
 }
 
 #[test]
@@ -70,6 +82,47 @@ fn overrides_are_applied() {
     assert_eq!(config.static_dir, PathBuf::from("/srv/webmail"));
     assert_eq!(config.session_ttl, Duration::from_secs(600));
     assert_eq!(config.max_body_bytes, 1024);
+}
+
+#[test]
+fn pem_ca_certificate_is_loaded() {
+    let config = from_lookup(lookup(&[]), read_ca).expect("config");
+    assert_eq!(config.ca_der, vec![ca_der()]);
+}
+
+#[test]
+fn pem_ca_bundle_loads_every_certificate() {
+    let bundle = format!("{TEST_CA_PEM}{TEST_CA_PEM}");
+    let config = from_lookup(lookup(&[]), read_bytes(bundle.into_bytes())).expect("config");
+    assert_eq!(config.ca_der, vec![ca_der(), ca_der()]);
+}
+
+#[test]
+fn der_ca_certificate_is_loaded() {
+    let config = from_lookup(lookup(&[]), read_bytes(ca_der())).expect("config");
+    assert_eq!(config.ca_der, vec![ca_der()]);
+}
+
+#[test]
+fn malformed_ca_files_are_rejected() {
+    let rejected = [
+        Vec::new(),
+        b"not a certificate".to_vec(),
+        b"-----BEGIN PRIVATE KEY-----\nYQ==\n-----END PRIVATE KEY-----\n".to_vec(),
+        b"-----BEGIN CERTIFICATE-----\nYQ==\n".to_vec(),
+        b"-----BEGIN CERTIFICATE-----\n!!!\n-----END CERTIFICATE-----\n".to_vec(),
+        b"-----BEGIN CERTIFICATE-----\nYQ==\n-----END CERTIFICATE-----\n".to_vec(),
+    ];
+    for bytes in rejected {
+        let error = from_lookup(lookup(&[]), read_bytes(bytes)).expect_err("bad ca");
+        assert!(matches!(
+            error,
+            ConfigError::Invalid {
+                name: "WEBMAIL_CA_PATH",
+                ..
+            }
+        ));
+    }
 }
 
 #[test]
@@ -143,7 +196,7 @@ pub struct Config {
     pub smtp: Endpoint,
     pub sieve: Endpoint,
     pub server_name: String,
-    pub ca_der: Vec<u8>,
+    pub ca_der: Vec<Vec<u8>>,
     pub static_dir: PathBuf,
     pub session_ttl: Duration,
     pub max_body_bytes: usize,
@@ -178,6 +231,13 @@ fn endpoint<S: Fn(&str) -> Option<String>>(
     Ok(Endpoint { address, tls })
 }
 
+fn invalid_ca(error: impl ToString) -> ConfigError {
+    ConfigError::Invalid {
+        name: "WEBMAIL_CA_PATH",
+        value: error.to_string(),
+    }
+}
+
 fn number<S: Fn(&str) -> Option<String>>(
     lookup: &S,
     name: &'static str,
@@ -206,7 +266,9 @@ where
     let sieve = endpoint(&lookup, "WEBMAIL_SIEVE_ADDR", "WEBMAIL_SIEVE_TLS", "127.0.0.1:4190")?;
     let server_name = text(&lookup, "WEBMAIL_SERVER_NAME", "mail.litterkeep.test");
     let ca_path = PathBuf::from(text(&lookup, "WEBMAIL_CA_PATH", "ca.pem"));
-    let ca_der = read_ca(&ca_path).map_err(ConfigError::Io)?;
+    let ca_file = read_ca(&ca_path).map_err(ConfigError::Io)?;
+    let ca_der = litterkeep_server::tls::ca_certificates(&ca_file).map_err(invalid_ca)?;
+    litterkeep_server::outbound_tls::client_config_with_roots(&ca_der).map_err(invalid_ca)?;
     let static_dir = PathBuf::from(text(&lookup, "WEBMAIL_STATIC_DIR", "webmail-ui/dist"));
     let session_ttl = Duration::from_secs(number(&lookup, "WEBMAIL_SESSION_TTL_SECS", 28_800)?);
     let max_body_bytes = number(&lookup, "WEBMAIL_MAX_BODY_BYTES", 26_214_400)? as usize;

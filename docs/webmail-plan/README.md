@@ -107,7 +107,7 @@ pub struct Config {
     pub smtp: Endpoint,
     pub sieve: Endpoint,
     pub server_name: String,
-    pub ca_der: Vec<u8>,
+    pub ca_der: Vec<Vec<u8>>,
     pub static_dir: PathBuf,
     pub session_ttl: Duration,
     pub max_body_bytes: usize,
@@ -118,7 +118,7 @@ where S: Fn(&str) -> Option<String>, R: Fn(&Path) -> io::Result<Vec<u8>>;
 pub fn from_env() -> Result<Config, ConfigError>;
 
 // webmail/src/net.rs (T3)
-pub struct TlsConfig { pub ca_der: Vec<u8>, pub server_name: String }
+pub struct TlsConfig { pub ca_der: Vec<Vec<u8>>, pub server_name: String }
 pub enum Stream { Plain(TcpStream), Tls(Box<StreamOwned<ClientConnection, TcpStream>>) }
 pub fn connect(address: &str, timeouts: Timeouts) -> io::Result<TcpStream>;
 pub fn upgrade(stream: TcpStream, tls: &TlsConfig) -> io::Result<Stream>;

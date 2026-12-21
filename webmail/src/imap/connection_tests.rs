@@ -148,7 +148,7 @@ fn starttls_sends_command_and_fails_on_plaintext_peer() {
     );
     let (stream, handle) = serve(script);
     let tls = TlsConfig {
-        ca_der: vec![0; 4],
+        ca_der: vec![vec![0; 4]],
         server_name: "mail.test".to_owned(),
     };
     let result = Client::from_stream(BufReader::new(stream), Some(&tls));

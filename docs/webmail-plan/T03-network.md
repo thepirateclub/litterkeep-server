@@ -7,7 +7,7 @@ Part of the webmail implementation plan. Read [README.md](README.md) first: it h
 - Modify: `webmail/src/lib.rs`
 
 **Interfaces:**
-- Consumes: `config::Timeouts` from T2, `litterkeep_server::outbound_tls::client_config` from T1.
+- Consumes: `config::Timeouts` from T2, `litterkeep_server::outbound_tls::client_config_with_roots` from T1.
 - Produces: `net::{TlsConfig, Stream, connect, upgrade, implicit}` as in the shared contract. `Stream` implements `Read` and `Write`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -64,7 +64,7 @@ fn connect_to_closed_port_fails() {
 fn implicit_with_invalid_server_name_is_rejected() {
     let (address, _handle) = echo_server();
     let stream = connect(&address, timeouts()).expect("connect");
-    let tls = TlsConfig { ca_der: vec![0; 4], server_name: "bad name".to_owned() };
+    let tls = TlsConfig { ca_der: vec![vec![0; 4]], server_name: "bad name".to_owned() };
     let error = implicit(stream, &tls).expect_err("server name");
     assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
 }
@@ -73,7 +73,7 @@ fn implicit_with_invalid_server_name_is_rejected() {
 fn implicit_with_unreadable_ca_is_rejected() {
     let (address, _handle) = echo_server();
     let stream = connect(&address, timeouts()).expect("connect");
-    let tls = TlsConfig { ca_der: vec![0; 4], server_name: "mail.test".to_owned() };
+    let tls = TlsConfig { ca_der: vec![vec![0; 4]], server_name: "mail.test".to_owned() };
     let error = implicit(stream, &tls).expect_err("ca");
     assert_eq!(error.kind(), io::ErrorKind::Other);
 }
@@ -95,7 +95,7 @@ Expected: FAIL, unresolved names `Stream`, `connect`, `implicit`, `TlsConfig`.
 //! Транспорт: TCP с таймаутами и TLS поверх существующего клиента проекта.
 
 use crate::config::Timeouts;
-use litterkeep_server::outbound_tls::client_config;
+use litterkeep_server::outbound_tls::client_config_with_roots;
 use rustls::pki_types::ServerName;
 use rustls::{ClientConnection, StreamOwned};
 use std::io::{self, Read, Write};
@@ -107,7 +107,7 @@ use std::net::{TcpStream, ToSocketAddrs};
 /// сервера проверяется лениво, при первом чтении или записи через `Stream`.
 #[derive(Clone, Debug)]
 pub struct TlsConfig {
-    pub ca_der: Vec<u8>,
+    pub ca_der: Vec<Vec<u8>>,
     pub server_name: String,
 }
 
@@ -170,7 +170,7 @@ pub fn connect(address: &str, timeouts: Timeouts) -> io::Result<TcpStream> {
 pub fn implicit(stream: TcpStream, tls: &TlsConfig) -> io::Result<Stream> {
     let name = ServerName::try_from(tls.server_name.clone())
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid TLS server name"))?;
-    let config = client_config(&tls.ca_der)?;
+    let config = client_config_with_roots(&tls.ca_der)?;
     let connection = ClientConnection::new(config, name).map_err(io::Error::other)?;
     Ok(Stream::Tls(Box::new(StreamOwned::new(connection, stream))))
 }

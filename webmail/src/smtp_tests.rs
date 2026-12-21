@@ -156,7 +156,7 @@ fn starttls_without_advertisement_is_a_protocol_error() {
     );
     let tcp = TcpStream::connect(&address).expect("tcp");
     let tls = TlsConfig {
-        ca_der: vec![0; 8],
+        ca_der: vec![vec![0; 8]],
         server_name: "mail.test".to_owned(),
     };
     let error = match SmtpClient::from_stream(

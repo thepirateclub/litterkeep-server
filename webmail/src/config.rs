@@ -35,7 +35,7 @@ pub struct Config {
     pub smtp: Endpoint,
     pub sieve: Endpoint,
     pub server_name: String,
-    pub ca_der: Vec<u8>,
+    pub ca_der: Vec<Vec<u8>>,
     pub static_dir: PathBuf,
     pub session_ttl: Duration,
     pub max_body_bytes: usize,
@@ -73,6 +73,13 @@ fn endpoint<S: Fn(&str) -> Option<String>>(
         }
     };
     Ok(Endpoint { address, tls })
+}
+
+fn invalid_ca(error: impl ToString) -> ConfigError {
+    ConfigError::Invalid {
+        name: "WEBMAIL_CA_PATH",
+        value: error.to_string(),
+    }
 }
 
 fn number<S: Fn(&str) -> Option<String>>(
@@ -119,7 +126,9 @@ where
     )?;
     let server_name = text(&lookup, "WEBMAIL_SERVER_NAME", "mail.litterkeep.test");
     let ca_path = PathBuf::from(text(&lookup, "WEBMAIL_CA_PATH", "ca.pem"));
-    let ca_der = read_ca(&ca_path).map_err(ConfigError::Io)?;
+    let ca_file = read_ca(&ca_path).map_err(ConfigError::Io)?;
+    let ca_der = litterkeep_server::tls::ca_certificates(&ca_file).map_err(invalid_ca)?;
+    litterkeep_server::outbound_tls::client_config_with_roots(&ca_der).map_err(invalid_ca)?;
     let static_dir = PathBuf::from(text(&lookup, "WEBMAIL_STATIC_DIR", "webmail-ui/dist"));
     let session_ttl = Duration::from_secs(number(&lookup, "WEBMAIL_SESSION_TTL_SECS", 28_800)?);
     let max_body_bytes = number(&lookup, "WEBMAIL_MAX_BODY_BYTES", 26_214_400)? as usize;
