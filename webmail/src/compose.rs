@@ -39,27 +39,47 @@ pub fn build(outgoing: &Outgoing, boundary_seed: &str) -> Result<Vec<u8>, Compos
 pub fn build_draft(outgoing: &Outgoing, boundary_seed: &str) -> Result<Vec<u8>, ComposeError> {
     validate(outgoing)?;
     let mut message = Vec::new();
-    header(&mut message, "From", &encode_header(&outgoing.from));
+    header(
+        &mut message,
+        "From",
+        &encode_header("From", &outgoing.from)?,
+    );
     if !outgoing.to.is_empty() {
-        header(&mut message, "To", &encode_header(&outgoing.to.join(", ")));
+        header(
+            &mut message,
+            "To",
+            &encode_header("To", &outgoing.to.join(", "))?,
+        );
     }
     if !outgoing.cc.is_empty() {
-        header(&mut message, "Cc", &encode_header(&outgoing.cc.join(", ")));
+        header(
+            &mut message,
+            "Cc",
+            &encode_header("Cc", &outgoing.cc.join(", "))?,
+        );
     }
-    header(&mut message, "Subject", &encode_header(&outgoing.subject));
+    header(
+        &mut message,
+        "Subject",
+        &encode_header("Subject", &outgoing.subject)?,
+    );
     header(
         &mut message,
         "Date",
         &rfc5322_date(MailDate::now().unix_seconds()),
     );
     if let Some(value) = &outgoing.in_reply_to {
-        header(&mut message, "In-Reply-To", &encode_header(value));
+        header(
+            &mut message,
+            "In-Reply-To",
+            &encode_header("In-Reply-To", value)?,
+        );
     }
     if !outgoing.references.is_empty() {
         header(
             &mut message,
             "References",
-            &encode_header(&outgoing.references.join(" ")),
+            &encode_header("References", &outgoing.references.join(" "))?,
         );
     }
     header(&mut message, "MIME-Version", "1.0");
@@ -155,11 +175,53 @@ fn header(message: &mut Vec<u8>, name: &str, value: &str) {
     message.extend_from_slice(value.as_bytes());
     message.extend_from_slice(b"\r\n");
 }
-/// Кодирует не-ASCII значение в RFC 2047 encoded-words не длиннее 75 символов.
-fn encode_header(value: &str) -> String {
-    if value.bytes().all(|byte| (0x20..=0x7e).contains(&byte)) {
-        return value.to_owned();
+/// Предел длины строки заголовка по RFC 5322 без завершающего CRLF.
+const MAX_HEADER_LINE: usize = 998;
+/// Желаемая длина строки заголовка при переносе по пробелам.
+const FOLD_LINE: usize = 78;
+/// Кодирует значение заголовка: ASCII переносится по пробелам, не-ASCII в RFC 2047.
+///
+/// Строка длиннее 998 октетов, которую нельзя перенести по пробелам, отвергается.
+fn encode_header(name: &'static str, value: &str) -> Result<String, ComposeError> {
+    let encoded = if value.bytes().all(|byte| (0x20..=0x7e).contains(&byte)) {
+        fold_ascii(name.len() + 2, value)
+    } else {
+        encode_words(value)
+    };
+    let mut lines = encoded.split("\r\n");
+    let first = lines.next().unwrap_or("");
+    let first_too_long = name.len() + 2 + first.len() > MAX_HEADER_LINE;
+    if first_too_long || lines.any(|line| line.len() > MAX_HEADER_LINE) {
+        return Err(ComposeError::InvalidHeader(name));
     }
+    Ok(encoded)
+}
+/// Переносит ASCII значение по пробелам: пробел становится началом строки продолжения.
+fn fold_ascii(prefix: usize, value: &str) -> String {
+    let mut output = String::with_capacity(value.len() + value.len() / 60 * 3);
+    let mut line_len = prefix;
+    let mut first = true;
+    for word in value.split(' ') {
+        if first {
+            output.push_str(word);
+            line_len += word.len();
+            first = false;
+            continue;
+        }
+        if line_len + 1 + word.len() > FOLD_LINE && line_len > 1 {
+            output.push_str("\r\n ");
+            line_len = 1;
+        } else {
+            output.push(' ');
+            line_len += 1;
+        }
+        output.push_str(word);
+        line_len += word.len();
+    }
+    output
+}
+/// Кодирует не-ASCII значение в RFC 2047 encoded-words не длиннее 75 символов.
+fn encode_words(value: &str) -> String {
     let mut words = Vec::new();
     let mut chunk = String::new();
     for character in value.chars() {

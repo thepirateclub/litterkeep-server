@@ -1,6 +1,6 @@
 use super::filters::filters_response;
 use super::flags::{DeletePlan, delete_plan};
-use super::send::{AttachmentRequest, MessageRequest, outgoing_from};
+use super::send::{AttachmentRequest, MessageRequest, outgoing_from, prepare_message};
 use crate::api::{router, test_state};
 use crate::error::ApiError;
 use crate::sieve::SieveScript;
@@ -43,6 +43,15 @@ fn attachment_base64_is_decoded_into_outgoing() {
     assert_eq!(outgoing.attachments[0].filename, "a.txt");
     assert_eq!(outgoing.attachments[0].media_type, "text/plain");
     assert_eq!(outgoing.attachments[0].bytes, b"hello".to_vec());
+}
+#[test]
+fn over_long_subject_is_rejected_with_bad_request() {
+    let mut message = request("aGVsbG8=");
+    message.subject = "a".repeat(1200);
+    let Err(error) = prepare_message(message, "alice@litterkeep.test", 26_214_400, true) else {
+        panic!("unfoldable subject must be rejected");
+    };
+    assert!(matches!(error, ApiError::BadRequest(_)));
 }
 #[test]
 fn invalid_attachment_base64_is_rejected() {

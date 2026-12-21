@@ -133,6 +133,52 @@ fn header_injection_and_missing_recipients_are_rejected() {
     );
 }
 #[test]
+fn long_ascii_subject_and_recipients_are_folded_below_the_line_limit() {
+    let subject = vec!["word"; 300].join(" ");
+    assert!(subject.len() > MAX_HEADER_LINE);
+    let recipients: Vec<String> = (0..80)
+        .map(|index| format!("user{index}@litterkeep.test"))
+        .collect();
+    let mut message = outgoing();
+    message.subject = subject.clone();
+    message.to = recipients.clone();
+    let raw = build(&message, "seed").expect("build");
+    assert!(
+        raw.split(|byte| *byte == b'\n')
+            .all(|line| line.len() <= MAX_HEADER_LINE + 1),
+        "a line above the RFC 5322 limit"
+    );
+    let entity = tree::parse(&raw).expect("mime");
+    let subject_field = entity
+        .headers
+        .iter()
+        .find(|field| field.name == "subject")
+        .expect("subject");
+    assert_eq!(subject_field.value, subject.as_bytes());
+    let to_field = entity
+        .headers
+        .iter()
+        .find(|field| field.name == "to")
+        .expect("to");
+    assert_eq!(to_field.value, recipients.join(", ").as_bytes());
+    assert!(String::from_utf8(raw).expect("ascii").contains("\r\n "));
+}
+#[test]
+fn unfoldable_long_ascii_headers_are_rejected() {
+    let mut long_subject = outgoing();
+    long_subject.subject = "a".repeat(1200);
+    assert_eq!(
+        build(&long_subject, "seed"),
+        Err(ComposeError::InvalidHeader("Subject"))
+    );
+    let mut long_recipient = outgoing();
+    long_recipient.to = vec![format!("{}@litterkeep.test", "b".repeat(1200))];
+    assert_eq!(
+        build(&long_recipient, "seed"),
+        Err(ComposeError::InvalidHeader("To"))
+    );
+}
+#[test]
 fn rfc5322_date_formats_known_epochs() {
     assert_eq!(rfc5322_date(0), "Thu, 1 Jan 1970 00:00:00 +0000");
     assert_eq!(
