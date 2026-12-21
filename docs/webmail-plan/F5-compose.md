@@ -45,7 +45,7 @@ describe('ComposeScreen', () => {
   });
 });
 ```
-Run: `npm test -- --run src/screens/ComposeScreen.test.tsx`
+Run: `npm test '--' --run src/screens/ComposeScreen.test.tsx`
 Expected: FAIL, `Failed to resolve import "./ComposeScreen" from "src/screens/ComposeScreen.test.tsx". Does the file exist?`.
 - [ ] **Step 2: Write the compose screen**
 Create `webmail-ui/src/screens/ComposeScreen.tsx`:
@@ -70,7 +70,7 @@ export function ComposeScreen() {
   const [subject, setSubject] = useState(searchParams.get('subject') ?? ''); const [text, setText] = useState(searchParams.get('body') ?? '');
   const [attachments, setAttachments] = useState<AttachmentItem[]>([]); const [error, setError] = useState(''); const [status, setStatus] = useState(''); const [busy, setBusy] = useState(false);
   const formRef = useRef<FormState>({ to, cc, bcc, subject, text, attachments }); const draftRef = useRef<DraftRef | null>(null);
-  formRef.current = { to, cc, bcc, subject, text, attachments };
+  useEffect(() => { formRef.current = { to, cc, bcc, subject, text, attachments }; }, [to, cc, bcc, subject, text, attachments]);
   const saveDraft = useCallback(async () => {
     try {
       setError(''); const body = payloadOf(formRef.current, inReplyTo);
@@ -114,8 +114,8 @@ export function ComposeScreen() {
 - [ ] **Step 3: Route the compose screen**
 In `webmail-ui/src/App.tsx` add `import { ComposeScreen } from './screens/ComposeScreen';` and add `<Route path="/compose" element={<ComposeScreen />} />` inside the `AppLayout` child routes.
 - [ ] **Step 4: Run the tests and the build**
-Run: `npm test -- --run` from `webmail-ui`
-Expected: PASS, 17 tests (14 from F1-F4, 3 in `ComposeScreen.test.tsx`).
+Run: `npm test '--' --run` from `webmail-ui`
+Expected: PASS, 23 tests in 7 files (20 from F1-F4, 3 in `ComposeScreen.test.tsx`).
 Run: `npm run build` - Expected: PASS, no TypeScript errors.
 - [ ] **Step 5: Commit**
 ```powershell

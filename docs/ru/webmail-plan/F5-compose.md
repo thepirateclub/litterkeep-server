@@ -45,7 +45,7 @@ describe('ComposeScreen', () => {
   });
 });
 ```
-Запуск: `npm test -- --run src/screens/ComposeScreen.test.tsx`
+Запуск: `npm test '--' --run src/screens/ComposeScreen.test.tsx`
 Ожидается: FAIL, `Failed to resolve import "./ComposeScreen" from "src/screens/ComposeScreen.test.tsx". Does the file exist?`.
 - [ ] **Step 2: Написать экран создания письма**
 Создайте `webmail-ui/src/screens/ComposeScreen.tsx`:
@@ -70,7 +70,7 @@ export function ComposeScreen() {
   const [subject, setSubject] = useState(searchParams.get('subject') ?? ''); const [text, setText] = useState(searchParams.get('body') ?? '');
   const [attachments, setAttachments] = useState<AttachmentItem[]>([]); const [error, setError] = useState(''); const [status, setStatus] = useState(''); const [busy, setBusy] = useState(false);
   const formRef = useRef<FormState>({ to, cc, bcc, subject, text, attachments }); const draftRef = useRef<DraftRef | null>(null);
-  formRef.current = { to, cc, bcc, subject, text, attachments };
+  useEffect(() => { formRef.current = { to, cc, bcc, subject, text, attachments }; }, [to, cc, bcc, subject, text, attachments]);
   const saveDraft = useCallback(async () => {
     try {
       setError(''); const body = payloadOf(formRef.current, inReplyTo);
@@ -114,8 +114,8 @@ export function ComposeScreen() {
 - [ ] **Step 3: Подключить маршрут экрана создания письма**
 В `webmail-ui/src/App.tsx` добавьте `import { ComposeScreen } from './screens/ComposeScreen';` и добавьте `<Route path="/compose" element={<ComposeScreen />} />` во вложенные маршруты `AppLayout`.
 - [ ] **Step 4: Запустить тесты и сборку**
-Запуск: `npm test -- --run` из `webmail-ui`
-Ожидается: PASS, 17 тестов (14 из F1-F4, 3 в `ComposeScreen.test.tsx`).
+Запуск: `npm test '--' --run` из `webmail-ui`
+Ожидается: PASS, 23 теста в 7 файлах (20 из F1-F4, 3 в `ComposeScreen.test.tsx`).
 Запуск: `npm run build` - ожидается: PASS, ошибок TypeScript нет.
 - [ ] **Step 5: Сделать коммит**
 ```powershell
