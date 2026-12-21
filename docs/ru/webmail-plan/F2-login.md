@@ -69,7 +69,7 @@ describe('LoginScreen', () => {
   });
 });
 ```
-Запуск: `npm test -- --run src/screens/LoginScreen.test.tsx`
+Запуск: `npm test '--' --run src/screens/LoginScreen.test.tsx`
 Ожидается: FAIL, `Failed to resolve import "../state/session" from "src/screens/LoginScreen.test.tsx". Does the file exist?`.
 
 - [ ] **Step 2: Написать состояние сессии**
@@ -229,8 +229,8 @@ export function App() { return <BrowserRouter><SessionProvider><AppRoutes /></Se
 ```
 - [ ] **Step 5: Запустить тесты и сборку**
 
-Запуск: `npm test -- --run` из `webmail-ui`
-Ожидается: PASS, 10 тестов в 3 файлах (3 в `client.test.ts`, 4 в `AppLayout.test.tsx`, 3 в `LoginScreen.test.tsx`).
+Запуск: `npm test '--' --run` из `webmail-ui`
+Ожидается: PASS, 12 тестов в 3 файлах (5 в `client.test.ts`, 4 в `AppLayout.test.tsx`, 3 в `LoginScreen.test.tsx`).
 Запуск: `npm run build`
 Ожидается: PASS, ошибок TypeScript нет.
 

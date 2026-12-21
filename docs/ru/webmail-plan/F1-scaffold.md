@@ -130,9 +130,9 @@ describe('AppLayout', () => {
   });
 });
 ```
-Запуск: `npm test -- --run src/api/client.test.ts` из `webmail-ui`
+Запуск: `npm test '--' --run src/api/client.test.ts` из `webmail-ui`
 Ожидается: FAIL, `Failed to resolve import "./client" from "src/api/client.test.ts". Does the file exist?`.
-Запуск: `npm test -- --run src/layout/AppLayout.test.tsx`
+Запуск: `npm test '--' --run src/layout/AppLayout.test.tsx`
 Ожидается: FAIL, `Failed to resolve import "./AppLayout" from "src/layout/AppLayout.test.tsx". Does the file exist?`.
 
 - [ ] **Step 3: Написать клиент и типы DTO**
@@ -307,8 +307,8 @@ if (root !== null) createRoot(root).render(<StrictMode><App /></StrictMode>);
 ```
 - [ ] **Step 6: Запустить тесты и сборку**
 
-Запуск: `npm test -- --run` из `webmail-ui`
-Ожидается: PASS, 27 тестов в 7 файлах (5 в `client.test.ts`, 4 в `AppLayout.test.tsx`, 1 в `App.test.tsx`, 3 в `LoginScreen.test.tsx`, 5 в `MailListScreen.test.tsx`, 4 в `MessageScreen.test.tsx`, 5 в `ComposeScreen.test.tsx`).
+Запуск: `npm test '--' --run` из `webmail-ui`
+Ожидается: PASS, 9 тестов в 2 файлах (5 в `client.test.ts`, 4 в `AppLayout.test.tsx`).
 Запуск: `npm run build`
 Ожидается: PASS, `tsc -b` не сообщает об ошибках, а Vite записывает `dist/`.
 

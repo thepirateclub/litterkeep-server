@@ -288,7 +288,7 @@ GET    /api/mailboxes/{name}/messages?page=1&query=
                                                      "subject": "...", "date": "Sat, 20 Dec 2026 14:05:00 +0300", "flags": ["\\Seen"],
                                                      "hasAttachment": false}]}
 GET    /api/mailboxes/{name}/messages/{uid}
-                                   -> {"uid": 12, "headers": [{"name": "From", "value": "..."}], "from": "...", "to": "...",
+                                   -> {"uid": 12, "headers": [{"name": "from", "value": "..."}], "from": "...", "to": "...",
                                        "cc": "", "subject": "...", "date": "Sat, 20 Dec 2026 14:05:00 +0300", "text": "...", "html": "<html>...",
                                        "flags": ["\\Seen"],
                                        "attachments": [{"section": "2", "filename": "a.pdf", "mediaType": "application/pdf", "size": 1024}]}

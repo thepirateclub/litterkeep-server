@@ -1,6 +1,6 @@
 # Webmail design
 
-> **About this document.** The approved design of the first version of the project's own webmail: scope, architecture, components, data flows, error handling, testing and the compose stand. The design was approved section by section; nothing in it is implemented yet. Technical choices that need a separate decision are collected in [webmail-open-questions.md](webmail-open-questions.md).
+> **About this document.** The approved design of the first version of the project's own webmail: scope, architecture, components, data flows, error handling, testing and the compose stand. The design was approved section by section and is implemented by the `webmail/` package and the `webmail-ui/` frontend. Technical choices that need a separate decision are collected in [webmail-open-questions.md](webmail-open-questions.md).
 >
 > Documentation navigation - [docs/README.md](README.md), project status - [STATUS.md](../STATUS.md).
 
@@ -35,7 +35,7 @@ The service is a separate process `litterkeep-webmail`. It talks to the server o
 | Protocol | Port | Protection | Used for |
 |---|---|---|---|
 | IMAP | 143 | STARTTLS | `LIST` with `SPECIAL-USE`, `STATUS`, `SELECT`, `UID FETCH`, `UID SEARCH`, `UID STORE`, `UID MOVE`, `APPEND` |
-| SMTP | 25 in the stand, configurable (25, 465, 587) | STARTTLS or implicit TLS, `AUTH PLAIN` | sending with `8BITMIME` and `SMTPUTF8` |
+| SMTP | 25 in the stand, configurable (25, 465, 587) | STARTTLS or implicit TLS, `AUTH PLAIN` | sending with `AUTH PLAIN`; the assembled message is 7-bit `text/plain`, so `8BITMIME` and `SMTPUTF8` are not used |
 | ManageSieve | 4190 | STARTTLS | `LISTSCRIPTS`, `GETSCRIPT` |
 
 Server capabilities the design relies on (sources: `src/reactor/imap_capability.rs:29`, `src/reactor/smtp_greeting.rs:64`, `src/managesieve/command.rs:81-87`, `src/smtp/command.rs:97`):
@@ -142,6 +142,6 @@ The options behind every decision are kept in [webmail-open-questions.md](webmai
 
 ## What this document does not verify
 
-- No code was written for this design, and no build, `clippy` or test run was made for it.
-- Mockups and screenshots are design artifacts, not an implementation.
-- The acceptance matrix is unchanged; new rows come with the implementation.
+- This document describes the approved design; behavior details are verified by the code, tests and the acceptance matrix, not by this text.
+- Mockups and screenshots are design artifacts, not implementation evidence.
+- The acceptance matrix records the checks performed; the own webmail service rows are T478 and T479.

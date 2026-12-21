@@ -130,9 +130,9 @@ describe('AppLayout', () => {
   });
 });
 ```
-Run: `npm test -- --run src/api/client.test.ts` from `webmail-ui`
+Run: `npm test '--' --run src/api/client.test.ts` from `webmail-ui`
 Expected: FAIL, `Failed to resolve import "./client" from "src/api/client.test.ts". Does the file exist?`.
-Run: `npm test -- --run src/layout/AppLayout.test.tsx`
+Run: `npm test '--' --run src/layout/AppLayout.test.tsx`
 Expected: FAIL, `Failed to resolve import "./AppLayout" from "src/layout/AppLayout.test.tsx". Does the file exist?`.
 
 - [ ] **Step 3: Write the client and the DTO types**
@@ -307,8 +307,8 @@ if (root !== null) createRoot(root).render(<StrictMode><App /></StrictMode>);
 ```
 - [ ] **Step 6: Run the tests and the build**
 
-Run: `npm test -- --run` from `webmail-ui`
-Expected: PASS, 27 tests in 7 files (5 in `client.test.ts`, 4 in `AppLayout.test.tsx`, 1 in `App.test.tsx`, 3 in `LoginScreen.test.tsx`, 5 in `MailListScreen.test.tsx`, 4 in `MessageScreen.test.tsx`, 5 in `ComposeScreen.test.tsx`).
+Run: `npm test '--' --run` from `webmail-ui`
+Expected: PASS, 9 tests in 2 files (5 in `client.test.ts`, 4 in `AppLayout.test.tsx`).
 Run: `npm run build`
 Expected: PASS, `tsc -b` reports no errors and Vite writes `dist/`.
 
