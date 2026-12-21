@@ -310,7 +310,7 @@ async fn update_draft_returns_the_new_uid_and_expunges_the_old_one() {
     assert!(wire.contains("W2 SELECT \"Drafts\"\r\n"), "{wire}");
     assert!(wire.contains("W3 APPEND \"Drafts\" {"), "{wire}");
     assert!(
-        wire.contains("W4 UID STORE 5 +FLAGS.SILENT (\\Deleted)\r\nW5 EXPUNGE\r\n"),
+        wire.contains("W4 UID STORE 5 +FLAGS.SILENT (\\Deleted)\r\nW5 UID EXPUNGE 5\r\n"),
         "{wire}"
     );
 }
@@ -334,7 +334,7 @@ async fn delete_draft_expunges_the_uid_with_the_deleted_flag() {
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
     let wire = wire_after_client_drop(&state, &id, handle);
     assert!(
-        wire.contains("W3 UID STORE 9 +FLAGS.SILENT (\\Deleted)\r\nW4 EXPUNGE\r\n"),
+        wire.contains("W3 UID STORE 9 +FLAGS.SILENT (\\Deleted)\r\nW4 UID EXPUNGE 9\r\n"),
         "{wire}"
     );
 }
@@ -364,7 +364,7 @@ async fn deleting_from_trash_expunges_the_message() {
     let wire = wire_after_client_drop(&state, &id, handle);
     assert!(wire.contains("W2 SELECT \"Trash\"\r\n"), "{wire}");
     assert!(
-        wire.contains("W3 UID STORE 11 +FLAGS.SILENT (\\Deleted)\r\nW4 EXPUNGE\r\n"),
+        wire.contains("W3 UID STORE 11 +FLAGS.SILENT (\\Deleted)\r\nW4 UID EXPUNGE 11\r\n"),
         "{wire}"
     );
 }

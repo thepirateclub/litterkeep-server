@@ -161,16 +161,11 @@ impl Client {
         appenduid(&response.text).ok_or_else(|| protocol("APPENDUID response is missing"))
     }
 
-    /// Удаляет письма с флагом \Deleted в выбранном ящике.
-    pub fn expunge(&mut self) -> Result<(), ImapError> {
-        self.execute("EXPUNGE")?;
-        Ok(())
-    }
-
-    /// Помечает письмо флагом \Deleted и удаляет помеченные командой EXPUNGE.
+    /// Помечает письмо флагом \Deleted и удаляет только его командой UID EXPUNGE (UIDPLUS).
     pub fn expunge_message(&mut self, uid: u32) -> Result<(), ImapError> {
         self.store_flags(uid, &["\\Deleted".to_owned()], &[])?;
-        self.expunge()
+        self.execute(&format!("UID EXPUNGE {uid}"))?;
+        Ok(())
     }
 }
 

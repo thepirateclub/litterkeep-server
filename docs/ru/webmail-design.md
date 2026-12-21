@@ -78,10 +78,10 @@ HTTP-стек и конкурентность: `axum` на `tokio`. Это но�
 | Письмо | `GET /api/mailboxes/{name}/messages/{uid}` | `UID FETCH` с `BODYSTRUCTURE` и `BODY.PEEK[]`, разбор через `mime_view` |
 | Вложение | `GET /api/mailboxes/{name}/messages/{uid}/parts/{section}` | `UID FETCH` письма, часть декодируется через `mime_view`, отдача байтов с `Content-Disposition: attachment` |
 | Отправка | `POST /api/messages` | сборка MIME, отправка по SMTP, при успехе `APPEND` в `Sent` с флагом `\Seen` |
-| Черновик | `POST /api/drafts`, `PUT`, `DELETE` | `APPEND` в `Drafts`; `PUT` заменяет UID новым `APPEND`, удаляет старый UID через `EXPUNGE` и возвращает новый UID |
+| Черновик | `POST /api/drafts`, `PUT`, `DELETE` | `APPEND` в `Drafts`; `PUT` заменяет UID новым `APPEND`, удаляет старый UID через `UID EXPUNGE` и возвращает новый UID |
 | Флаги | `POST /api/mailboxes/{name}/messages/{uid}/flags` | `UID STORE` |
 | Перемещение | `POST /api/mailboxes/{name}/messages/{uid}/move` | `UID MOVE` |
-| Удаление | `DELETE /api/mailboxes/{name}/messages/{uid}` | `UID MOVE` в `Trash`; из `Trash` - флаг `\Deleted` и `EXPUNGE` |
+| Удаление | `DELETE /api/mailboxes/{name}/messages/{uid}` | `UID MOVE` в `Trash`; из `Trash` - флаг `\Deleted` и `UID EXPUNGE` этого UID |
 | Фильтры | `GET /api/filters` | `LISTSCRIPTS` и `GETSCRIPT` активного набора |
 | Выход | `DELETE /api/session` | `LOGOUT`, удаление сессии |
 

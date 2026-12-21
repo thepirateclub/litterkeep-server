@@ -115,20 +115,12 @@ fn append_requires_appenduid_response() {
 }
 
 #[test]
-fn expunge_sends_command_and_ignores_expunge_lines() {
-    let script = concat!("* 1 EXPUNGE\r\n", "W2 OK EXPUNGE completed\r\n",);
-    let (mut client, handle) = client_with(script);
-    client.expunge().expect("expunge");
-    drop(client);
-    assert_eq!(
-        text(handle.join().expect("thread")),
-        concat!("W1 CAPABILITY\r\n", "W2 EXPUNGE\r\n",)
+fn expunge_message_adds_the_deleted_flag_and_expunges_only_that_uid() {
+    let script = concat!(
+        "* 1 EXPUNGE\r\n",
+        "W2 OK STORE completed\r\n",
+        "W3 OK EXPUNGE completed\r\n",
     );
-}
-
-#[test]
-fn expunge_message_adds_the_deleted_flag_before_expunge() {
-    let script = concat!("W2 OK STORE completed\r\n", "W3 OK EXPUNGE completed\r\n",);
     let (mut client, handle) = client_with(script);
     client.expunge_message(7).expect("expunge message");
     drop(client);
@@ -137,7 +129,7 @@ fn expunge_message_adds_the_deleted_flag_before_expunge() {
         concat!(
             "W1 CAPABILITY\r\n",
             "W2 UID STORE 7 +FLAGS.SILENT (\\Deleted)\r\n",
-            "W3 EXPUNGE\r\n",
+            "W3 UID EXPUNGE 7\r\n",
         )
     );
 }
