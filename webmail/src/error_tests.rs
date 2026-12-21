@@ -13,6 +13,7 @@ async fn errors_follow_the_contract() {
             StatusCode::UNAUTHORIZED,
             "unauthorized",
         ),
+        (ApiError::Forbidden, StatusCode::FORBIDDEN, "forbidden"),
         (ApiError::NotFound, StatusCode::NOT_FOUND, "not_found"),
         (
             ApiError::PayloadTooLarge,

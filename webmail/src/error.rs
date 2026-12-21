@@ -9,6 +9,7 @@ use axum::response::{IntoResponse, Response};
 pub enum ApiError {
     BadRequest(String),
     Unauthorized,
+    Forbidden,
     NotFound,
     PayloadTooLarge,
     BadGateway(String),
@@ -24,6 +25,7 @@ impl ApiError {
                 "unauthorized",
                 "authentication required",
             ),
+            Self::Forbidden => (StatusCode::FORBIDDEN, "forbidden", "origin is not allowed"),
             Self::NotFound => (StatusCode::NOT_FOUND, "not_found", "not found"),
             Self::PayloadTooLarge => (
                 StatusCode::PAYLOAD_TOO_LARGE,

@@ -72,6 +72,18 @@ describe('MessageScreen', () => {
     expect(frame.getAttribute('sandbox')).not.toContain('allow-scripts');
     expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin');
   });
+  it('puts the content security policy into the html srcDoc', async () => {
+    renderMessage();
+    await screen.findByRole('heading', { name: 'Invoice' });
+    fireEvent.click(screen.getByRole('button', { name: 'HTML' }));
+    const frame = screen.getByTitle('HTML письма');
+    const srcDoc = frame.getAttribute('srcdoc') ?? '';
+    expect(srcDoc).toContain('<meta http-equiv="Content-Security-Policy"');
+    expect(srcDoc).toContain("default-src 'none'");
+    expect(srcDoc).toContain('img-src data:');
+    expect(srcDoc).toContain("style-src 'unsafe-inline'");
+    expect(srcDoc.indexOf('Content-Security-Policy')).toBeLessThan(srcDoc.indexOf('<p>Hello</p>'));
+  });
   it('opens the reply form with prefilled fields', async () => {
     renderMessage();
     await screen.findByRole('heading', { name: 'Invoice' });

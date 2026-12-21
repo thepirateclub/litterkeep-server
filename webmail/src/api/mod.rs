@@ -11,6 +11,7 @@ mod filters;
 mod flags;
 mod mailboxes;
 mod messages;
+mod origin;
 mod send;
 pub mod upstream;
 
@@ -67,6 +68,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/filters", get(filters::list_filters))
         .fallback(static_file)
         .layer(DefaultBodyLimit::max(limit))
+        .layer(axum::middleware::from_fn(origin::check))
         .with_state(state)
 }
 async fn health() -> &'static str {

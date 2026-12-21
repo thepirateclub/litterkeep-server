@@ -97,6 +97,7 @@ One error format: `{"error": {"code": "...", "message": "..."}}`.
 |---|---|
 | 400 | invalid request parameters |
 | 401 | no session or an expired session; a rejected login; a broken IMAP connection after the retry |
+| 403 | the Origin header of a changing request does not match the service |
 | 404 | no such mailbox or message |
 | 413 | the assembled message (text plus decoded attachments) is larger than 25 MiB |
 | 502 | the mail server could not be reached or answered with a protocol error |

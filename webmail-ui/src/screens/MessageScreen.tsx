@@ -34,6 +34,17 @@ function replyPath(kind: 'reply' | 'all' | 'forward', detail: MessageDetail): st
   return '/compose?' + params.toString();
 }
 
+// Политика srcDoc: внешние картинки, стили и медиа не загружаются, инлайновый текст разрешён.
+const CONTENT_SECURITY_POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'";
+const CSP_META = '<meta http-equiv="Content-Security-Policy" content="' + CONTENT_SECURITY_POLICY + '">';
+// Вставляет meta с политикой в head документа письма или перед его содержимым.
+function secureHtml(html: string): string {
+  const anchor = /<head(?:\s[^>]*)?>/i.exec(html) ?? /<html(?:\s[^>]*)?>/i.exec(html) ?? /<!doctype[^>]*>/i.exec(html);
+  if (anchor === null) return CSP_META + html;
+  const at = anchor.index + anchor[0].length;
+  return html.slice(0, at) + CSP_META + html.slice(at);
+}
+
 export function MessageScreen() {
   const params = useParams();
   const mailbox = params.mailbox ?? 'INBOX';
@@ -128,7 +139,7 @@ export function MessageScreen() {
             </div>
           )}
           {mode === 'html' && detail.html !== null
-            ? <iframe className="w-100 border rounded" style={{ minHeight: '24rem' }} title="HTML письма" sandbox="" srcDoc={detail.html} />
+            ? <iframe className="w-100 border rounded" style={{ minHeight: '24rem' }} title="HTML письма" sandbox="" srcDoc={secureHtml(detail.html)} />
             : <div className="lk-message-body mb-4" style={{ whiteSpace: 'pre-wrap' }}>{detail.text ?? ''}</div>}
           {detail.attachments.length > 0 && (
             <div className="card" style={{ maxWidth: '32rem' }}>
