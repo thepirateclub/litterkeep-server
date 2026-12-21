@@ -7,7 +7,7 @@
 ## The matrix format
 
 The full acceptance is in [`acceptance.tsv`](acceptance.tsv) - it is a TSV
-without escaping, 469 data rows plus the column header:
+without escaping, 471 data rows plus the column header:
 
 | Column | Value |
 |---|---|
@@ -20,7 +20,7 @@ The `status` values and their actual count in the current matrix:
 
 | Status | Count | Value |
 |---|---:|---|
-| `PASS` | 356 | The check was performed and confirmed by an independent observation |
+| `PASS` | 358 | The check was performed and confirmed by an independent observation |
 | `PARTIAL` | 101 | Only part of the boundary is confirmed, the rest is named explicitly in `evidence` |
 | `SUPERSEDED` | 8 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
@@ -439,7 +439,7 @@ service has `restart: unless-stopped` and `compose.same-host.yaml` maps
 `podman-compose` 1.6.0 on podman 6.2.0-rc1 (required-variable syntax, restart
 policy in `podman inspect`, `extra_hosts` as `--add-host`). The live run of
 2026-12-20 started both services with `podman-compose up -d` and ran
-`tests/blackbox/webmail_acceptance.py`: `webmail: passed=47 failed=0`. The
+`tests/blackbox/roundcube_webmail_acceptance.py`: `webmail: passed=47 failed=0`. The
 checks cover the login form and cookies, the mail task environment, the AJAX
 list against IMAP EXISTS and UID, view and framed preview, compose and send
 with Cyrillic verified by an independent IMAP reader and a copy in Sent, the

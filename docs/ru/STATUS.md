@@ -56,16 +56,16 @@
 | POPPASSD | **PARTIAL** | Отдельный сервис на implicit TLS, POP3-подобный диалог, ротация через слой Admin; покрыто тестами и живым прогоном по сети с независимым Python TLS-клиентом (19 проверок, `tests/blackbox/poppassd_password_change.py`); сторонний клиент не проверялся; systemd-юнит подтверждён прогоном жизненного цикла (T464) | [operations](operations.md#poppassd) |
 | Развёртывание на systemd-хосте | **PARTIAL** | Настоящий TLS-фронтенд, антиабуз-политика, экспозиция метрик с документированными порогами алертов, онлайн-бэкап и восстановление на объёме и жизненный цикл systemd-юнитов проверены на чистой podman-машине Fedora Linux 44 с локальным CA (`tests/blackbox/operations_*_acceptance.py`, 185 проверок в четырёх скриптах, матрица T453, T454, T463-T466). Не проверялись: фактическая перезагрузка (общая podman-машина с чужим контейнером), сертификат публичного CA, bare-metal хост и развёртывание Alertmanager | [operations](operations.md#чек-лист-развёртывания) |
 | Импорт Maildir и миграция с mailcow | **PARTIAL** | Офлайн-импорт Maildir++ через единственного владельца Store с возобновляемым журналом, раскладка vmail mailcow, алиасы из выгрузки, Sieve-скрипты; `import-mailcow` распознаёт файлы mail_crypt и Dovecot-LZ4 и восстанавливает переводы строк CRLF. Живой прогон 2026-12-20 против dovecot 2.3.21.1-6 из mailcow в podman (`tests/blackbox/mailcow_import_acceptance.py`): dry-run насчитал шифрованное хранилище, расшифрованная выгрузка dovecot перенесла 1 учётную запись, 2 алиаса, 2 письма в INBOX и Junk и активный Sieve-скрипт, прочитанные через IMAP и ManageSieve. Сырое шифрованное хранилище импортёр не расшифровывает; состояние SQL mailcow, хэши паролей и персональные квоты не переносились | [operations](operations.md#импорт-maildir-и-миграция-с-mailcow) |
-| Веб-почта (Roundcube) | **PASS** | Отдельный compose-сервис `roundcube/roundcubemail:1.7.7-apache` к нативным TLS-портам (IMAP 143, SMTP submission 25, ManageSieve 4190), том SQLite, HTTP-порт на loopback и `restart: unless-stopped`. Живой прогон 2026-12-20 с `podman-compose` 1.6.0 на podman 6.2.0-rc1 (`tests/blackbox/webmail_acceptance.py`, 47 проверок): вход, список писем, просмотр и preview, отправка с кириллицей, копия в Sent, страница фильтров, special-use в LIST. Не проверялись: сертификат публичного CA, TLS reverse proxy, вложения, бэкап тома и Docker Compose (матрица T475) | [webmail](webmail.md) |
+| Веб-почта (Roundcube) | **PASS** | Отдельный compose-сервис `roundcube/roundcubemail:1.7.7-apache` к нативным TLS-портам (IMAP 143, SMTP submission 25, ManageSieve 4190), том SQLite, HTTP-порт на loopback и `restart: unless-stopped`. Живой прогон 2026-12-20 с `podman-compose` 1.6.0 на podman 6.2.0-rc1 (`tests/blackbox/roundcube_webmail_acceptance.py`, 47 проверок): вход, список писем, просмотр и preview, отправка с кириллицей, копия в Sent, страница фильтров, special-use в LIST. Не проверялись: сертификат публичного CA, TLS reverse proxy, вложения, бэкап тома и Docker Compose (матрица T475) | [webmail](webmail.md) |
 | Совместимость клиентов | **PARTIAL** | Два сторонних клиента подтверждены живыми прогонами: веб-почта Roundcube 1.7.7 (матрица T475) и Thunderbird 162.0 по IMAP в изолированном профиле (матрица T477). Найденные границы: сервер требует `BODY=8BITMIME` для high-bit тела, поэтому в Roundcube включён `force_7bit`; Roundcube показывает только подписанные папки; Thunderbird проверялся по IMAP без SMTP submission, ManageSieve, UI-действий и вложений. Сторонние мобильные клиенты не проверялись (матрица T476); ранний прогон на TECNO CH6i использовал собственный Android-клиент проекта | [webmail](webmail.md) |
 
 ## Приёмка в цифрах
 
-Матрица [`docs/acceptance.tsv`](../acceptance.tsv) содержит 469 проверок:
+Матрица [`docs/acceptance.tsv`](../acceptance.tsv) содержит 471 проверку:
 
 | Статус | Сколько | Значение |
 |---|---:|---|
-| `PASS` | 356 | Проверка выполнена и подтверждена независимым наблюдением |
+| `PASS` | 358 | Проверка выполнена и подтверждена независимым наблюдением |
 | `PARTIAL` | 101 | Подтверждена только часть границы, остальное названо явно |
 | `SUPERSEDED` | 8 | Ранняя контрольная точка, заменена более поздней проверкой |
 | `BLOCKED` | 1 | Проверка не могла быть выполнена по внешней причине |
@@ -288,7 +288,7 @@ Roundcube 1.7.7 работает отдельным compose-сервисом и�
 STARTTLS, проверяет сертификат и имя по смонтированному CA, хранит базу SQLite в
 томе `roundcube-db` и имеет `restart: unless-stopped`. Живой прогон 2026-12-20
 поднял оба сервиса через `podman-compose` 1.6.0 на podman 6.2.0-rc1 и прошёл все
-47 проверок `tests/blackbox/webmail_acceptance.py`: форма входа и cookies, список
+47 проверок `tests/blackbox/roundcube_webmail_acceptance.py`: форма входа и cookies, список
 писем против IMAP EXISTS и UID, просмотр и preview, compose и отправка с
 кириллицей, проверенные независимым читателем IMAP, копия в Sent, страница
 фильтров ManageSieve и флаги special-use в LIST. Подробности и границы - в
