@@ -6,7 +6,8 @@ use crate::imap::{Client, ImapError};
 use crate::net::TlsConfig;
 use crate::session::Session;
 use std::sync::{Arc, PoisonError};
-/// Операция IMAP в пуле: клиент из сессии; без клиента или после `ImapError::Io` новое соединение и вход, повтор один раз.
+/// Операция IMAP в пуле: клиент из сессии; без клиента или после обычного `ImapError::Io` новое соединение и вход, повтор один раз.
+/// Таймаут команды повтор не делает: она могла уже примениться на сервере.
 pub async fn with_client<T: Send + 'static>(
     state: &AppState,
     session: &Arc<Session>,
@@ -28,11 +29,17 @@ pub async fn with_client<T: Send + 'static>(
                     store_client(&session, client);
                     return Ok(value);
                 }
-                Err(ImapError::Io(_)) if !retried => retried = true,
-                Err(ImapError::Io(_)) => return Err(ApiError::Unauthorized),
                 Err(error) => {
-                    store_client(&session, client);
-                    return Err(map_imap_error(error));
+                    let reusable = !matches!(error, ImapError::Io(_));
+                    match command_failure(error, retried) {
+                        CommandFailure::Retry => retried = true,
+                        CommandFailure::Failed(failure) => {
+                            if reusable {
+                                store_client(&session, client);
+                            }
+                            return Err(failure);
+                        }
+                    }
                 }
             }
         }
@@ -41,6 +48,27 @@ pub async fn with_client<T: Send + 'static>(
     .map_err(blocking_failed)?;
     drop(_turn);
     outcome
+}
+
+/// Решение по сбою команды IMAP: повтор с переподключением или итоговая ошибка API.
+#[derive(Debug, Eq, PartialEq)]
+enum CommandFailure {
+    Retry,
+    Failed(ApiError),
+}
+
+/// Таймаут команды дает 504 сразу без повтора: команда могла примениться на сервере.
+/// Обычный обрыв связи повторяется один раз, затем дает 401.
+fn command_failure(error: ImapError, retried: bool) -> CommandFailure {
+    match &error {
+        ImapError::Io(io) if is_timeout(io) => {
+            return CommandFailure::Failed(ApiError::GatewayTimeout);
+        }
+        ImapError::Io(_) if !retried => return CommandFailure::Retry,
+        ImapError::Io(_) => return CommandFailure::Failed(ApiError::Unauthorized),
+        _ => {}
+    }
+    CommandFailure::Failed(map_imap_error(error))
 }
 /// Подключается к IMAP и входит в аккаунт, переводя ошибки в коды API.
 pub fn connect_and_login(
@@ -111,3 +139,7 @@ fn is_missing(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     lower.contains("nonexistent") || lower.contains("does not exist")
 }
+
+#[cfg(test)]
+#[path = "upstream_tests.rs"]
+mod upstream_tests;
