@@ -24,7 +24,7 @@ ManageSieve 4190 over STARTTLS and never opening the Store. The image from
 and keeps `/usr/local/bin/litterkeep-webmail` and `/srv/webmail` in
 `debian:bookworm-slim`. `deploy/webmail/compose.yaml` builds the `webmail`
 service from the repository root, publishes
-`${WEBMAIL_BIND:-127.0.0.1}:${WEBMAIL_PORT:-8080}:8080`, uses
+`${WEBMAIL_HOST_BIND:-127.0.0.1}:${WEBMAIL_HOST_PORT:-8080}:8080`, uses
 `restart: unless-stopped` and mounts the CA read-only at
 `/run/litterkeep/ca.pem`; `.env.example` lists the `WEBMAIL_*` variables.
 
@@ -33,7 +33,7 @@ From `deploy/webmail` copy `.env.example` to `.env`, put the CA bundle at
 to the host reachable from the container and keep `WEBMAIL_SERVER_NAME` as the
 certificate SAN), run `podman-compose up -d` and check
 `curl http://127.0.0.1:8080/healthz` for `ok`. The container listens on
-`0.0.0.0:8080`; `WEBMAIL_BIND` and `WEBMAIL_PORT` select the host side.
+`0.0.0.0:8080`; `WEBMAIL_HOST_BIND` and `WEBMAIL_HOST_PORT` select the host side.
 `tests/blackbox/webmail_acceptance.py` checks this API (matrix T479), the image
 and stand are T478; the Roundcube script stays as
 `tests/blackbox/roundcube_webmail_acceptance.py` (T475).
@@ -52,7 +52,7 @@ ManageSieve 4190 по STARTTLS и не открывающие Store. Образ 
 release (`rust:1.97-bookworm`) и хранит `/usr/local/bin/litterkeep-webmail` и
 `/srv/webmail` в `debian:bookworm-slim`. `deploy/webmail/compose.yaml` собирает
 сервис `webmail` из корня репозитория, публикует
-`${WEBMAIL_BIND:-127.0.0.1}:${WEBMAIL_PORT:-8080}:8080`, ставит
+`${WEBMAIL_HOST_BIND:-127.0.0.1}:${WEBMAIL_HOST_PORT:-8080}:8080`, ставит
 `restart: unless-stopped` и монтирует CA только на чтение в
 `/run/litterkeep/ca.pem`; `.env.example` перечисляет переменные `WEBMAIL_*`.
 
@@ -61,7 +61,7 @@ release (`rust:1.97-bookworm`) и хранит `/usr/local/bin/litterkeep-webmai
 указывают на доступный из контейнера хост, `WEBMAIL_SERVER_NAME` остаётся
 именем из SAN сертификата), выполнить `podman-compose up -d` и проверить
 `curl http://127.0.0.1:8080/healthz` на `ok`. Контейнер слушает `0.0.0.0:8080`;
-`WEBMAIL_BIND` и `WEBMAIL_PORT` задают сторону хоста.
+`WEBMAIL_HOST_BIND` и `WEBMAIL_HOST_PORT` задают сторону хоста.
 `tests/blackbox/webmail_acceptance.py` проверяет этот API (матрица T479), образ
 и стенд описаны в T478, скрипт Roundcube остаётся как
 `tests/blackbox/roundcube_webmail_acceptance.py` (T475).
