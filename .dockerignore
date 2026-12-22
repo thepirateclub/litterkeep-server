@@ -6,6 +6,8 @@ runtime-smoke-*
 data
 data-backup*
 artifacts
+webmail-ui/node_modules
+webmail-ui/dist
 test-pki*
 .verification-tls-pki*
 **/*.log

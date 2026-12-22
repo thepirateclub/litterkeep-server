@@ -20,6 +20,17 @@ lifecycle orchestration реализованы в этом репозитори�
 `examples/make_test_pki.rs` для однократного выпуска test CA и не попадает в
 обычный runtime server binary.
 
+## Пакет веб-почты
+
+Веб-почта - пакет workspace `webmail/` (`litterkeep-webmail`). Его прямые
+production-зависимости живут только в `webmail/Cargo.toml`: `axum`, `tokio`,
+`serde`, `serde_json`, `rustls` 0.23.45 (та же версия, что у сервера) и
+`ring` 0.17.14; `tower` - dev-зависимость. Корневой бинарник и его allowlist (`argon2`,
+`rustls`, `ring`) не изменены; сервис переиспользует `mime`, `sasl` и
+TLS-клиент корневого пакета через path-зависимость. Фронтенд `webmail-ui/`
+добавляет npm build-зависимости (React, TypeScript, Vite, Bootstrap 5.3.3,
+Bootstrap Icons 1.11.3), в граф Rust-зависимостей они не входят.
+
 ## Собственные примитивы
 
 ### SCRAM-SHA-1: hash, HMAC и PBKDF2

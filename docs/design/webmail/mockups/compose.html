@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Litterkeep Web: новое письмо</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<link rel="stylesheet" href="litterkeep.css">
+</head>
+
+<body>
+<header class="lk-topbar border-bottom bg-body d-flex align-items-center gap-3 px-3">
+  <a class="d-flex align-items-center gap-2 text-decoration-none text-body" href="mail.html">
+    <span class="lk-avatar" style="background-color:#1f6feb;color:#fff;"><i class="bi bi-envelope-paper-fill"></i></span>
+    <span class="fw-semibold">Litterkeep Web</span>
+  </a>
+  <form class="lk-search flex-grow-1" style="max-width: 520px;">
+    <div class="input-group input-group-sm">
+      <span class="input-group-text bg-body-tertiary border-end-0"><i class="bi bi-search"></i></span>
+      <input type="search" class="form-control border-start-0" placeholder="Поиск писем: тема, отправитель, текст">
+    </div>
+  </form>
+  <div class="ms-auto d-flex align-items-center gap-2">
+    <button class="btn btn-sm btn-light border" title="Обновить"><i class="bi bi-arrow-clockwise"></i></button>
+    <span class="lk-avatar">A</span>
+    <span class="small text-body-secondary d-none d-md-inline">alice@litterkeep.test</span>
+  </div>
+</header>
+<div class="lk-mobile-folders border-bottom px-3 py-2 bg-body-tertiary">
+  <select class="form-select form-select-sm">
+    <option selected>Входящие (12)</option>
+    <option>Отправленные</option>
+    <option>Черновики (1)</option>
+    <option>Корзина</option>
+    <option>Спам</option>
+    <option>Архив</option>
+    <option>Invoices</option>
+  </select>
+</div>
+
+<div class="lk-layout">
+<nav class="lk-sidebar p-3">
+  <a class="btn btn-primary w-100 mb-3" href="compose.html"><i class="bi bi-pencil-square me-2"></i>Написать</a>
+  <div class="text-uppercase small text-body-secondary fw-semibold mb-1">Почта</div>
+  <a class="lk-folder-link active" href="mail.html"><i class="bi bi-inbox"></i>Входящие<span class="lk-folder-count">12</span></a>
+  <a class="lk-folder-link" href="#"><i class="bi bi-send"></i>Отправленные</a>
+  <a class="lk-folder-link" href="#"><i class="bi bi-file-earmark-text"></i>Черновики<span class="lk-folder-count">1</span></a>
+  <a class="lk-folder-link" href="#"><i class="bi bi-trash"></i>Корзина</a>
+  <a class="lk-folder-link" href="#"><i class="bi bi-exclamation-octagon"></i>Спам</a>
+  <a class="lk-folder-link" href="#"><i class="bi bi-archive"></i>Архив</a>
+  <a class="lk-folder-link" href="#"><i class="bi bi-folder2"></i>Invoices</a>
+  <div class="text-uppercase small text-body-secondary fw-semibold mt-4 mb-1">Настройки</div>
+  <a class="lk-folder-link " href="filters.html"><i class="bi bi-funnel"></i>Фильтры</a>
+  <a class="lk-folder-link" href="#"><i class="bi bi-person"></i>Учётная запись</a>
+</nav>
+
+<main class="lk-main d-flex flex-column">
+  <div class="d-flex align-items-center gap-2 px-3 py-2 border-bottom">
+    <span class="fw-semibold">Новое письмо</span>
+    <div class="ms-auto btn-group btn-group-sm">
+      <button class="btn btn-light border" title="Сохранить черновик"><i class="bi bi-floppy"></i></button>
+      <button class="btn btn-light border" title="Прикрепить файл"><i class="bi bi-paperclip"></i></button>
+      <button class="btn btn-light border" title="Отменить"><i class="bi bi-x-lg"></i></button>
+    </div>
+  </div>
+  <div class="p-4 flex-grow-1 d-flex flex-column gap-3">
+    <div class="d-flex align-items-center gap-2 border-bottom pb-2">
+      <span class="text-body-secondary" style="width:4.5rem;">Кому</span>
+      <span class="badge rounded-pill text-bg-light border">bob@litterkeep.test <i class="bi bi-x"></i></span>
+      <span class="badge rounded-pill text-bg-light border">qa@litterkeep.test <i class="bi bi-x"></i></span>
+      <span class="text-body-secondary small ms-auto">Копия · Скрытая копия</span>
+    </div>
+    <div class="d-flex align-items-center gap-2 border-bottom pb-2">
+      <span class="text-body-secondary" style="width:4.5rem;">Тема</span>
+      <input type="text" class="form-control border-0 px-0" value="План по веб-интерфейсу: итоги недели">
+    </div>
+    <div class="d-flex align-items-center gap-1 border-bottom pb-2">
+      <button class="btn btn-sm btn-light" title="Жирный"><i class="bi bi-type-bold"></i></button>
+      <button class="btn btn-sm btn-light" title="Курсив"><i class="bi bi-type-italic"></i></button>
+      <button class="btn btn-sm btn-light" title="Подчёркнутый"><i class="bi bi-type-underline"></i></button>
+      <span class="vr mx-1"></span>
+      <button class="btn btn-sm btn-light" title="Список"><i class="bi bi-list-ul"></i></button>
+      <button class="btn btn-sm btn-light" title="Нумерация"><i class="bi bi-list-ol"></i></button>
+      <button class="btn btn-sm btn-light" title="Ссылка"><i class="bi bi-link-45deg"></i></button>
+      <span class="vr mx-1"></span>
+      <button class="btn btn-sm btn-light" title="Цитата"><i class="bi bi-quote"></i></button>
+    </div>
+    <div class="lk-editor p-3 flex-grow-1">
+      <p>Коллеги,</p>
+      <p>по итогам недели: каркас веб-сервиса и почта идут первым этапом, фильтры идут следом, затем архив и адресная книга.</p>
+      <p class="mb-0">Прошу подтвердить состав первой версии до среды.</p>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+      <span class="badge rounded-pill text-bg-light border"><i class="bi bi-file-earmark-text me-1"></i>plan.pdf <i class="bi bi-x"></i></span>
+      <span class="text-body-secondary small">Прикреплён 1 файл, 96 КБ</span>
+      <div class="ms-auto">
+        <button class="btn btn-light border me-2">Сохранить черновик</button>
+        <button class="btn btn-primary"><i class="bi bi-send me-1"></i>Отправить</button>
+      </div>
+    </div>
+  </div>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,24 @@
+services:
+  webmail:
+    build:
+      context: ../..
+      dockerfile: deploy/webmail/Dockerfile
+    image: ${WEBMAIL_IMAGE:-litterkeep-webmail:local}
+    restart: unless-stopped
+    environment:
+      WEBMAIL_BIND: "0.0.0.0:8080"
+      WEBMAIL_IMAP_ADDR: "${WEBMAIL_IMAP_ADDR:-mail.litterkeep.test:143}"
+      WEBMAIL_IMAP_TLS: "${WEBMAIL_IMAP_TLS:-starttls}"
+      WEBMAIL_SMTP_ADDR: "${WEBMAIL_SMTP_ADDR:-mail.litterkeep.test:25}"
+      WEBMAIL_SMTP_TLS: "${WEBMAIL_SMTP_TLS:-starttls}"
+      WEBMAIL_SIEVE_ADDR: "${WEBMAIL_SIEVE_ADDR:-mail.litterkeep.test:4190}"
+      WEBMAIL_SIEVE_TLS: "${WEBMAIL_SIEVE_TLS:-starttls}"
+      WEBMAIL_SERVER_NAME: "${WEBMAIL_SERVER_NAME:-mail.litterkeep.test}"
+      WEBMAIL_CA_PATH: "/run/litterkeep/ca.pem"
+      WEBMAIL_STATIC_DIR: "/srv/webmail"
+      WEBMAIL_SESSION_TTL_SECS: "${WEBMAIL_SESSION_TTL_SECS:-28800}"
+      WEBMAIL_MAX_BODY_BYTES: "${WEBMAIL_MAX_BODY_BYTES:-26214400}"
+    volumes:
+      - "${WEBMAIL_HOST_CA_PATH:-./ca.pem}:/run/litterkeep/ca.pem:ro"
+    ports:
+      - "${WEBMAIL_HOST_BIND:-127.0.0.1}:${WEBMAIL_HOST_PORT:-8080}:8080"

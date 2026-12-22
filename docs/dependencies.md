@@ -20,6 +20,17 @@ reactor and the lifecycle orchestration are implemented in this repository.
 `examples/make_test_pki.rs` for the one-time issuance of a test CA and does not
 end up in the ordinary runtime server binary.
 
+## Webmail package
+
+The webmail service is a workspace package `webmail/` (`litterkeep-webmail`).
+Its direct production dependencies live only in `webmail/Cargo.toml`: `axum`,
+`tokio`, `serde`, `serde_json`, `rustls` 0.23.45 (same version as the server)
+and `ring` 0.17.14; `tower` is a dev-dependency. The root binary and its allowlist
+(`argon2`, `rustls`, `ring`) stay unchanged; the service reuses `mime`, `sasl`
+and the TLS client of the root package by a path dependency. The frontend
+`webmail-ui/` adds npm build dependencies (React, TypeScript, Vite, Bootstrap
+5.3.3, Bootstrap Icons 1.11.3) outside the Rust dependency graph.
+
 ## The project's own primitives
 
 ### SCRAM-SHA-1: hash, HMAC and PBKDF2

@@ -117,6 +117,29 @@ impl ServerMaterial {
     }
 }
 
+/// Разбирает файл доверенных CA: PEM с блоками CERTIFICATE или один DER.
+///
+/// Возвращает DER-сертификаты в порядке файла. Пустой файл, PEM-блок с чужой
+/// меткой, незакрытый блок и повреждённый base64 отклоняются; содержимое DER
+/// проверяется при сборке корневого хранилища.
+pub fn ca_certificates(bytes: &[u8]) -> io::Result<Vec<Vec<u8>>> {
+    if bytes.is_empty() {
+        return Err(invalid("ca file is empty"));
+    }
+    if !bytes.starts_with(b"-----BEGIN") {
+        return Ok(vec![bytes.to_vec()]);
+    }
+    let text = std::str::from_utf8(bytes).map_err(|_| invalid("pem ca file is not utf8"))?;
+    let mut certificates = Vec::new();
+    for (label, der) in crate::pem::blocks(text)? {
+        if label != "CERTIFICATE" {
+            return Err(invalid("pem ca file contains a non-certificate block"));
+        }
+        certificates.push(der);
+    }
+    Ok(certificates)
+}
+
 fn paths_slot() -> &'static RwLock<Option<(PathBuf, PathBuf)>> {
     static PATHS: OnceLock<RwLock<Option<(PathBuf, PathBuf)>>> = OnceLock::new();
     PATHS.get_or_init(|| RwLock::new(None))

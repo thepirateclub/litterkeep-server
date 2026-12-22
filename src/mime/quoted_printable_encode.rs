@@ -1,7 +1,7 @@
 //! Ограниченное кодирование RFC 2045 для UTF-8 текста в письмах автоответа.
 
 /// Кодирует octets за O(n) и оставляет soft line length не более 76.
-pub(crate) fn encode(input: &[u8]) -> Vec<u8> {
+pub fn encode(input: &[u8]) -> Vec<u8> {
     let mut output = Vec::with_capacity(input.len());
     let mut line_length = 0_usize;
     let mut cursor = 0_usize;

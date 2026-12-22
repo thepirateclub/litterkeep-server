@@ -56,16 +56,16 @@ Review date: **2026-12-20**. Sources: `README.md`, `docs/imap-profile.md`,
 | POPPASSD | **PARTIAL** | Separate implicit-TLS service, POP3-like dialogue, rotation through the Admin layer; covered by tests and by a live wire run with an independent Python TLS client (19 checks, `tests/blackbox/poppassd_password_change.py`); a third-party client was not exercised; the systemd unit was verified in the lifecycle run (T464) | [operations](docs/operations.md#poppassd) |
 | Deployment on a systemd host | **PARTIAL** | Native TLS front-end, anti-abuse policy, metrics exposition with documented alert thresholds, online backup and restore at volume, and systemd unit lifecycle verified on a clean Fedora Linux 44 podman machine with a local CA (`tests/blackbox/operations_*_acceptance.py`, 185 checks in four scripts, matrix T453, T454, T463-T466). Not verified: an actual reboot (shared podman machine with a foreign container), a public CA-issued certificate, a bare-metal host and an Alertmanager deployment | [operations](docs/operations.md#deployment-checklist) |
 | Maildir import and mailcow migration | **PARTIAL** | Offline Maildir++ import through the single Store owner with a resumable journal, mailcow vmail layout, aliases from an export, Sieve scripts; `import-mailcow` recognises mail_crypt and Dovecot-LZ4 files and restores CRLF line endings. Live run of 2026-12-20 against mailcow dovecot 2.3.21.1-6 in podman (`tests/blackbox/mailcow_import_acceptance.py`): dry-run counted the encrypted store, a dovecot plaintext export migrated 1 account, 2 aliases, 2 messages in INBOX and Junk and the active Sieve script, read back over IMAP and ManageSieve. A raw encrypted store is not decrypted by the importer; mailcow SQL state, password hashes and per-account quotas were not transferred | [operations](docs/operations.md#maildir-import-and-mailcow-migration) |
-| Webmail (Roundcube) | **PASS** | Separate compose service `roundcube/roundcubemail:1.7.7-apache` against the native TLS ports (IMAP 143, SMTP submission 25, ManageSieve 4190), SQLite volume, loopback HTTP port and `restart: unless-stopped`. Live run of 2026-12-20 with `podman-compose` 1.6.0 on podman 6.2.0-rc1 (`tests/blackbox/webmail_acceptance.py`, 47 checks): login, message list, view and preview, send with Cyrillic, copy in Sent, filters page, special-use LIST. Not verified: a public CA certificate, a TLS reverse proxy, attachments, backup of the volume and Docker Compose (matrix T475) | [webmail](docs/webmail.md) |
+| Webmail (Roundcube) | **PASS** | Separate compose service `roundcube/roundcubemail:1.7.7-apache` against the native TLS ports (IMAP 143, SMTP submission 25, ManageSieve 4190), SQLite volume, loopback HTTP port and `restart: unless-stopped`. Live run of 2026-12-20 with `podman-compose` 1.6.0 on podman 6.2.0-rc1 (`tests/blackbox/roundcube_webmail_acceptance.py`, 47 checks): login, message list, view and preview, send with Cyrillic, copy in Sent, filters page, special-use LIST. Not verified: a public CA certificate, a TLS reverse proxy, attachments, backup of the volume and Docker Compose (matrix T475) | [webmail](docs/webmail.md) |
 | Client interoperability | **PARTIAL** | Two third-party clients are confirmed by live runs: Roundcube 1.7.7 webmail (matrix T475) and Thunderbird 162.0 over IMAP in an isolated profile (matrix T477). Found boundaries: the server requires `BODY=8BITMIME` for high-bit bodies, so Roundcube sets `force_7bit`; Roundcube lists subscribed folders only; Thunderbird IMAP was checked without SMTP submission, ManageSieve, UI actions or attachments. Third-party mobile clients were not tested (matrix T476); the earlier TECNO CH6i run used the project's own Android client | [webmail](docs/webmail.md) |
 
 ## Acceptance in numbers
 
-The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 469 checks:
+The matrix [`docs/acceptance.tsv`](docs/acceptance.tsv) contains 472 checks:
 
 | Status | Count | Meaning |
 |---|---:|---|
-| `PASS` | 356 | The check was performed and confirmed by an independent observation |
+| `PASS` | 359 | The check was performed and confirmed by an independent observation |
 | `PARTIAL` | 101 | Only part of the boundary is confirmed, the rest is named explicitly |
 | `SUPERSEDED` | 8 | An earlier checkpoint replaced by a later check |
 | `BLOCKED` | 1 | The check could not be performed for an external reason |
@@ -293,7 +293,7 @@ service. It connects to IMAP on 143, SMTP submission on 25 and ManageSieve on
 keeps its SQLite database in the `roundcube-db` volume and has
 `restart: unless-stopped`. The live run of 2026-12-20 started both services with
 `podman-compose` 1.6.0 on podman 6.2.0-rc1 and passed all 47 checks of
-`tests/blackbox/webmail_acceptance.py`: login form and cookies, message list
+`tests/blackbox/roundcube_webmail_acceptance.py`: login form and cookies, message list
 against IMAP EXISTS and UID, view and preview, compose and send with Cyrillic
 verified by an independent IMAP reader, copy in Sent, the ManageSieve filters
 page and the special-use flags on LIST. Details and boundaries are in

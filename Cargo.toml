@@ -20,6 +20,9 @@ exclude = [
     "tools/",
 ]
 
+[workspace]
+members = ["webmail"]
+
 [[bin]]
 name = "litterkeep-server"
 path = "src/main.rs"
