@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/thepirateclub/litterkeep-server/actions/workflows/ci.yml/badge.svg)](https://github.com/thepirateclub/litterkeep-server/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+![Made with MiniMax M4](docs/badges/minimax-m4-made-with.svg)
 
 A self-contained mail server written in Rust for the local `litterkeep`
 integration profile. The server implements its own protocol parsers, its own

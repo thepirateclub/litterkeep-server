@@ -4,6 +4,7 @@
 
 [![CI](https://github.com/thepirateclub/litterkeep-server/actions/workflows/ci.yml/badge.svg)](https://github.com/thepirateclub/litterkeep-server/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+![Made with MiniMax M4](docs/badges/minimax-m4-made-with.svg)
 
 Самодостаточный почтовый сервер на Rust для локального профиля `litterkeep`.
 Сервер реализует собственные протокольные парсеры, разбор MIME и Sieve,

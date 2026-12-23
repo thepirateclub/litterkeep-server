@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="183" height="20" role="img" aria-label="made with | MiniMax M4">
+  <title>made with | MiniMax M4</title>
+  <linearGradient id="s" x2="0" y2="100%">
+    <stop offset="0" stop-color="#bbb" stop-opacity=".1"/>
+    <stop offset="1" stop-opacity=".1"/>
+  </linearGradient>
+  <linearGradient id="f" x1="0" x2="1" y1="0" y2="0">
+    <stop offset="0" stop-color="#FF3763"/>
+    <stop offset="0.5" stop-color="#FF3763"/>
+    <stop offset="0.5" stop-color="#1BA4FF"/>
+    <stop offset="1" stop-color="#1BA4FF"/>
+  </linearGradient>
+  <clipPath id="r">
+    <rect width="183" height="20" rx="3" fill="#fff"/>
+  </clipPath>
+  <g clip-path="url(#r)">
+    <rect width="78" height="20" fill="#FF3763"/>
+    <rect x="98" width="85" height="20" fill="#1BA4FF"/>
+    <rect x="78" width="20" height="20" fill="#000000"/>
+    <rect width="183" height="20" fill="url(#s)"/>
+    <rect x="79.5" y="1.5" width="17" height="17" fill="none" stroke="url(#f)" stroke-width="1"/>
+  </g>
+  <g fill="#fff" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="110">
+    <text aria-hidden="true" x="100" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)">made with</text>
+    <text x="100" y="140" transform="scale(.1)" fill="#fff">made with</text>
+    <text aria-hidden="true" x="1405" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" text-anchor="middle">MiniMax M4</text>
+    <text x="1405" y="140" transform="scale(.1)" fill="#fff" text-anchor="middle">MiniMax M4</text>
+  </g>
+  <path d="M5 9 L0.75 4.57 A2.7 2.7 0 1 1 5 1.29 A2.7 2.7 0 1 1 9.25 4.57 Z" fill="#FF3763" transform="translate(83.25 5.72) scale(0.95)"/>
+</svg>
